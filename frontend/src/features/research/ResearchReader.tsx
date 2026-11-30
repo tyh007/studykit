@@ -45,7 +45,9 @@
  */
 
 import React from 'react';
-import LiteraturePDFViewer from '../../components/literature/LiteraturePDFViewer';
+import PdfViewer from './reader/PdfViewer';
+import { PageExcerptsPanel, PageHighlights, type RenderedPage } from './reader/PageHighlights';
+import { toPageRects, type PageRect } from './reader/highlightGeometry';
 import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
@@ -85,6 +87,7 @@ export function buildPageLocator(
   assetId: string | undefined,
   pageNumber: number,
   excerpt: string,
+  rects?: readonly PageRect[],
 ): ResearchSourceLocator {
   return {
     kind: 'paper-page',
@@ -92,6 +95,8 @@ export function buildPageLocator(
     ...(assetId ? { assetId } : {}),
     pageNumber,
     quoteHash: hashQuote(excerpt),
+    // Where on the page, as fractions of it, so the excerpt can be drawn back.
+    ...(rects && rects.length > 0 ? { rects } : {}),
     capturedAt: new Date().toISOString(),
   };
 }
@@ -136,13 +141,15 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
   const [zoom, setZoom] = React.useState(100);
   const [error, setError] = React.useState<string | null>(null);
   const [sourceResult, setSourceResult] = React.useState<WorkReaderSourceResult | null>(null);
-  const [selection, setSelection] = React.useState<{ text: string; rect: DOMRect | null } | null>(
+  const [selection, setSelection] = React.useState<{ text: string; rect: DOMRect | null; pageRects?: PageRect[] } | null>(
     null,
   );
+  const [renderedPage, setRenderedPage] = React.useState<RenderedPage | null>(null);
+  const [openExcerpt, setOpenExcerpt] = React.useState<string | null>(null);
   const [draftOpen, setDraftOpen] = React.useState(false);
   // A frozen copy of the selection: clicking into the point picker
   // collapses the live selection, so the picker works from this.
-  const [captured, setCaptured] = React.useState<{ text: string; rect: DOMRect | null; page: number; truncated: boolean } | null>(null);
+  const [captured, setCaptured] = React.useState<{ text: string; rect: DOMRect | null; page: number; truncated: boolean; pageRects?: PageRect[] } | null>(null);
   const [captureBusy, setCaptureBusy] = React.useState(false);
   const [captureError, setCaptureError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -221,7 +228,12 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
       const area = pdfAreaRef.current;
       if (area && !area.contains(range.commonAncestorContainer)) return;
       const rect = range.getBoundingClientRect();
-      setSelection({ text, rect });
+      const pageEl = area?.querySelector('[data-testid="pdf-page"]');
+      const pageRects =
+        pageEl && typeof range.getClientRects === 'function'
+          ? toPageRects(Array.from(range.getClientRects()), pageEl.getBoundingClientRect())
+          : [];
+      setSelection({ text, rect, ...(pageRects.length > 0 ? { pageRects } : {}) });
     };
     document.addEventListener('mouseup', onUp);
     return () => {
@@ -235,6 +247,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
   React.useEffect(() => {
     setSelection(null);
     setCaptured(null);
+    setOpenExcerpt(null);
   }, [page]);
 
   // A later request for a specific page (e.g. from "What's missing")
@@ -256,16 +269,23 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
     if (typeof window !== 'undefined') window.getSelection?.()?.removeAllRanges();
   };
 
-  const freezeSelection = (): { text: string; rect: DOMRect | null; page: number; truncated: boolean } | null => {
+  const freezeSelection = (): { text: string; rect: DOMRect | null; page: number; truncated: boolean; pageRects?: PageRect[] } | null => {
     if (!selection) return null;
     const truncated = selection.text.length > MAX_EXCERPT_CHARS;
-    return { text: selection.text.slice(0, MAX_EXCERPT_CHARS), rect: selection.rect, page, truncated };
+    // A cut selection no longer matches the rectangles; the text search places it instead.
+    return {
+      text: selection.text.slice(0, MAX_EXCERPT_CHARS),
+      rect: selection.rect,
+      page,
+      truncated,
+      ...(selection.pageRects && !truncated ? { pageRects: selection.pageRects } : {}),
+    };
   };
 
   const assetIdForCapture = sourceResult?.kind === 'ok' ? sourceResult.source.assetId : undefined;
 
   const handleCapture = async (
-    snapshot: { text: string; page: number },
+    snapshot: { text: string; page: number; pageRects?: readonly PageRect[] },
     point?: CapturePointTarget,
     relation?: ClaimEvidenceRelation,
     note?: string,
@@ -277,7 +297,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
       const result = await captureExcerpt(deps.repository, {
         projectId: props.projectId,
         workId: work.id,
-        locator: buildPageLocator(work.id, assetIdForCapture, snapshot.page + 1, snapshot.text),
+        locator: buildPageLocator(work.id, assetIdForCapture, snapshot.page + 1, snapshot.text, snapshot.pageRects),
         exactQuote: snapshot.text,
         ...(point ? { point } : {}),
         ...(relation ? { relation } : {}),
@@ -414,7 +434,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         <div ref={pdfAreaRef} data-testid="research-reader-pdf-area" style={{ flex: 1, minWidth: 0, padding: '0 1rem' }}>
           {sourceResult && sourceResult.kind === 'ok' ? (
-            <LiteraturePDFViewer
+            <PdfViewer
               source={sourceResult.source}
               currentPageIndex={page}
               totalPages={totalPages}
@@ -422,6 +442,19 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
               onTotalPagesChange={setTotalPages}
               zoom={zoom}
               onZoomChange={setZoom}
+              onPageRendered={setRenderedPage}
+              annotationOverlay={
+                work ? (
+                  <PageHighlights
+                    projectId={props.projectId}
+                    workId={work.id}
+                    pageNumber={page + 1}
+                    rendered={renderedPage}
+                    openId={openExcerpt}
+                    onOpen={setOpenExcerpt}
+                  />
+                ) : null
+              }
             />
           ) : (
             <EmptyPdfState
@@ -432,6 +465,16 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
             />
           )}
         </div>
+        {work && sourceResult?.kind === 'ok' && !captured ? (
+          <PageExcerptsPanel
+            projectId={props.projectId}
+            workId={work.id}
+            pageNumber={page + 1}
+            rendered={renderedPage}
+            openId={openExcerpt}
+            onOpen={setOpenExcerpt}
+          />
+        ) : null}
         {captured ? (
           <PointPicker
             rect={captured.rect}

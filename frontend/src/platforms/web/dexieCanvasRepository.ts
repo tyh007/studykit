@@ -175,6 +175,7 @@ interface ClaimDexieRow {
 interface WorkDexieRow {
   id: string;
   title: string;
+  year?: number;
 }
 
 interface QuestionDexieRow {
@@ -262,6 +263,10 @@ export async function resolveKnowledge(
       return { id, kind: 'question', body: row.body, missing: false };
     }
     case 'source': {
+      // v0.5 P7b: a source is a Research Work; papers of the old
+      // literature hub are only a fallback for older canvases.
+      const work = await t.researchWorks.get(id);
+      if (work) return { id, kind: 'source', body: [work.title, work.year ? `(${work.year})` : ''].filter(Boolean).join(' '), missing: false };
       const row = await t.literaturePapers.get(id);
       if (!row) return null;
       const missing = !!row.in_trash;

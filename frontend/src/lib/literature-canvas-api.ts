@@ -92,6 +92,11 @@ export const literatureCanvasApi = {
     return litRequest<LiteratureCanvas[]>(`/literature/canvas?projectId=${projectId}`);
   },
 
+  /** The project's canvases without creating one (read-only; v0.5 import). */
+  listExisting(projectId: string): Promise<LiteratureCanvas[]> {
+    return litRequest<LiteratureCanvas[]>(`/literature/canvas?projectId=${encodeURIComponent(projectId)}&create=0`);
+  },
+
   state(canvasId: string): Promise<LiteratureCanvasState> {
     return litRequest<LiteratureCanvasState>(`/literature/canvas/${canvasId}/state`);
   },

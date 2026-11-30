@@ -36,7 +36,7 @@ describe('Research home: from the old literature hub', () => {
     fireEvent.click(screen.getByTestId('legacy-import-bring'));
     const report = await screen.findByTestId('legacy-import-report');
     expect(report).toHaveTextContent('Brought in 1 paper.');
-    expect(report).toHaveTextContent('Left out: 1 paper in the trash; notes, highlights, relations, summary columns (sign in to a sync workspace to bring these too).');
+    expect(report).toHaveTextContent('Left out: 1 paper in the trash; notes, highlights, relations, summary columns, canvases (sign in to a sync workspace to bring these too).');
     expect(await screen.findAllByText('Sleep review')).not.toHaveLength(0);
     fireEvent.click(await screen.findByTestId('legacy-import-open'));
     expect(onOpenProject).toHaveBeenCalledWith('lp_L1');

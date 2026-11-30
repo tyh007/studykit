@@ -23,7 +23,7 @@
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 
-import type { CanvasFlowNode } from '../../components/literature/canvas/canvas-types';
+import type { CanvasFlowNode } from './surface/canvas-types';
 import type { CognitiveRole } from '../../domain/canvas';
 
 function roleLabel(role: CognitiveRole | string | null | undefined): string {

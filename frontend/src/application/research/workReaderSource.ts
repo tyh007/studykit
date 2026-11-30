@@ -44,7 +44,7 @@
  * incomplete for `remote` sources).
  */
 
-import type { LiteraturePDFSource } from '../../components/literature/LiteraturePDFViewer';
+import type { LiteraturePDFSource } from '../../features/research/reader/PdfViewer';
 import { pdfAssetStore } from '../../platforms/web/pdfAssetStore';
 import { getDataApi, type Capability } from '../dataApi';
 import type { Work, WorkAsset } from '../../domain/research';

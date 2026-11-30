@@ -66,7 +66,7 @@ import type {
 } from '../domain/repository';
 import type { ResearchRepository } from '../application/research/researchRepository';
 import type { StudyRepository } from '../application/study/studyRepository';
-import type { Evidence } from '../domain/research';
+import type { Evidence, Work } from '../domain/research';
 import type { ReviewState, StudyQuestion } from '../domain/study';
 import type { LiteraturePaper } from '../types';
 
@@ -174,6 +174,18 @@ function questionToKnowledgeObject(q: StudyQuestion): KnowledgeObject {
   };
 }
 
+function workToKnowledgeObject(w: Work): KnowledgeObject {
+  return {
+    id: w.id,
+    kind: 'source',
+    body: [w.title, w.year ? `(${w.year})` : ''].filter(Boolean).join(' '),
+    state: 'active',
+    authorType: w.authorType,
+    createdAt: w.createdAt,
+    updatedAt: w.updatedAt,
+  };
+}
+
 function paperToKnowledgeObject(p: LiteraturePaper): KnowledgeObject {
   return {
     id: p.id,
@@ -242,6 +254,10 @@ export class ShimStudyKitRepository implements StudyKitRepository {
     if (cl) return claimToKnowledgeObject(cl);
     const q = await this.deps.study.getQuestion(id);
     if (q) return questionToKnowledgeObject(q);
+    // v0.5 P7b: a source on the canvas is a Research source (Work). Papers
+    // of the old literature hub are only a fallback for older canvases.
+    const w = await this.deps.research.getWork(id);
+    if (w) return workToKnowledgeObject(w);
     const p = await this.deps.getPaper(id);
     if (p) return paperToKnowledgeObject(p);
     return null;

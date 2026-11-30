@@ -17,7 +17,7 @@ import { getAuthToken, uploadsApi } from '../application/dataApi';
 import { Equation } from './EquationNode';
 import type { NoteBlock, BlockContent, BlockType } from '../types';
 import { AddAnnotationButton } from './CornellPanel';
-import CitationPicker from './literature/CitationPicker';
+import CitationPicker from './CitationPicker';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import { OpenIntentCapsuleButton } from '../features/ai';
 

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('../../components/literature/LiteraturePDFViewer', () => ({
+vi.mock('./reader/PdfViewer', () => ({
   default: () => <p data-testid="stub-pdf-text">Sleep after learning strengthens declarative memory.</p>,
 }));
 vi.mock('../../application/research/workReaderSource', () => ({

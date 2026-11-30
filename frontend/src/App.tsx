@@ -12,7 +12,8 @@ import { useDesktopWorkspace } from './app/v04/desktopWorkspaceContext';
 import { useLocation } from './app/v04/locationStore';
 import { AiKernelWiring } from './app/v04/aiKernelWiring';
 import { isDesktopRuntime } from './platforms/runtime';
-import { SidebarIcon, LiteratureIcon, ReadingListIcon } from './components/ui/Icons';
+import { SidebarIcon } from './components/ui/Icons';
+import { LegacyHubNotice } from './components/LegacyHubNotice';
 import { LogoMarkWithWordmark } from './components/ui/Logo';
 import { ThemeSwitcher } from './app/ThemeSwitcher';
 import SidebarContent from './components/SidebarContent';
@@ -28,15 +29,11 @@ const LectureCaptureTrigger = React.lazy(() =>
     default: module.LectureCaptureTrigger,
   })),
 );
-const LiteratureCanvas = React.lazy(() => import('./components/literature/canvas/LiteratureCanvas'));
 const PDFViewer = React.lazy(() => import('./components/PDFViewer'));
 const NoteEditor = React.lazy(() => import('./components/NoteEditor'));
 const AnnotationLayer = React.lazy(() => import('./components/AnnotationLayer'));
 const AnnotationPanel = React.lazy(() => import('./components/CornellPanel'));
 const ExportDialog = React.lazy(() => import('./components/ExportDialog'));
-const SummaryTable = React.lazy(() => import('./components/literature/SummaryTable'));
-const ReadingListsView = React.lazy(() => import('./components/literature/ReadingListsView'));
-const PaperWorkspace = React.lazy(() => import('./components/literature/PaperWorkspace'));
 
 const SURFACE_LOADING_FALLBACK = (
   <div className="empty-state sk-delayed-fallback" role="status" aria-live="polite">
@@ -286,8 +283,7 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
     sidebarOpen, toggleSidebar, currentLayout, syncStatus, cornellMode,
     currentDocument, setCurrentDocument, currentPages, setCurrentPages,
     selectedPageIndex, selectPage,
-    sidebarMode, litProjects, selectedLitProjectId, selectedLitPaperId, selectLitPaper, litPapers, setLitPapers,
-    activeLiteratureTab, setActiveLiteratureTab,
+    sidebarMode,
   } = useStore();
 
   const { user, workspace_id: authWorkspaceId, logout } = useAuth();
@@ -573,85 +569,9 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
   // tree. The function is defined inline at the end of the component
   // via a closure over the local hooks state.
   function renderMainBody(): React.ReactElement {
-    if (sidebarMode === 'canvas') {
-      if (selectedLitProjectId) {
-        return (
-          <div className="literature-canvas-host">
-            <LiteratureCanvas projectId={selectedLitProjectId} />
-          </div>
-        );
-      }
-      return (
-        <div className="empty-state">
-          <h2>Research Canvas</h2>
-          <p>
-            Pick or create a literature project in the sidebar to start a
-            freeform AI research canvas for its papers.
-          </p>
-        </div>
-      );
-    }
-    if (sidebarMode === 'literature') {
-      if (selectedLitProjectId) {
-        return (
-          <div className="literature-shell">
-            {/* Literature tab bar */}
-            <div className="literature-top-tabs">
-              {(['papers', 'readingLists'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveLiteratureTab(tab)}
-                  style={{
-                    padding: '0.6rem 1rem',
-                    border: 'none',
-                    borderBottom: activeLiteratureTab === tab ? '2px solid var(--color-primary)' : '2px solid transparent',
-                    marginBottom: -2,
-                    background: 'transparent',
-                    color: activeLiteratureTab === tab ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                    fontWeight: activeLiteratureTab === tab ? 600 : 400,
-                    fontSize: '0.85rem',
-                    cursor: 'pointer',
-                    transition: 'color 0.15s, border-color 0.15s',
-                  }}
-                >
-                  {tab === 'papers' ? <><LiteratureIcon size="sm" /> Papers</> : <><ReadingListIcon size="sm" /> Reading Lists</>}
-                </button>
-              ))}
-            </div>
-            {selectedLitPaperId ? (
-              (() => {
-                const paper = litPapers.find(p => p.id === selectedLitPaperId);
-                return paper ? (
-                  <PaperWorkspace
-                    paper={paper}
-                    projectId={selectedLitProjectId}
-                    onBack={() => selectLitPaper(null)}
-                    onUpdated={() => dataApi.literaturePapers.list(selectedLitProjectId, 'library').then(setLitPapers)}
-                  />
-                ) : null;
-              })()
-            ) : (
-              <>
-                {activeLiteratureTab === 'papers' && <SummaryTable projectId={selectedLitProjectId} />}
-                {activeLiteratureTab === 'readingLists' && <ReadingListsView />}
-              </>
-            )}
-          </div>
-        );
-      }
-      return (
-        <div className="empty-state">
-          <h2>Literature Library</h2>
-          <p>
-            Create a literature project to collect papers, build reading lists,
-            and visualize how they reference each other.
-          </p>
-          <p className="text-sm text-muted" style={{ marginTop: '0.5rem' }}>
-            Use <strong>New Project</strong> in the sidebar to get started,
-            or import from Zotero on the left.
-          </p>
-        </div>
-      );
+    // v0.5 P7b: the old literature hub moved into Research (ADR-004).
+    if (sidebarMode === 'canvas' || sidebarMode === 'literature') {
+      return <LegacyHubNotice mode={sidebarMode} />;
     }
     // modules / default
     if (selectedLecture) {
@@ -743,7 +663,9 @@ export function LectureView({
   sourceBlob?: Blob | null;
 }) {
   const { currentLayout, cornellMode, selectPage, setCurrentPages, setCurrentDocument,
-    activeLectureTab, setActiveLectureTab, selectedLitProjectId } = useStore();
+    setActiveLectureTab } = useStore();
+  // Notes is the only tab left (the Citations tab went with the old literature hub).
+  const activeLectureTab = 'notes' as const;
   const [uploading, setUploading] = useState(false);
   const canUploadSlides = useSupports('sourceDocuments.upload');
   const [slidePanelWidth, setSlidePanelWidth] = useState<number | null>(null);
@@ -804,10 +726,6 @@ export function LectureView({
             className={`note-panel-tab glass-tab ${activeLectureTab === 'notes' ? 'active' : ''}`}
             onClick={() => setActiveLectureTab('notes')}
           >Notes</div>
-          <div
-            className={`note-panel-tab glass-tab ${activeLectureTab === 'citations' ? 'active' : ''}`}
-            onClick={() => setActiveLectureTab('citations')}
-          >Citations</div>
         </div>
         {activeLectureTab === 'notes' && (
         <div className="flex gap-1">
@@ -839,17 +757,8 @@ export function LectureView({
         )}
       </div>
       <div className="note-editor-container">
-        {activeLectureTab === 'notes' ? (
-          <NoteEditor lectureId={lecture.id} />
-        ) : (
-          selectedLitProjectId ? (
-            <SummaryTable projectId={selectedLitProjectId} />
-          ) : (
-            <div className="empty-state" style={{ padding: '2rem' }}>
-              <p>Select a literature project from the sidebar to view papers.</p>
-            </div>
-          )
-        )}
+        {/* The Citations tab showed the old literature hub's table (P7b: moved to Research). */}
+        <NoteEditor lectureId={lecture.id} />
       </div>
     </div>
   );

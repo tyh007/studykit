@@ -34,6 +34,7 @@ import { isWorkbenchEnabled } from '../../app/v04/workbenchRoutes';
 import { legacyLiteratureSource } from '../../application/research/legacyLiteratureSource';
 import type { LegacyLiteratureSource } from '../../application/research/importLegacyLiterature';
 import { LegacyLiteratureImport } from './LegacyLiteratureImport';
+import type { CanvasRepository } from '../../repositories/canvas';
 
 export interface ResearchHomeProps {
   readonly initialAddOpen?: boolean;
@@ -43,6 +44,8 @@ export interface ResearchHomeProps {
    * data gateway when the workbench is on; null hides the section.
    */
   readonly legacySource?: LegacyLiteratureSource | null;
+  /** v0.5 P7b: the canvas store, so old canvases come across too. */
+  readonly canvasRepository?: CanvasRepository | null;
 }
 
 export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
@@ -286,7 +289,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
         )}
       </section>
 
-      {legacySource ? <LegacyLiteratureImport source={legacySource} userId={userId} onOpenProject={props.onOpenProject} /> : null}
+      {legacySource ? <LegacyLiteratureImport source={legacySource} userId={userId} onOpenProject={props.onOpenProject} canvasRepository={props.canvasRepository ?? null} /> : null}
 
       {showNew && (
         <Surface

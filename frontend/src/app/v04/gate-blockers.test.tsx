@@ -821,34 +821,8 @@ describe('WP-02 Gate §3 blocker E — Web/Desktop port boundary', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// D (UI): the Zotero connection panel shows a "需要 Sync" notice in local
-// mode before the user can click anything. This is the centralised
-// capability check surfacing in the UI.
-// ---------------------------------------------------------------------------
-
-describe('WP-02 Gate §3 blocker D (UI) — Zotero panel gates on capability', () => {
-  it('in local mode the Zotero panel renders the "需要 Sync" notice and no Connect button', async () => {
-    // Mount the v04 shell in local mode. We don't need to click
-    // around — we just need the legacy body to render the
-    // literature sidebar so the Zotero panel is in the DOM.
-    // The panel itself uses `useSupports('zotero.connect')` to
-    // short-circuit; that's the path we're testing.
-    setWorkspaceFlavour('local');
-    workspaceFlavour.openLocal();
-    // Render just the panel in isolation — it's the cleanest
-    // way to assert the UI gate without dragging the whole
-    // legacy tree into the test.
-    const { default: ZoteroConnectionPanel } = await import(
-      '../../components/literature/ZoteroConnectionPanel'
-    );
-    render(<ZoteroConnectionPanel />);
-    const notice = await screen.findByTestId('zotero-local-notice');
-    expect(notice.textContent).toMatch(/Sync workspace/);
-    // The Connect button must NOT be in the DOM.
-    expect(screen.queryByText(/\+ Connect Zotero/)).toBeNull();
-  });
-});
+// D (UI), the Zotero panel's capability notice, went with the old literature
+// hub in v0.5 P7b; the data-layer gate above still covers blocker D.
 
 // Re-declare the locally-thrown error so the test above can
 // `toThrow(UnsupportedInLocalWorkspaceError)` without an

@@ -11,10 +11,8 @@ UI for one product surface. Future packets will add:
 - `features/ai/` — Intent Capsule, Action Registry, Draft Layer
   (WP-03).
 
-WP-00 ships nothing here. The existing `components/literature/canvas/`
-codebase is the Research Canvas *legacy adapter*; it stays where it
-is and is reached through a thin wrapper from `features/canvas/`
-when WP-06 lands. **Do not** rename or move it in this packet.
+Since v0.5 P7b the old literature canvas is gone; the engine parts the
+cognitive canvas needs live in `features/canvas/surface/`.
 
 ## Import rules
 

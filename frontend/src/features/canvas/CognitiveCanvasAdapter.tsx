@@ -54,9 +54,9 @@
 
 import React from 'react';
 
-import TextNode from '../../components/literature/canvas/TextNode';
-import NoteNode from '../../components/literature/canvas/NoteNode';
-import QuestionNode from '../../components/literature/canvas/QuestionNode';
+import TextNode from './surface/TextNode';
+import NoteNode from './surface/NoteNode';
+import QuestionNode from './surface/QuestionNode';
 import {
   CanvasSurface,
   useSurfaceControls,
@@ -66,7 +66,7 @@ import {
   type Connection,
   type Node as RFNode,
   type Edge as RFEdge,
-} from '../../components/literature/canvas/CanvasSurface';
+} from './surface/CanvasSurface';
 import CognitiveCard from './CognitiveCard';
 import {
   snapshotToFlowGraph,

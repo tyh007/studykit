@@ -32,7 +32,7 @@ import type {
   CanvasEdgeData,
   CanvasNodeActions,
   CanvasEdgeActions,
-} from '../../components/literature/canvas/canvas-types';
+} from './surface/canvas-types';
 import type {
   LiteratureCanvasNode,
   LiteratureCanvasEdge,
@@ -46,7 +46,7 @@ import {
   type CognitiveRole,
   type ObjectPlacement,
 } from '../../domain/canvas';
-import { kindToEdgePayload, type RelationKind } from '../../components/literature/canvas/relation-types';
+import { kindToEdgePayload, type RelationKind } from './surface/relation-types';
 
 // ---------------------------------------------------------------------------
 // Helpers

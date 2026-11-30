@@ -88,6 +88,7 @@ export function ResearchRouter(): React.ReactElement | null {
     return (
       <ResearchHome
         initialAddOpen={location.params?.add === '1'}
+        canvasRepository={canvasRuntime?.repository ?? null}
         onOpenProject={(projectId) => {
           const container: ContainerRef = {
             workspaceId: null,

@@ -86,6 +86,8 @@ router.get('/', async (req, res) => {
     if (existing.rows.length > 0) {
       return res.json([existing.rows[0]]);
     }
+    // Read-only callers (the v0.5 import into Research) must not create one.
+    if (req.query.create === '0') return res.json([]);
 
     // Create a default canvas
     const id = uuidv4();

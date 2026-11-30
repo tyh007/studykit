@@ -15,11 +15,14 @@ import {
 } from '../../application/research/importLegacyLiterature';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
+import type { CanvasRepository } from '../../repositories/canvas';
 
 export interface LegacyLiteratureImportProps {
   readonly source: LegacyLiteratureSource;
   readonly userId: string;
   readonly onOpenProject: (projectId: string) => void;
+  /** The project canvas's store, so old canvases can be laid out on it. */
+  readonly canvasRepository?: CanvasRepository | null;
 }
 
 const n = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
@@ -31,11 +34,16 @@ export function describeImport(r: LegacyImportReport): { brought: string; left: 
     r.notes ? n(r.notes, 'note') : '',
     r.relations ? n(r.relations, 'link', 'links') + ' between papers' : '',
     r.aiSummaries ? n(r.aiSummaries, 'AI summary', 'AI summaries') + ' (in the AI panel, unchecked)' : '',
+    r.canvas && r.canvas.canvases > 0 ? `${n(r.canvas.canvases, 'canvas', 'canvases')} onto the project canvas` : '',
   ].filter(Boolean);
   const left = [
     r.skipped.trashedPapers ? `${n(r.skipped.trashedPapers, 'paper')} in the trash` : '',
     r.skipped.highlightsWithoutText ? `${n(r.skipped.highlightsWithoutText, 'highlight')} with no text to quote` : '',
     r.skipped.drawings ? n(r.skipped.drawings, 'drawing') : '',
+    r.canvas?.skipped.shapes ? `${n(r.canvas.skipped.shapes, 'shape')} drawn on a canvas` : '',
+    r.canvas?.skipped.scenes ? `${n(r.canvas.skipped.scenes, 'saved canvas view')}` : '',
+    r.canvas?.skipped.papersNotBroughtIn ? `${n(r.canvas.skipped.papersNotBroughtIn, 'paper')} on a canvas that ${r.canvas.skipped.papersNotBroughtIn === 1 ? 'was' : 'were'} in the trash` : '',
+    r.canvasOff ? 'canvases (turn on the canvas to bring these)' : '',
     r.unavailable.length ? `${r.unavailable.join(', ')} (sign in to a sync workspace to bring these too)` : '',
   ].filter(Boolean);
   return { brought: `Brought in ${parts.join(', ')}.`, left: left.length ? `Left out: ${left.join('; ')}.` : null };
@@ -61,7 +69,11 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
     setBusy(legacyId);
     setError(null);
     try {
-      const report = await importLegacyProject(repository, props.source, { legacyProjectId: legacyId, userId: props.userId });
+      const report = await importLegacyProject(repository, props.source, {
+        legacyProjectId: legacyId,
+        userId: props.userId,
+        canvas: props.canvasRepository ?? null,
+      });
       setReports((r) => ({ ...r, [legacyId]: report }));
       refresh();
     } catch (e) {

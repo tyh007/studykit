@@ -33,7 +33,9 @@ import { CanvasOutline } from './CanvasOutline';
 import { useCanvasView } from './useCanvasView';
 import { useCanvasRepositoryOptional } from './canvasRepositoryContext';
 import { useCanvasRuntime } from '../../app/v04/canvasWiringContext';
-import { CanvasSurfaceProvider } from '../../components/literature/canvas/CanvasSurface';
+import { CanvasSurfaceProvider } from './surface/CanvasSurface';
+// The engine's node and toolbar styles (moved here from the old literature canvas in P7b).
+import './surface/literature-canvas.css';
 import type { CanvasUseCases } from '../../application/canvas/canvasGateway';
 import type { CanvasRepository } from '../../repositories/canvas';
 import { refKey, type CanvasObjectRef } from '../../domain/canvas';

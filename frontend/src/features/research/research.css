@@ -317,3 +317,113 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* v0.5 P7b — excerpts drawn back on their page */
+.reader-highlights {
+  position: absolute;
+  inset: 0;
+}
+.reader-highlight {
+  position: absolute;
+  background: rgba(250, 204, 21, 0.28);
+  border-bottom: 2px dashed rgba(202, 138, 4, 0.85);
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+}
+.reader-highlight--checked {
+  background: rgba(74, 222, 128, 0.25);
+  border-bottom: 2px solid rgba(22, 163, 74, 0.8);
+}
+.reader-highlight--open {
+  outline: 2px solid var(--color-primary, #2563eb);
+}
+.reader-highlight-marker {
+  position: absolute;
+  transform: translate(calc(-100% - 4px), -2px);
+  pointer-events: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(202, 138, 4, 0.9);
+  background: #fef9c3;
+  color: #713f12;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.reader-highlight-marker--checked {
+  border-color: rgba(22, 163, 74, 0.9);
+  background: #dcfce7;
+  color: #14532d;
+}
+.reader-highlight-marker:focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 1px;
+}
+.reader-excerpts {
+  width: 260px;
+  flex-shrink: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
+.reader-excerpts__count {
+  margin: 0 0 0.5rem;
+  color: var(--color-text-muted);
+}
+.reader-excerpts__hint {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+.reader-excerpts__unplaced ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+.reader-excerpts__link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+.reader-excerpt-card {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.reader-excerpt-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reader-excerpt-card__status {
+  font-size: 0.75rem;
+  color: #854d0e;
+}
+.reader-excerpt-card__status.is-checked {
+  color: #166534;
+}
+.reader-excerpt-card blockquote {
+  margin: 0;
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--color-border);
+}
+.reader-excerpt-card__note,
+.reader-excerpt-card__label {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+.reader-excerpt-card textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}

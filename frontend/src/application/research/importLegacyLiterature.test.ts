@@ -9,7 +9,8 @@ import { MemoryResearchRepository } from './researchRepository';
 import { importLegacyProject, legacyIds, listLegacyProjects, type LegacyLiteratureSource } from './importLegacyLiterature';
 import { buildLedger } from './ledger';
 import { loadProvenanceReport } from './provenanceReport';
-import type { LiteraturePaper, LiteratureProject } from '../../types';
+import type { LiteratureCanvasEdge, LiteratureCanvasNode, LiteraturePaper, LiteratureProject } from '../../types';
+import { MemoryCanvasRepository } from '../../repositories/memoryCanvasRepository';
 import { makeWork } from '../../domain/__fixtures__/domain-fixtures';
 
 const T = '2025-03-01T10:00:00.000Z';
@@ -104,7 +105,9 @@ describe('legacy literature mapping (ADR-004)', () => {
       relations: 1,
       aiSummaries: 1,
       skipped: { trashedPapers: 1, highlightsWithoutText: 1, drawings: 1 },
-      unavailable: [],
+      canvas: null,
+      canvasOff: false,
+      unavailable: ['canvases'],
     });
 
     // Project
@@ -185,7 +188,106 @@ describe('legacy literature mapping (ADR-004)', () => {
   it('in a local workspace brings papers and says what it could not reach', async () => {
     const local: LegacyLiteratureSource = { listProjects: fullSource().listProjects, listPapers: fullSource().listPapers };
     const report = await importLegacyProject(repo, local, { legacyProjectId: 'L1', userId: 'u-1', now: T });
-    expect(report).toMatchObject({ works: { added: 2 }, excerpts: 0, notes: 0, aiSummaries: 1, unavailable: ['notes', 'highlights', 'relations', 'summary columns'] });
+    expect(report).toMatchObject({ works: { added: 2 }, excerpts: 0, notes: 0, aiSummaries: 1, unavailable: ['notes', 'highlights', 'relations', 'summary columns', 'canvases'] });
     expect(await repo.getOutput(legacyIds.notesOutput('L1'))).toBeNull();
+  });
+
+  describe('old canvases (P7b)', () => {
+    const N = (over: Partial<LiteratureCanvasNode>): LiteratureCanvasNode => ({
+      id: 'n',
+      canvas_id: 'C1',
+      node_type: 'text',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 100,
+      z_index: 0,
+      content_json: {},
+      style_json: {},
+      created_at: T,
+      updated_at: T,
+      ...over,
+    });
+    const E = (over: Partial<LiteratureCanvasEdge>): LiteratureCanvasEdge => ({
+      id: 'e',
+      canvas_id: 'C1',
+      source_node_id: 'a',
+      target_node_id: 'b',
+      edge_type: 'canvas',
+      content_json: {},
+      style_json: {},
+      created_at: T,
+      updated_at: T,
+      ...over,
+    });
+    const canvasSource = (): LegacyLiteratureSource =>
+      fullSource({
+        listCanvases: async () => [{ id: 'C1', project_id: 'L1', workspace_id: 'ws', title: 'Map', viewport_json: {}, settings_json: {}, created_at: T, updated_at: T }],
+        getCanvasState: async () => ({
+          nodes: [
+            N({ id: 'np1', node_type: 'paper', ref_type: 'paper', ref_id: 'P1', x: 100, y: 50 }),
+            N({ id: 'np2', node_type: 'paper', ref_type: 'paper', ref_id: 'P2', x: 500, y: 50 }),
+            N({ id: 'np3', node_type: 'paper', ref_type: 'paper', ref_id: 'P3', x: 900, y: 50 }),
+            N({ id: 'nq', node_type: 'question', content_json: { prompt: 'Do naps count?', text: 'Check Mednick.' }, x: 100, y: 400 }),
+            N({ id: 'nt', node_type: 'text', content_json: { text: 'Big picture' }, x: 500, y: 400 }),
+            N({ id: 'ng', node_type: 'group', content_json: { label: 'Sleep studies', child_node_ids: ['np1', 'np2'] }, x: 80, y: 20, width: 800 }),
+            N({ id: 'ns', node_type: 'shape', x: 0, y: 0 }),
+          ],
+          edges: [
+            E({ id: 'E1', source_node_id: 'np2', target_node_id: 'np1', edge_type: 'paper_relation', relation_type: 'extends' }),
+            E({ id: 'E2', source_node_id: 'nq', target_node_id: 'np2', relation_type: 'method', label: 'same method' }),
+            E({ id: 'E3', source_node_id: 'nt', target_node_id: 'np3' }), // trashed paper: dropped
+          ],
+          scenes: [{ id: 'S1', canvas_id: 'C1', name: 'Overview', viewport_json: { x: 0, y: 0, zoom: 1 }, sort_order: 0, created_at: T, updated_at: T }],
+        }),
+      });
+
+    it('lays an old canvas out on the project canvas, sources where the papers were', async () => {
+      const canvas = new MemoryCanvasRepository();
+      const report = await importLegacyProject(repo, canvasSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T, canvas });
+      expect(report.canvas).toEqual({ canvases: 1, cards: 3, sources: 2, links: 2, skipped: { shapes: 1, scenes: 1, papersNotBroughtIn: 1 } });
+      expect(report.unavailable).toEqual([]);
+
+      const snap = await canvas.getViewSnapshot('canvas-lp_L1');
+      expect(snap.view).toMatchObject({ id: 'canvas-lp_L1', container: { mode: 'research', kind: 'project', id: 'lp_L1' } });
+      const works = await repo.listWorks({ projectId: 'lp_L1' });
+      const walker = works.find((w) => w.title === 'Sleep-dependent learning')!;
+      const naps = works.find((w) => w.title === 'naps-2010')!;
+      const walkerCard = snap.placements.find((p) => p.ref.id === walker.id)!;
+      expect(walkerCard.ref).toEqual({ kind: 'knowledge', id: walker.id, objectKind: 'source' });
+      // Relative layout is kept (only shifted as a whole).
+      const napsCard = snap.placements.find((p) => p.ref.id === naps.id)!;
+      expect(napsCard.x - walkerCard.x).toBe(400);
+      expect(snap.freeNodes.map((n) => [n.body, n.hintRole]).sort()).toEqual([
+        ['Big picture', 'free'],
+        ['Do naps count?\n\nCheck Mednick.', 'question'],
+        ['Sleep studies', 'concept'],
+      ]);
+      expect(snap.relations.map((r) => [r.kind, r.status, r.authorType, r.rationale]).sort()).toEqual([
+        ['extends', 'accepted', 'user', null],
+        ['untyped', 'accepted', 'user', 'same method'],
+      ]);
+      const extendsRel = snap.relations.find((r) => r.kind === 'extends')!;
+      expect([extendsRel.from.id, extendsRel.to.id]).toEqual([naps.id, walker.id]);
+    });
+
+    it('runs again without duplicating, and leaves what the user moved where it is', async () => {
+      const canvas = new MemoryCanvasRepository();
+      await importLegacyProject(repo, canvasSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T, canvas });
+      const before = await canvas.getViewSnapshot('canvas-lp_L1');
+      const moved = { ...before.placements[0]!, x: 9999 };
+      await canvas.transact((tx) => tx.putPlacement(moved));
+      const again = await importLegacyProject(repo, canvasSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T, canvas });
+      expect(again.canvas).toMatchObject({ cards: 0, sources: 0, links: 0 });
+      const after = await canvas.getViewSnapshot('canvas-lp_L1');
+      expect(after.placements).toHaveLength(before.placements.length);
+      expect(after.relations).toHaveLength(before.relations.length);
+      expect(after.placements.find((p) => p.id === moved.id)!.x).toBe(9999);
+    });
+
+    it('says when the canvas is off here instead of dropping canvases silently', async () => {
+      const report = await importLegacyProject(repo, canvasSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T });
+      expect(report).toMatchObject({ canvas: null, canvasOff: true, unavailable: [] });
+    });
   });
 });

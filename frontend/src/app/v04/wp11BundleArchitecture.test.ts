@@ -11,14 +11,13 @@ describe('WP-11 route chunk architecture', () => {
     for (const moduleName of [
       'PDFViewer',
       'NoteEditor',
-      'LiteratureCanvas',
-      'PaperWorkspace',
-      'ReadingListsView',
       'ExportDialog',
     ]) {
       expect(app).toContain(`React.lazy(() => import('./components/`);
       expect(app).not.toMatch(new RegExp(`import\\s+${moduleName}\\s+from`));
     }
+    // v0.5 P7b: the old literature hub is gone from the v0.3 interface.
+    expect(app).not.toContain('components/literature/');
   });
 
   it('splits Study and Research surfaces without feature barrels', () => {
