@@ -1,3 +1,4 @@
+import { createKnowledgeResolver } from '../../application/canvas/knowledgeResolver';
 import React from 'react';
 import { workspaceFlavour } from '../../application/workspaceFlavour';
 import { resetLocalDataPort, setLocalDataPort } from '../../application/dataGateway';
@@ -205,11 +206,14 @@ export function DesktopWorkspaceProvider(
         initialSummary: summary,
       });
       const domainStore = new DesktopDomainRecordStore(client);
+      const study = createSqliteStudyRepository(domainStore);
+      const research = createSqliteResearchRepository(domainStore);
       const repositories = {
         objects: repository,
-        study: createSqliteStudyRepository(domainStore),
-        research: createSqliteResearchRepository(domainStore),
-        canvas: createSqliteCanvasRepository(domainStore),
+        study,
+        research,
+        // Cards that point at a source, excerpt, point or question show its current text.
+        canvas: createSqliteCanvasRepository(domainStore, createKnowledgeResolver({ research, study })),
       };
       setLocalDataPort(createDesktopLegacyPort(domainStore));
       workspaceFlavour.openLocal();

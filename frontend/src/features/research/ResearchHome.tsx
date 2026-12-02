@@ -31,10 +31,11 @@ import { type ResearchProject } from '../../domain/research';
 import { useCollaborationDepsOptional } from '../collaboration/collaborationContext';
 import { useCurrentUserId } from '../../lib/auth';
 import { isWorkbenchEnabled } from '../../app/v04/workbenchRoutes';
-import { legacyLiteratureSource } from '../../application/research/legacyLiteratureSource';
+import { legacyLiteratureSource, legacyReadingListSource } from '../../application/research/legacyLiteratureSource';
 import type { LegacyLiteratureSource } from '../../application/research/importLegacyLiterature';
 import { LegacyLiteratureImport } from './LegacyLiteratureImport';
 import type { CanvasRepository } from '../../repositories/canvas';
+import type { LegacyReadingListSource } from '../../application/research/importLegacyReadingList';
 
 export interface ResearchHomeProps {
   readonly initialAddOpen?: boolean;
@@ -46,6 +47,8 @@ export interface ResearchHomeProps {
   readonly legacySource?: LegacyLiteratureSource | null;
   /** v0.5 P7b: the canvas store, so old canvases come across too. */
   readonly canvasRepository?: CanvasRepository | null;
+  /** v0.5 P7c: reading lists of the old hub. Defaults like `legacySource`. */
+  readonly readingLists?: LegacyReadingListSource | null;
 }
 
 export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
@@ -55,6 +58,10 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
   const legacySource = React.useMemo(
     () => (props.legacySource !== undefined ? props.legacySource : isWorkbenchEnabled() ? legacyLiteratureSource() : null),
     [props.legacySource],
+  );
+  const readingLists = React.useMemo(
+    () => (props.readingLists !== undefined ? props.readingLists : isWorkbenchEnabled() ? legacyReadingListSource() : null),
+    [props.readingLists],
   );
   const [projects, setProjects] = React.useState<readonly ResearchProject[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -289,7 +296,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
         )}
       </section>
 
-      {legacySource ? <LegacyLiteratureImport source={legacySource} userId={userId} onOpenProject={props.onOpenProject} canvasRepository={props.canvasRepository ?? null} /> : null}
+      {legacySource ? <LegacyLiteratureImport source={legacySource} userId={userId} onOpenProject={props.onOpenProject} canvasRepository={props.canvasRepository ?? null} readingLists={readingLists} /> : null}
 
       {showNew && (
         <Surface

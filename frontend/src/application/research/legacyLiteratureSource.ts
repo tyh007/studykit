@@ -10,6 +10,8 @@ import { getDataApi } from '../dataApi';
 import { literatureCustomFieldsApi, literaturePapersApi, paperNotesApi, paperRelationsApi } from '../../lib/literature-api';
 import { literatureCanvasApi } from '../../lib/literature-canvas-api';
 import type { LegacyLiteratureSource } from './importLegacyLiterature';
+import type { LegacyReadingListSource } from './importLegacyReadingList';
+import { readingListsApi } from '../../lib/literature-api';
 
 export function legacyLiteratureSource(): LegacyLiteratureSource {
   const api = getDataApi();
@@ -27,5 +29,15 @@ export function legacyLiteratureSource(): LegacyLiteratureSource {
           getCanvasState: (canvasId: string) => literatureCanvasApi.state(canvasId),
         }
       : {}),
+  };
+}
+
+/** Reading lists (P7c): on the sync server only; null in a local workspace. */
+export function legacyReadingListSource(): LegacyReadingListSource | null {
+  const api = getDataApi();
+  if (!api.supports('readingLists.crud')) return null;
+  return {
+    listReadingLists: () => readingListsApi.list(),
+    getReadingList: (id) => readingListsApi.get(id),
   };
 }

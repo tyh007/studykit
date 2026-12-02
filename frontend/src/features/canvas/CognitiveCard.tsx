@@ -22,6 +22,7 @@
 
 import React from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import './cognitiveCard.css';
 
 import type { CanvasFlowNode } from './surface/canvas-types';
 import type { CognitiveRole } from '../../domain/canvas';
@@ -29,7 +30,7 @@ import type { CognitiveRole } from '../../domain/canvas';
 function roleLabel(role: CognitiveRole | string | null | undefined): string {
   switch (role) {
     case 'free':
-      return 'Free node';
+      return 'Idea';
     case 'source':
       return 'Source';
     case 'concept':

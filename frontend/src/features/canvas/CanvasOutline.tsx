@@ -52,7 +52,7 @@ export interface CanvasOutlineProps {
 function roleLabel(role: CognitiveRole | undefined): string {
   switch (role) {
     case 'free':
-      return 'Free node';
+      return 'Idea';
     case 'source':
       return 'Source';
     case 'concept':

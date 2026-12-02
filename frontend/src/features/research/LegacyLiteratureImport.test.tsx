@@ -52,4 +52,28 @@ describe('Research home: from the old literature hub', () => {
     await screen.findByTestId('research-home');
     expect(screen.queryByTestId('legacy-import')).not.toBeInTheDocument();
   });
+
+  it('brings a reading list in as a project of sources to read', async () => {
+    const repo = new MemoryResearchRepository();
+    const onOpenProject = vi.fn();
+    render(
+      <ResearchProvider value={{ repository: repo, openAlex: new OpenAlexSearchProvider({ fetchImpl: async () => new Response('{}') }) }}>
+        <ResearchHome
+          onOpenProject={onOpenProject}
+          legacySource={{ listProjects: async () => [], listPapers: async () => [] }}
+          readingLists={{
+            listReadingLists: async () => [{ id: 'RL1', name: 'Week 3: sleep' }],
+            getReadingList: async () => ({ id: 'RL1', name: 'Week 3: sleep', items: [{ item_id: 'I1', citation_item_id: 'C1', title: 'Walker 2004', notes: 'Read first.' }] }),
+          }}
+        />
+      </ResearchProvider>,
+    );
+    const row = await screen.findByTestId('legacy-import-reading-list');
+    expect(row).toHaveTextContent('Week 3: sleep');
+    expect(screen.queryByTestId('legacy-import-project')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('legacy-import-bring'));
+    expect(await screen.findByTestId('legacy-import-report')).toHaveTextContent('Brought in 1 reference as sources to read, 1 note as writing.');
+    fireEvent.click(await screen.findByTestId('legacy-import-open'));
+    expect(onOpenProject).toHaveBeenCalledWith('lr_RL1');
+  });
 });

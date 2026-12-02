@@ -26,6 +26,7 @@ import type {
   UndoLineage,
 } from '../domain/canvas';
 import { defaultCognitiveRole, refKey, sameRef } from '../domain/canvas';
+import type { KnowledgeResolver } from '../application/canvas/knowledgeResolver';
 import type { ContainerRef } from '../domain/workspace';
 import type {
   CanvasListener,
@@ -92,6 +93,13 @@ export class MemoryCanvasRepository implements CanvasRepository {
 
   /** Test helper: pre-populate the body for a `knowledge`
    *  ref so the snapshot has something to display. */
+  /** Looks up the current text of the objects cards point at (desktop). */
+  private readonly resolveKnowledge: KnowledgeResolver | null;
+
+  constructor(options: { readonly resolveKnowledge?: KnowledgeResolver } = {}) {
+    this.resolveKnowledge = options.resolveKnowledge ?? null;
+  }
+
   seedKnowledge(
     id: string,
     objectKind: import('../domain/repository').KnowledgeObjectKind,
@@ -154,7 +162,9 @@ export class MemoryCanvasRepository implements CanvasRepository {
           });
         }
       } else {
-        const k = this.knowledgeBodies.get(p.ref.id);
+        const k =
+          this.knowledgeBodies.get(p.ref.id) ??
+          (this.resolveKnowledge ? await this.resolveKnowledge(p.ref.id, p.ref.objectKind).catch(() => null) : null);
         nodes.set(
           key,
           nodeSummaryForKnowledge(

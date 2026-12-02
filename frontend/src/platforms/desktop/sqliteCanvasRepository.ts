@@ -12,6 +12,7 @@ import type {
   CanvasTransaction,
 } from '../../repositories/canvas';
 import { MemoryCanvasRepository } from '../../repositories/memoryCanvasRepository';
+import type { KnowledgeResolver } from '../../application/canvas/knowledgeResolver';
 import {
   deleteDomainRecord,
   DesktopDomainRecordStore,
@@ -42,14 +43,17 @@ export class SqliteCanvasRepository implements CanvasRepository {
   private memory: MemoryCanvasRepository | null = null;
   private loading: Promise<MemoryCanvasRepository> | null = null;
 
-  constructor(private readonly store: DesktopDomainRecordStore) {}
+  constructor(
+    private readonly store: DesktopDomainRecordStore,
+    private readonly resolveKnowledge?: KnowledgeResolver,
+  ) {}
 
   private async ready(): Promise<MemoryCanvasRepository> {
     if (this.memory) return this.memory;
     if (this.loading) return this.loading;
     this.loading = (async () => {
       const rows = await this.store.read('canvas');
-      const memory = new MemoryCanvasRepository();
+      const memory = new MemoryCanvasRepository(this.resolveKnowledge ? { resolveKnowledge: this.resolveKnowledge } : {});
       await memory.transact((tx) => {
         for (const row of rows) {
           switch (row.entityType as CanvasEntity) {
@@ -165,6 +169,7 @@ export class SqliteCanvasRepository implements CanvasRepository {
 
 export function createSqliteCanvasRepository(
   store: DesktopDomainRecordStore,
+  resolveKnowledge?: KnowledgeResolver,
 ): CanvasRepository {
-  return new SqliteCanvasRepository(store);
+  return new SqliteCanvasRepository(store, resolveKnowledge);
 }
