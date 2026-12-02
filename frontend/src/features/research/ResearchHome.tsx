@@ -37,6 +37,15 @@ import { LegacyLiteratureImport } from './LegacyLiteratureImport';
 import type { CanvasRepository } from '../../repositories/canvas';
 import type { LegacyReadingListSource } from '../../application/research/importLegacyReadingList';
 
+
+const PROJECT_KIND_LABEL: Readonly<Record<ResearchProject['kind'], string | null>> = {
+  blank: null,
+  explore: 'Exploring',
+  review: 'Review',
+  empirical: 'Empirical',
+  thesis: 'Thesis',
+};
+
 export interface ResearchHomeProps {
   readonly initialAddOpen?: boolean;
   readonly onOpenProject: (projectId: string) => void;
@@ -412,7 +421,8 @@ function ProjectRow(props: {
           {p.livingBrief || 'No brief yet.'}
         </span>
       </span>
-      <Pill data-testid="research-project-kind-pill">{p.kind}</Pill>
+      {/* "blank" is the absence of a template, not something to show. */}
+      {PROJECT_KIND_LABEL[p.kind] ? <Pill data-testid="research-project-kind-pill">{PROJECT_KIND_LABEL[p.kind]}</Pill> : null}
     </button>
   );
 }

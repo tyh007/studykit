@@ -22,6 +22,7 @@
  * and `useAuth()`.
  */
 
+import { BackupButton } from './BackupButton';
 import React from 'react';
 import { useAuth } from '../../lib/auth';
 import { useStore } from '../../store/useStore';
@@ -145,7 +146,7 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
           {error ? (
             <div className="v04-entry-error" role="alert" aria-live="polite">
               <p>{error}</p>
-              {state.kind === 'error' ? (
+              {state.kind === 'error' && (state.operation ?? 'restore') === 'restore' ? (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -372,9 +373,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
           <HeaderAskButton container={location.container ?? null} />
           {desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready' ? (
             <>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void desktopWorkspace.createBackup()}>
-              Backup
-            </button>
+            <BackupButton createBackup={desktopWorkspace.createBackup} />
             <button
               type="button"
               className="btn btn-ghost btn-sm"

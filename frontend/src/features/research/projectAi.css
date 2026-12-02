@@ -320,3 +320,9 @@
   align-items: center;
   gap: 6px;
 }
+
+.ai-privacy-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-muted, #6b7280);
+}

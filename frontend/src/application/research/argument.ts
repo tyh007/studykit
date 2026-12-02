@@ -180,7 +180,7 @@ export interface AddPointInput {
 }
 
 /** Add a point at the end of the argument. */
-export async function addPoint(repository: ResearchRepository, input: AddPointInput): Promise<Claim> {
+async function addPointNow(repository: ResearchRepository, input: AddPointInput): Promise<Claim> {
   const title = input.title.trim();
   if (!title) throw new Error('addPoint: a point needs a title.');
   const existing = orderPoints(await repository.listClaims({ projectId: input.projectId }));
@@ -219,7 +219,7 @@ export interface UpdatePointInput {
   readonly noLimits?: boolean;
 }
 
-export async function updatePoint(repository: ResearchRepository, input: UpdatePointInput): Promise<Claim> {
+async function updatePointNow(repository: ResearchRepository, input: UpdatePointInput): Promise<Claim> {
   const claim = await requireClaim(repository, input.claimId);
   if (input.title !== undefined && !input.title.trim()) throw new Error('updatePoint: a point needs a title.');
   const now = nowIso();
@@ -247,7 +247,7 @@ export interface MovePointInput {
 }
 
 /** Move a point one place up or down; a move past either end is a no-op. */
-export async function movePoint(repository: ResearchRepository, input: MovePointInput): Promise<void> {
+async function movePointNow(repository: ResearchRepository, input: MovePointInput): Promise<void> {
   const ordered = orderPoints(await repository.listClaims({ projectId: input.projectId }));
   const from = ordered.findIndex((c) => c.id === input.claimId);
   if (from < 0) throw new Error(`movePoint: point ${input.claimId} not found.`);
@@ -275,7 +275,7 @@ export interface CiteInSlotInput {
  * Put a verified excerpt in one of a point's slots. Citing the same
  * excerpt in the same slot twice returns the existing link.
  */
-export async function citeInSlot(repository: ResearchRepository, input: CiteInSlotInput): Promise<ClaimEvidenceLink> {
+async function citeInSlotNow(repository: ResearchRepository, input: CiteInSlotInput): Promise<ClaimEvidenceLink> {
   const claim = await requireClaim(repository, input.claimId);
   if (claim.projectId !== input.projectId) throw new Error('citeInSlot: point belongs to another project.');
   const evidence = await repository.getEvidence(input.evidenceId);
@@ -306,7 +306,7 @@ export async function citeInSlot(repository: ResearchRepository, input: CiteInSl
   return link;
 }
 
-export async function removeCite(repository: ResearchRepository, linkId: string): Promise<void> {
+async function removeCiteNow(repository: ResearchRepository, linkId: string): Promise<void> {
   await repository.transact(async (tx) => {
     tx.deleteLink(linkId);
   });
@@ -459,4 +459,45 @@ export async function composeArgumentDraft(
     for (const s of supports) tx.putStatementSupport(s);
   });
   return { output, sectionCount: sections.length, citationCount: supports.length };
+}
+
+// ---------------------------------------------------------------------------
+// One change at a time
+// ---------------------------------------------------------------------------
+
+/**
+ * Each change reads a point, edits it and writes it back. Two changes made
+ * in quick succession (leaving "Why it holds" by clicking "Looked — none
+ * found") would both read the old point, and the second write would undo
+ * the first; on the desktop app every read is an IPC round trip, so this
+ * happened in the v0.5 alpha walkthrough. Changes to one repository
+ * therefore run in order.
+ */
+const queues = new WeakMap<object, Promise<unknown>>();
+
+function serially<T>(repository: ResearchRepository, change: () => Promise<T>): Promise<T> {
+  const previous = queues.get(repository) ?? Promise.resolve();
+  const next = previous.then(change, change);
+  queues.set(repository, next.catch(() => undefined));
+  return next;
+}
+
+export function addPoint(repository: ResearchRepository, input: AddPointInput): Promise<Claim> {
+  return serially(repository, () => addPointNow(repository, input));
+}
+
+export function updatePoint(repository: ResearchRepository, input: UpdatePointInput): Promise<Claim> {
+  return serially(repository, () => updatePointNow(repository, input));
+}
+
+export function movePoint(repository: ResearchRepository, input: MovePointInput): Promise<void> {
+  return serially(repository, () => movePointNow(repository, input));
+}
+
+export function citeInSlot(repository: ResearchRepository, input: CiteInSlotInput): Promise<ClaimEvidenceLink> {
+  return serially(repository, () => citeInSlotNow(repository, input));
+}
+
+export function removeCite(repository: ResearchRepository, linkId: string): Promise<void> {
+  return serially(repository, () => removeCiteNow(repository, linkId));
 }

@@ -252,7 +252,7 @@ export function ProjectAiPanel(props: ProjectAiPanelProps): React.ReactElement {
                 type="button"
                 className="ai-link"
                 onClick={() => {
-                  if (window.confirm('Share this conversation with the project? Members will see every message so far. This can’t be undone.')) {
+                  if (window.confirm('Share this conversation with the project? Members will see every message so far, including the passages from your sources that were sent to the AI. This can’t be undone.')) {
                     void shareThread(repository, active.id, deps);
                   }
                 }}
@@ -280,6 +280,15 @@ export function ProjectAiPanel(props: ProjectAiPanelProps): React.ReactElement {
               />
               {mayPostShared ? 'Keep this conversation to myself' : 'Your conversations here are private to you'}
             </label>
+            {/* ADR-003: the privacy surface of AI conversations, said where it is decided. */}
+            <p className="ai-privacy-note" data-testid="ai-privacy-note">
+              Your questions, and the passages from your sources attached to them, are sent to the AI you set up.
+              {mayPostShared && !privateNew
+                ? role === null
+                  ? ' It is saved with the project. If people join the project later, you choose then whether they see it, passages included.'
+                  : ' Project members will see this conversation, passages included.'
+                : ''}
+            </p>
           </div>
         ) : null}
         <ol className="ai-messages">

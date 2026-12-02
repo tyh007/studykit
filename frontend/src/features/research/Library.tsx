@@ -247,9 +247,7 @@ export function Library(props: LibraryProps): React.ReactElement {
           >
             Import from Zotero
           </Button>
-        ) : !zoteroConnectCapable ? (
-          <Pill data-testid="research-library-zotero-disabled">Zotero unavailable</Pill>
-        ) : null}
+        ) : null /* When Zotero can't be used, "Add sources" says so once (v0.5 alpha walkthrough). */}
         {!canReadLegacy ? (
           <Pill data-testid="research-library-legacy-disabled">Local only</Pill>
         ) : null}
@@ -394,9 +392,9 @@ function LibraryRow(props: {
             {props.work.year ? ` · ${props.work.year}` : ''}
             {props.work.venue ? ` · ${props.work.venue}` : ''}
           </div>
-          <div className="research-library-row-sub">
-            {props.work.identifiers.doi ? `DOI: ${props.work.identifiers.doi}` : props.work.id}
-          </div>
+          {props.work.identifiers.doi ? (
+            <div className="research-library-row-sub">DOI: {props.work.identifiers.doi}</div>
+          ) : null}
         </div>
         <div className="research-library-row-actions">
           <Pill data-testid="research-library-status">{props.work.readingStatus}</Pill>

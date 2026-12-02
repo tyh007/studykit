@@ -846,7 +846,7 @@ function EvidenceDraftDrawer(props: {
       });
       setSaved(draft);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save Evidence.');
+      setError(err instanceof Error ? err.message : 'The excerpt could not be saved.');
     } finally {
       setBusy(false);
     }
@@ -860,7 +860,7 @@ function EvidenceDraftDrawer(props: {
       const verified = await verifyEvidence(deps.repository, { evidenceId: saved.id });
       setSaved(verified);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to verify Evidence.');
+      setError(err instanceof Error ? err.message : 'The excerpt could not be checked.');
     } finally {
       setBusy(false);
     }
@@ -870,7 +870,7 @@ function EvidenceDraftDrawer(props: {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Evidence draft"
+      aria-label="New excerpt"
       data-testid="evidence-draft-drawer"
       style={{
         position: 'fixed',
@@ -889,7 +889,7 @@ function EvidenceDraftDrawer(props: {
         style={{ width: '100%', maxWidth: 720, padding: '1rem', borderRadius: '0.5rem 0.5rem 0 0' }}
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>New Evidence</h2>
+          <h2 style={{ margin: 0, fontSize: '1rem' }}>New excerpt</h2>
           <Pill data-testid="evidence-draft-work">{props.work.title}</Pill>
           <span style={{ flex: 1 }} />
           <Button variant="ghost" size="sm" onClick={props.onClose} data-testid="evidence-draft-close">
@@ -900,8 +900,8 @@ function EvidenceDraftDrawer(props: {
           data-testid="evidence-draft-locator"
           style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem', margin: '0.5rem 0' }}
         >
-          Locator: paper-page · page {props.pageNumber}
-          {assetId ? ` · asset ${assetId}` : ' · no local asset'}
+          Page {props.pageNumber}
+          {assetId ? '' : ' · no PDF in this workspace'}
         </p>
         {!assetId ? (
           <p
@@ -909,8 +909,8 @@ function EvidenceDraftDrawer(props: {
             data-testid="evidence-draft-locator-incomplete"
             style={{ color: 'var(--color-warning, #b80)', fontSize: '0.85rem' }}
           >
-            This Work has no local PDF asset. Import a PDF on the Reader page first;
-            Verify Evidence is disabled until the locator is complete.
+            This source has no PDF in this workspace, so the excerpt can’t point to its page.
+            Import the PDF first; until then it can be saved but not checked.
           </p>
         ) : null}
         <label htmlFor="evidence-draft-quote" style={{ display: 'block', marginTop: '0.5rem' }}>
@@ -957,7 +957,7 @@ function EvidenceDraftDrawer(props: {
           />
         </label>
         <label htmlFor="evidence-draft-type" style={{ display: 'block', marginTop: '0.5rem' }}>
-          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>Evidence type</span>
+          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>What kind of passage</span>
           <select
             id="evidence-draft-type"
             data-testid="evidence-draft-type"
@@ -974,7 +974,7 @@ function EvidenceDraftDrawer(props: {
           >
             {(['finding', 'method', 'definition', 'theory', 'limitation', 'context'] as EvidenceType[]).map((t) => (
               <option key={t} value={t}>
-                {t}
+                {t.charAt(0).toUpperCase() + t.slice(1)}
               </option>
             ))}
           </select>
@@ -1010,7 +1010,7 @@ function EvidenceDraftDrawer(props: {
               disabled={busy || !ready}
               data-testid="evidence-draft-verify"
             >
-              Verify Evidence
+              Check against the page
             </Button>
           )}
         </div>
@@ -1019,10 +1019,11 @@ function EvidenceDraftDrawer(props: {
             data-testid="evidence-draft-saved"
             style={{ margin: '0.5rem 0 0 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem' }}
           >
-            Saved as {saved.status}.{' '}
-            {saved.status === 'candidate'
-              ? 'Add an interpretation and click Verify to promote to canonical Evidence.'
-              : null}
+            {saved.status === 'verified'
+              ? 'Saved and checked.'
+              : saved.status === 'candidate'
+                ? 'Saved, not checked yet. Add what it says in your own words, then check it against the page.'
+                : `Saved (${saved.status}).`}
           </p>
         ) : null}
       </Surface>

@@ -142,11 +142,17 @@ describe('ProjectAiPanel', () => {
   it('starts a private conversation on request and can share it later, not the other way', async () => {
     const { router } = makeRouter();
     mount(router);
+    // Before the first message it says what is sent and who will see it.
+    expect(await screen.findByTestId('ai-privacy-note')).toHaveTextContent(
+      'Your questions, and the passages from your sources attached to them, are sent to the AI you set up. It is saved with the project. If people join the project later, you choose then whether they see it, passages included.',
+    );
     fireEvent.click(await screen.findByTestId('ai-private'));
+    expect(screen.getByTestId('ai-privacy-note')).not.toHaveTextContent('join the project');
     await ask('Just for me');
     expect(await screen.findByTestId('ai-visibility')).toHaveTextContent('Private · Share with project');
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Share with project' }));
+    expect(confirm.mock.calls[0]![0]).toContain('including the passages from your sources that were sent to the AI');
     await waitFor(() => expect(screen.getByTestId('ai-visibility')).toHaveTextContent('Shared with this project'));
   });
 
@@ -169,6 +175,7 @@ describe('ProjectAiPanel', () => {
       const { router } = makeRouter();
       const sync = port();
       mount(router, { sync, role: 'owner' });
+      expect(await screen.findByTestId('ai-privacy-note')).toHaveTextContent('Project members will see this conversation, passages included.');
       await ask('For the team');
       await waitFor(() => expect(screen.getByTestId('ai-visibility')).toHaveTextContent('Visible to project members'));
       await waitFor(() => expect(sync.ops.map((o) => o.kind)).toEqual(['ai-thread-created', 'ai-message-appended', 'ai-message-appended']));

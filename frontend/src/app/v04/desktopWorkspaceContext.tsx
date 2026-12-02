@@ -32,7 +32,7 @@ import {
   WorkspaceIpcError,
 } from '../../platforms/desktop';
 import { isDesktopRuntime } from '../../platforms/runtime';
-import { locationStore } from './locationStore';
+import { locationStore, rememberLocationIn } from './locationStore';
 
 export type DesktopWorkspaceState =
   | { readonly kind: 'web' }
@@ -57,6 +57,8 @@ export type DesktopWorkspaceState =
       readonly kind: 'error';
       readonly message: string;
       readonly errorKind?: string;
+      /** What failed: only a failed restore offers "Try restore again". */
+      readonly operation?: 'restore' | 'create' | 'open';
     };
 
 export interface DesktopWorkspaceContextValue {
@@ -70,7 +72,8 @@ export interface DesktopWorkspaceContextValue {
   readonly system: DesktopSystemState;
   migrateLegacyData(): Promise<void>;
   rollbackLegacyMigration(): Promise<void>;
-  createBackup(): Promise<void>;
+  /** The new snapshot, or null when this platform can't back up. */
+  createBackup(): Promise<BackupSummary | null>;
   listQuickCaptures(): Promise<ReadonlyArray<QuickCapture>>;
   saveQuickCapture(body: string): Promise<QuickCapture>;
   archiveQuickCapture(id: string): Promise<void>;
@@ -104,7 +107,7 @@ const webValue: DesktopWorkspaceContextValue = {
   system: emptySystem,
   migrateLegacyData: async () => {},
   rollbackLegacyMigration: async () => {},
-  createBackup: async () => {},
+  createBackup: async () => null,
   listQuickCaptures: async () => [],
   saveQuickCapture: async () => { throw new Error('Desktop workspace is unavailable.'); },
   archiveQuickCapture: async () => {},
@@ -138,7 +141,7 @@ function userMessage(error: unknown): string {
     case 'STUDYKIT_DB_UNUSABLE':
       return 'The workspace database could not be opened. Check the folder permissions or restore a backup.';
     case 'STUDYKIT_CREATION_FAILED':
-      return 'StudyKit could not create the workspace in that folder.';
+      return 'StudyKit could not create the workspace in that folder. Choose an empty folder; the picker’s New Folder button makes one.';
     case 'STUDYKIT_ANOTHER_OPEN':
       return 'Another workspace operation is already in progress.';
     default:
@@ -217,8 +220,17 @@ export function DesktopWorkspaceProvider(
       };
       setLocalDataPort(createDesktopLegacyPort(domainStore));
       workspaceFlavour.openLocal();
+      // Back to where the user was in this workspace (a deleted project
+      // falls back to Research home), or Study home.
+      const remembered = rememberLocationIn(summary.manifest.id);
+      const projectGone =
+        remembered?.container?.kind === 'project' &&
+        !(await research.getProject(remembered.container.id).catch(() => null));
+      if (!mountedRef.current || operation !== operationRef.current) return;
       locationStore.replace(
-        makeAppLocation({ mode: 'study', surface: 'study-home' }),
+        projectGone
+          ? makeAppLocation({ mode: 'research', surface: 'research-home' })
+          : (remembered ?? makeAppLocation({ mode: 'study', surface: 'study-home' })),
       );
       setState({
         kind: 'ready',
@@ -262,6 +274,7 @@ export function DesktopWorkspaceProvider(
           message: userMessage(error),
           errorKind:
             error instanceof WorkspaceIpcError ? error.kind : undefined,
+          operation: 'restore',
         });
       }
     }
@@ -298,6 +311,7 @@ export function DesktopWorkspaceProvider(
             message: userMessage(error),
             errorKind:
               error instanceof WorkspaceIpcError ? error.kind : undefined,
+            operation: operationKind,
           });
         }
       } finally {
@@ -385,9 +399,10 @@ export function DesktopWorkspaceProvider(
       },
       async createBackup() {
         const client = clientRef.current;
-        if (!client?.createWorkspaceBackup) return;
+        if (!client?.createWorkspaceBackup) return null;
         const lastBackup = await client.createWorkspaceBackup();
         setSystem((current) => ({ ...current, lastBackup }));
+        return lastBackup;
       },
       async listQuickCaptures() {
         return (await clientRef.current?.listQuickCaptures?.()) ?? [];

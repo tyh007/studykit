@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import './pdf-text-layer.css';
 import { getAuthToken } from '../../../application/dataApi';
+import { bindTextLayerSelection } from './textLayerSelection';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -119,6 +120,7 @@ export default function LiteraturePDFViewer({
 
     let cancelled = false;
     let textLayer: pdfjsLib.TextLayer | null = null;
+    let unbindSelection: (() => void) | null = null;
     const renderPage = async () => {
       try {
         const page = await pdfDoc.getPage(currentPageIndex + 1);
@@ -150,6 +152,8 @@ export default function LiteraturePDFViewer({
             viewport,
           });
           await textLayer.render();
+          if (cancelled) return;
+          unbindSelection = bindTextLayerSelection(layerDiv);
         }
         if (!cancelled && pageRef.current && textLayerRef.current) {
           onRenderedRef.current?.({ pageEl: pageRef.current, textLayer: textLayerRef.current, pageIndex: currentPageIndex });
@@ -163,6 +167,7 @@ export default function LiteraturePDFViewer({
     return () => {
       cancelled = true;
       textLayer?.cancel();
+      unbindSelection?.();
     };
   }, [pdfDoc, currentPageIndex, zoom]);
 

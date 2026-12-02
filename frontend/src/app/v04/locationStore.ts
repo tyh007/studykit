@@ -116,10 +116,40 @@ let current: AppLocation = (() => {
   return readSessionLocation() ?? DEFAULT_LOCATION;
 })();
 
+// Desktop: where the user was, per workspace, so quitting and reopening
+// the app goes back there (v0.5 alpha walkthrough). The hash and
+// sessionStorage don't survive a relaunch of the app.
+const REMEMBER_PREFIX = 'studykit.v05.lastLocation.';
+let rememberKey: string | null = null;
+
+/**
+ * Start remembering the location for this workspace (null: stop), and
+ * return where the user last was in it, if anywhere.
+ */
+export function rememberLocationIn(workspaceId: string | null): AppLocation | null {
+  rememberKey = workspaceId ? `${REMEMBER_PREFIX}${workspaceId}` : null;
+  if (!rememberKey) return null;
+  try {
+    const raw = window.localStorage.getItem(rememberKey);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isAppLocation(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 const listeners = new Set<() => void>();
 
 function emit(): void {
   writeSessionLocation(current);
+  if (rememberKey) {
+    try {
+      window.localStorage.setItem(rememberKey, JSON.stringify(current));
+    } catch {
+      /* ignore */
+    }
+  }
   for (const l of listeners) l();
 }
 

@@ -83,6 +83,21 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlagId, boolean>> = O
   v05Workbench: false,
 });
 
+/**
+ * The interface the desktop app opens with (and that the web notice
+ * switches a browser to): the v0.4 shell with every slice, plus the v0.5
+ * Research workbench (rollout stage A, 2026-12). Collaboration and its
+ * remote gateway stay opt-in until two-person testing passes.
+ */
+export const DESKTOP_DEFAULT_FLAGS: Readonly<Partial<Record<FeatureFlagId, boolean>>> = Object.freeze({
+  v04Shell: true,
+  v04Assistant: true,
+  v04Study: true,
+  v04Research: true,
+  v04Canvas: true,
+  v05Workbench: true,
+});
+
 /** Short description of each flag, for the future settings page and logs. */
 export const FEATURE_FLAG_DESCRIPTIONS: Readonly<Record<FeatureFlagId, string>> = Object.freeze({
   v04Shell:

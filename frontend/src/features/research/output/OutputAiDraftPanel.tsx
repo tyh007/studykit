@@ -173,7 +173,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <strong>AI draft</strong>
         <span style={{ opacity: 0.6, fontSize: '0.85rem' }}>
-          Drafts one statement from your selected evidence. The text never becomes canonical until you Accept.
+          Drafts one paragraph from the points and excerpts you pick. Nothing becomes part of your text until you accept it.
         </span>
       </header>
 
@@ -190,9 +190,9 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
                     type="checkbox"
                     checked={selectedRefs.has(`claim:${claim.id}`)}
                     onChange={() => toggleRef(`claim:${claim.id}`)}
-                    aria-label={`Use claim ${claim.title}`}
+                    aria-label={`Use point ${claim.title}`}
                   />{' '}
-                  Claim · {claim.title}
+                  Point · {claim.title}
                 </label>
               ))}
               {props.evidence.map((evidence) => (
@@ -201,9 +201,9 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
                     type="checkbox"
                     checked={selectedRefs.has(`evidence:${evidence.id}`)}
                     onChange={() => toggleRef(`evidence:${evidence.id}`)}
-                    aria-label={`Use evidence ${evidence.id}`}
+                    aria-label={`Use excerpt ${evidence.exactQuote.slice(0, 60)}`}
                   />{' '}
-                  Evidence · {evidence.exactQuote.slice(0, 100)}
+                  Excerpt · {evidence.exactQuote.slice(0, 100)}
                 </label>
               ))}
             </div>
@@ -241,11 +241,11 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
               onClick={() => void onDraft()}
               data-testid="output-ai-draft-button"
             >
-              {busy ? 'Drafting…' : 'Draft from selected evidence'}
+              {busy ? 'Drafting…' : 'Draft a paragraph'}
             </Button>
             {!ready && (
               <span style={{ opacity: 0.6 }} data-testid="output-ai-draft-empty">
-                Select at least one accepted Claim or verified Evidence first.
+                Pick at least one point or checked excerpt first.
               </span>
             )}
           </div>

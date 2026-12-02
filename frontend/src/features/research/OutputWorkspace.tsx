@@ -250,7 +250,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
   };
 
   const onDelete = async () => {
-    if (!confirm('Delete this output and all its sections, statements, and supports?')) {
+    if (!confirm('Delete this piece of writing, with its sections, paragraphs and supports?')) {
       return;
     }
     try {
@@ -311,8 +311,9 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           gridColumn: '1 / -1',
           padding: '0.75rem 1rem',
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'center',
-          gap: '0.75rem',
+          gap: '0.5rem 0.75rem',
         }}
       >
         <Button
@@ -323,12 +324,15 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
         >
           ← Project
         </Button>
-        <OutputTitleEditor
-          title={output.title}
-          status={output.status}
-          onRename={onRename}
-        />
-        <div style={{ flex: 1 }} />
+        {/* The title takes the free width; the buttons wrap below it in a narrow window
+            instead of squeezing the title onto several lines (v0.5 alpha walkthrough). */}
+        <div style={{ flex: '1 1 16rem', minWidth: '12rem' }}>
+          <OutputTitleEditor
+            title={output.title}
+            status={output.status}
+            onRename={onRename}
+          />
+        </div>
         <Pill tone={output.status === 'final' ? 'success' : 'info'} data-testid="output-status-pill">
           {output.status}
         </Pill>
@@ -564,6 +568,8 @@ function OutputTitleEditor(props: {
         fontSize: '1rem',
         cursor: 'text',
         color: 'inherit',
+        textAlign: 'left',
+        padding: 0,
       }}
       data-testid="output-title"
     >
@@ -758,7 +764,7 @@ function EmptyState(): React.ReactElement {
       }}
     >
       <p style={{ margin: 0 }}>
-        Start writing. You can attach evidence from the supports picker as you go — unsupported is fine,
+        Start writing. You can attach excerpts and points as you go — unsupported is fine,
         it's an info badge, not an error.
       </p>
       <p style={{ margin: '0.25rem 0 0 0', opacity: 0.6, fontSize: '0.85rem' }}>
@@ -886,8 +892,8 @@ function StatementsForSection(props: {
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Write a statement…"
-          aria-label="New statement body"
+          placeholder="Write a paragraph…"
+          aria-label="New paragraph"
           data-testid="output-add-statement-input"
           style={{
             width: '100%',
@@ -902,7 +908,7 @@ function StatementsForSection(props: {
           }}
         />
         <Button type="submit" size="sm" variant="primary" disabled={draft.trim().length === 0}>
-          Add statement
+          Add paragraph
         </Button>
       </form>
     </div>
@@ -976,7 +982,7 @@ function StatementControls(props: {
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Move statement up"
+        aria-label="Move paragraph up"
         disabled={props.index === 0}
         onClick={props.onMoveUp}
         data-testid="output-statement-move-up"
@@ -986,7 +992,7 @@ function StatementControls(props: {
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Move statement down"
+        aria-label="Move paragraph down"
         disabled={props.index === props.total - 1}
         onClick={props.onMoveDown}
         data-testid="output-statement-move-down"
@@ -996,7 +1002,7 @@ function StatementControls(props: {
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Delete statement"
+        aria-label="Delete paragraph"
         onClick={props.onDelete}
         data-testid="output-statement-delete"
       >
@@ -1004,6 +1010,23 @@ function StatementControls(props: {
       </Button>
     </div>
   );
+}
+
+/** What a support chip says: the excerpt's words and page, or the point's title — never an id. */
+function supportLabel(
+  ref: { kind: string; id: string },
+  claimLookup: Map<string, Claim>,
+  evidenceLookup: Map<string, Evidence>,
+): string {
+  if (ref.kind === 'evidence') {
+    const ev = evidenceLookup.get(ref.id);
+    if (!ev) return 'An excerpt that is no longer here';
+    const quote = ev.exactQuote.trim();
+    const short = quote.length > 48 ? `${quote.slice(0, 47)}…` : quote;
+    const page = ev.locator?.pageNumber ? `, p. ${ev.locator.pageNumber}` : '';
+    return `“${short}”${page}`;
+  }
+  return claimLookup.get(ref.id)?.title ?? 'A point that is no longer here';
 }
 
 function AuditBadge(props: {
@@ -1028,9 +1051,9 @@ function AuditBadge(props: {
     } else if (reason.kind === 'broken-ref') {
       titleParts.push(`Broken ref (${reason.ref.kind} ${reason.ref.id}): ${reason.why}`);
     } else if (reason.kind === 'claim-not-accepted') {
-      titleParts.push(`Claim ${reason.ref.id} is not accepted`);
+      titleParts.push(`A point (${props.claimLookup.get(reason.ref.id)?.title ?? 'no longer here'}) is not accepted`);
     } else if (reason.kind === 'evidence-not-verified') {
-      titleParts.push(`Evidence ${reason.ref.id} is not verified`);
+      titleParts.push(`An excerpt is not checked: ${supportLabel(reason.ref, props.claimLookup, props.evidenceLookup)}`);
     }
   }
   return (
@@ -1069,7 +1092,7 @@ function AuditBadge(props: {
             }}
             data-testid={`output-audit-ref-${ref.kind}-${ref.id}`}
           >
-            {ref.kind}:{ref.id}
+            {supportLabel(ref, props.claimLookup, props.evidenceLookup)}
           </button>
         ))}
       </span>
@@ -1095,7 +1118,7 @@ function SupportsRow(props: {
   return (
     <div style={{ marginTop: '0.5rem' }} data-testid="output-supports-row">
       <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-        Evidence support is not a bibliographic citation.
+        Excerpt support is not a citation.
       </span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
         {props.supports.map((s) => {
@@ -1116,7 +1139,7 @@ function SupportsRow(props: {
                   }}
                   style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
                 >
-                  Evidence {ref.id} · {s.relation}
+                  {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
                 </button>
                 <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
                   ×
@@ -1124,7 +1147,6 @@ function SupportsRow(props: {
               </Pill>
             );
           }
-          const claim = props.claimLookup.get(ref.id);
           return (
             <Pill
               key={s.id}
@@ -1136,7 +1158,7 @@ function SupportsRow(props: {
                 onClick={() => props.onJumpToClaim({ projectId: props.projectId, claimId: ref.id })}
                 style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
               >
-                Claim {claim?.title ?? ref.id} · {s.relation}
+                {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
               </button>
               <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
                 ×
@@ -1194,7 +1216,7 @@ function CitationsRow(props: {
     <div style={{ marginTop: '0.75rem' }} data-testid="output-citations-row">
       <strong style={{ fontSize: '0.85rem' }}>Citations</strong>{' '}
       <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>
-        Citation identity and evidence support are audited separately.
+        Citations and excerpt support are checked separately.
       </span>
       <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
         {audits.map(({ citation, audit }) => {
@@ -1354,7 +1376,7 @@ function SupportPicker(props: {
         size="sm"
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        placeholder="Filter evidence / claims by text"
+        placeholder="Filter excerpts and points by text"
         aria-label="Support filter"
         data-testid="output-support-filter"
       />
@@ -1367,8 +1389,8 @@ function SupportPicker(props: {
         aria-label="Ref kind"
         data-testid="output-support-ref-kind"
       >
-        <option value="evidence">Evidence</option>
-        <option value="claim">Claim</option>
+        <option value="evidence">Excerpt</option>
+        <option value="claim">Point</option>
       </select>
       <select
         value={refId}
@@ -1380,8 +1402,8 @@ function SupportPicker(props: {
         {(refKind === 'evidence' ? evidenceOptions : claimOptions).map((entry) => (
           <option key={entry.id} value={entry.id}>
             {refKind === 'evidence'
-              ? `${entry.id} — ${(entry as { evidence: Evidence }).evidence.exactQuote.slice(0, 60)}`
-              : `${entry.id} — ${(entry as { claim: Claim }).claim.title}`}
+              ? (entry as { evidence: Evidence }).evidence.exactQuote.slice(0, 60)
+              : (entry as { claim: Claim }).claim.title}
           </option>
         ))}
       </select>

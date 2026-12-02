@@ -331,10 +331,11 @@ describe('WP-11R2 / Sources surface (Library + Discovery merged)', () => {
     expect(screen.getByTestId('research-sources-add-search')).toBeInTheDocument();
     expect(screen.getByTestId('research-sources-add-pdf-hint')).toBeInTheDocument();
     expect(screen.getByTestId('research-sources-add-zotero-hint')).toBeInTheDocument();
-    // Local workspace: the Add panel must agree with the Library toolbar,
-    // which reports Zotero as unavailable here.
+    // Local workspace: Zotero is unavailable, and that is said once, in the
+    // Add panel; the Library toolbar doesn't repeat it (v0.5 alpha walkthrough).
     expect(screen.getByTestId('research-sources-add-zotero-hint')).toBeDisabled();
-    expect(screen.getByTestId('research-library-zotero-disabled')).toBeInTheDocument();
+    expect(screen.getByText('Zotero import is unavailable in this workspace.')).toBeInTheDocument();
+    expect(screen.queryByTestId('research-library-zotero-disabled')).toBeNull();
     expect(screen.getByTestId('research-sources-add-url-doi')).toBeInTheDocument();
 
     // The URL/DOI entry is a real canonical write,

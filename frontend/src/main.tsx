@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AuthProvider } from './lib/auth';
 import { initSyncDetection } from './lib/sync';
 import App from './App';
-import { configureFeatureFlagRuntimeDefaults } from './app/feature-flags';
+import { configureFeatureFlagRuntimeDefaults, DESKTOP_DEFAULT_FLAGS } from './app/feature-flags';
 import { DesktopWorkspaceProvider } from './app/v04/desktopWorkspaceContext';
 import { isDesktopRuntime } from './platforms/runtime';
 import {
@@ -14,17 +14,11 @@ import {
 import './index.css';
 
 // The Web rollout remains opt-in, while the desktop Alpha opens
-// directly into the v0.4 local-first product whose slices have
-// already passed WP-02 through WP-07 gates. Collaboration and
-// its remote gateway remain opt-in.
+// directly into the local-first product with the v0.5 Research
+// workbench (rollout plan, stage A). Collaboration and its remote
+// gateway remain opt-in.
 if (isDesktopRuntime()) {
-  configureFeatureFlagRuntimeDefaults({
-    v04Shell: true,
-    v04Assistant: true,
-    v04Study: true,
-    v04Research: true,
-    v04Canvas: true,
-  });
+  configureFeatureFlagRuntimeDefaults(DESKTOP_DEFAULT_FLAGS);
 }
 
 // Initialize sync/offline detection

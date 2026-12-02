@@ -9,6 +9,7 @@ import {
   __setFeatureFlagForTests,
   clearFeatureFlagOverride,
   configureFeatureFlagRuntimeDefaults,
+  DESKTOP_DEFAULT_FLAGS,
   featureFlagOverrideKey,
   getFeatureFlagSnapshot,
   isFeatureEnabled,
@@ -88,6 +89,15 @@ describe('feature flag contract', () => {
 
     setFeatureFlagOverride('v04Shell', false);
     expect(isFeatureEnabled('v04Shell')).toBe(false);
+  });
+
+  it('desktop opens the v0.5 workbench; collaboration stays opt-in (rollout stage A)', () => {
+    configureFeatureFlagRuntimeDefaults(DESKTOP_DEFAULT_FLAGS);
+    for (const flag of ['v04Shell', 'v04Assistant', 'v04Study', 'v04Research', 'v04Canvas', 'v05Workbench'] as const) {
+      expect(isFeatureEnabled(flag)).toBe(true);
+    }
+    expect(isFeatureEnabled('v04Collaboration')).toBe(false);
+    expect(isFeatureEnabled('v04CollabGateway')).toBe(false);
   });
 
   it('storage override accepts "1"/"0" and "true"/"false"', () => {

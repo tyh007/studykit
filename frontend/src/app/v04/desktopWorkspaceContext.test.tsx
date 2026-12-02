@@ -10,6 +10,8 @@ import type {
   WorkspaceHealth,
 } from '../../platforms/desktop/workspaceClient';
 import { WorkspaceIpcError } from '../../platforms/desktop/workspaceClient';
+import { locationStore } from './locationStore';
+import { makeAppLocation } from '../../domain/workspace';
 import {
   DesktopWorkspaceProvider,
   useDesktopWorkspace,
@@ -62,7 +64,7 @@ function Harness(): React.ReactElement {
         </output>
       ) : null}
       {workspace.state.kind === 'error' ? (
-        <output data-testid="error">{workspace.state.message}</output>
+        <output data-testid="error" data-operation={workspace.state.operation}>{workspace.state.message}</output>
       ) : null}
       {workspace.state.kind === 'ready' && workspace.state.actionError ? (
         <output data-testid="action-error">{workspace.state.actionError}</output>
@@ -130,6 +132,30 @@ describe('DesktopWorkspaceProvider', () => {
     expect(client.reopenLastWorkspace).toHaveBeenCalledTimes(1);
     expect(client.getWorkspaceHealth).toHaveBeenCalledTimes(1);
     expect(workspaceFlavour.getSnapshot()).toBe('local');
+  });
+
+  it('goes back to where you were in this workspace after a relaunch (desktop alpha)', async () => {
+    const researchHome = makeAppLocation({ mode: 'research', surface: 'research-home' });
+    localStorage.setItem('studykit.v05.lastLocation.ws-1', JSON.stringify(researchHome));
+    renderWorkspace(new StubClient());
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('ready'));
+    expect(locationStore.getSnapshot()).toEqual(researchHome);
+    locationStore.push(makeAppLocation({ mode: 'study', surface: 'study-home' }));
+    expect(JSON.parse(localStorage.getItem('studykit.v05.lastLocation.ws-1')!)).toMatchObject({ mode: 'study' });
+    localStorage.clear();
+  });
+
+  it('opens Research home when the project you were in is gone', async () => {
+    const inProject = makeAppLocation({
+      mode: 'research',
+      surface: 'workbench',
+      container: { workspaceId: null, mode: 'research', kind: 'project', id: 'deleted' },
+    });
+    localStorage.setItem('studykit.v05.lastLocation.ws-1', JSON.stringify(inProject));
+    renderWorkspace(new StubClient());
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('ready'));
+    expect(locationStore.getSnapshot()).toMatchObject({ mode: 'research', surface: 'research-home' });
+    localStorage.clear();
   });
 
   it('binds v0.4 domain repositories to the same native client', async () => {
@@ -227,6 +253,22 @@ describe('DesktopWorkspaceProvider', () => {
     expect(screen.queryByTestId('error')).not.toBeInTheDocument();
   });
 
+  it('says a new workspace needs an empty folder, and that it was a create that failed', async () => {
+    const client = new StubClient();
+    client.reopenLastWorkspace.mockRejectedValueOnce(
+      new WorkspaceIpcError({ kind: 'STUDYKIT_NO_LAST_WORKSPACE', message: 'no last workspace recorded' }),
+    );
+    client.chooseAndCreateWorkspace.mockRejectedValueOnce(
+      new WorkspaceIpcError({ kind: 'STUDYKIT_CREATION_FAILED', message: 'chosen directory is not empty' }),
+    );
+    renderWorkspace(client);
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('needs_workspace'));
+    fireEvent.click(screen.getByText('create'));
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('error'));
+    expect(screen.getByTestId('error')).toHaveTextContent('Choose an empty folder');
+    expect(screen.getByTestId('error')).toHaveAttribute('data-operation', 'create');
+  });
+
   it('surfaces a corrupt manifest without entering the shell', async () => {
     const client = new StubClient();
     client.reopenLastWorkspace.mockRejectedValueOnce(
@@ -238,6 +280,7 @@ describe('DesktopWorkspaceProvider', () => {
     renderWorkspace(client);
     await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('error'));
     expect(screen.getByTestId('error')).toHaveTextContent('damaged');
+    expect(screen.getByTestId('error')).toHaveAttribute('data-operation', 'restore');
     expect(workspaceFlavour.getSnapshot()).not.toBe('local');
   });
 

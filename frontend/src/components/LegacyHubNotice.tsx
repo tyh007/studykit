@@ -6,13 +6,11 @@
  */
 
 import React from 'react';
-import { setFeatureFlagOverride, type FeatureFlagId } from '../app/feature-flags';
-
-/** The same set the desktop app opens with. */
-const NEW_INTERFACE: readonly FeatureFlagId[] = ['v04Shell', 'v04Assistant', 'v04Study', 'v04Research', 'v04Canvas', 'v05Workbench'];
+import { DESKTOP_DEFAULT_FLAGS, setFeatureFlagOverride, type FeatureFlagId } from '../app/feature-flags';
 
 export function openNewInterface(): void {
-  for (const flag of NEW_INTERFACE) setFeatureFlagOverride(flag, true);
+  // The same set the desktop app opens with.
+  for (const [flag, on] of Object.entries(DESKTOP_DEFAULT_FLAGS)) if (on) setFeatureFlagOverride(flag as FeatureFlagId, true);
   window.location.hash = '#/research';
   window.location.reload();
 }

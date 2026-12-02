@@ -32,8 +32,16 @@ import {
 
 const P = 'p-001';
 
-async function mount(opts: Partial<React.ComponentProps<typeof ArgumentEditor>> = {}) {
-  const repo = new MemoryResearchRepository();
+/** Reads that take a moment, as they do over the desktop app's IPC. */
+class SlowReadRepository extends MemoryResearchRepository {
+  override async getClaim(id: string) {
+    const claim = await super.getClaim(id);
+    await new Promise((r) => setTimeout(r, 5));
+    return claim;
+  }
+}
+
+async function mount(opts: Partial<React.ComponentProps<typeof ArgumentEditor>> = {}, repo: MemoryResearchRepository = new MemoryResearchRepository()) {
   await repo.transact(async (tx) => {
     tx.putProject(makeResearchProject({ id: P, livingBrief: 'Does sleep help memory?' }));
     tx.putWork(makeWork({ id: 'w-1', title: 'Walker 2004', projectIds: [P] }));
@@ -135,6 +143,20 @@ describe('ArgumentEditor', () => {
     expect(onOpenOutput).toHaveBeenCalledWith(output!.id);
     const supports = await repo.listStatementSupports({ outputId: output!.id });
     expect(supports.map((s) => s.ref)).toEqual([{ kind: 'evidence', id: 'e-1' }]);
+  });
+
+  it('keeps what you wrote when you change another slot straight after (desktop alpha)', async () => {
+    const { repo } = await mount({}, new SlowReadRepository());
+    await act(() => addPoint(repo, { projectId: P, title: 'Sleep helps memory' }));
+    const [claim] = await repo.listClaims({ projectId: P });
+    const point = await screen.findByTestId('argument-point');
+    const reasoning = within(point).getByTestId('argument-reasoning');
+    fireEvent.focus(reasoning);
+    fireEvent.change(reasoning, { target: { value: 'Nappers recalled more.' } });
+    fireEvent.blur(reasoning);
+    fireEvent.click(within(point).getByTestId('argument-none-counter'));
+    await waitFor(async () => expect((await repo.getClaim(claim!.id))?.argument?.noCounter).toBe(true));
+    expect((await repo.getClaim(claim!.id))?.body).toBe('Nappers recalled more.');
   });
 
   it('opens a cited page beside the argument, and in a tab on request', async () => {

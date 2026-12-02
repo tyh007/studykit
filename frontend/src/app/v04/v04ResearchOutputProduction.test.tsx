@@ -262,7 +262,7 @@ describe('WP-10 Round 1 — OutputWorkspace production loop', () => {
     // 2. Add a Statement.
     const statementArea = screen.getByTestId('output-add-statement-input');
     await user.type(statementArea, 'Sleep loss reduces recall.');
-    await user.click(screen.getByRole('button', { name: /Add statement/i }));
+    await user.click(screen.getByRole('button', { name: /Add paragraph/i }));
     const statements = await repo.listOutputStatements({ sectionId });
     expect(statements).toHaveLength(1);
     const statementId = statements[0]!.id;
@@ -299,6 +299,9 @@ describe('WP-10 Round 1 — OutputWorkspace production loop', () => {
     const evidenceRef = await screen.findByTestId(
       `output-audit-ref-evidence-${seeded.evidenceIds[0]}`,
     );
+    // Chips name the excerpt by its words, never by an id (v0.5 alpha walkthrough).
+    expect(evidenceRef).toHaveTextContent('“Quote 1”');
+    expect(evidenceRef).not.toHaveTextContent(seeded.evidenceIds[0]!);
     fireEvent.click(evidenceRef);
     expect(reopened.onOpenReader).toHaveBeenCalledWith(
       expect.objectContaining({ workId: seeded.workIds[0] }),
@@ -499,7 +502,7 @@ describe('WP-10 Round 1 — OutputWorkspace production loop', () => {
     const draftButton = screen.getByTestId('output-ai-draft-button');
     expect(draftButton).toBeDisabled();
     await user.click(
-      screen.getByRole('checkbox', { name: /Use claim Sleep loss reduces recall/i }),
+      screen.getByRole('checkbox', { name: /Use point Sleep loss reduces recall/i }),
     );
     expect(draftButton).toBeEnabled();
     await user.click(draftButton);

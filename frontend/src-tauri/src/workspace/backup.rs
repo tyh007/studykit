@@ -214,6 +214,17 @@ mod tests {
             recovered_after_crash: false,
         };
 
+        // v0.5 (ADR-003): AI conversations live in `domain_records`;
+        // a backup must carry them.
+        open.connection
+            .execute(
+                "INSERT INTO domain_records (namespace, entity_type, id, payload, updated_at) \
+                 VALUES ('research', 'ai_thread', 't-1', '{\"id\":\"t-1\"}', '2026-12-02T00:00:00Z'), \
+                        ('research', 'ai_message', 'm-1', '{\"id\":\"m-1\"}', '2026-12-02T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+
         let summary = create(&open).unwrap();
         let snapshot = PathBuf::from(&summary.path);
         assert!(snapshot.join("workspace.json").exists());
@@ -221,5 +232,13 @@ mod tests {
         assert_eq!(summary.asset_files, 1);
         let conn = db::open_connection(&snapshot.join(SQLITE_FILE_NAME)).unwrap();
         db::integrity_check(&conn).unwrap();
+        let ai_rows: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM domain_records WHERE namespace = 'research' AND entity_type IN ('ai_thread', 'ai_message')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(ai_rows, 2, "AI conversations are in the backup");
     }
 }

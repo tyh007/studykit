@@ -559,14 +559,19 @@ async function seedThreeVerifiedEvidenceViaUI(
     await screen.findByTestId('selection-action-bar');
     await user.click(screen.getByTestId('selection-action-evidence'));
     const drawer = await screen.findByTestId('evidence-draft-drawer');
+    // v0.5 alpha walkthrough: plain words, no internal ids.
+    expect(within(drawer).getByRole('heading')).toHaveTextContent('New excerpt');
+    expect(within(drawer).getByTestId('evidence-draft-locator')).toHaveTextContent(/^Page \d+$/);
     const interp = within(drawer).getByTestId('evidence-draft-interpretation') as HTMLTextAreaElement;
     fireEvent.change(interp, { target: { value: `interpretation ${i}` } });
     // Save draft + Verify both have async
     // production handlers.
     await user.click(within(drawer).getByTestId('evidence-draft-save'));
     const verifyBtn = await within(drawer).findByTestId('evidence-draft-verify');
+    expect(within(drawer).getByTestId('evidence-draft-saved')).toHaveTextContent('Saved, not checked yet.');
     await waitFor(() => expect(verifyBtn).not.toBeDisabled());
     await user.click(verifyBtn);
+    await waitFor(() => expect(within(drawer).getByTestId('evidence-draft-saved')).toHaveTextContent('Saved and checked.'));
     await user.click(within(reader).getByTestId('research-reader-back'));
     await screen.findByTestId('research-library');
   }
