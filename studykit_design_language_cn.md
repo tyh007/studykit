@@ -1,7 +1,7 @@
 # StudyKit 设计语言 · 墨线与点（Ink & Point）
 
 日期：2026-12-02
-状态：**图标规则已定**；W0 原型已按此实现（`prototypes/w0-board/icons.js`，图标总览 `prototypes/w0-board/icons.html`）。正式前端在 W1 迁移（见第 6 节）。
+状态：**图标规则已定**；正式前端已按此实现（`frontend/src/components/ui/iconData.ts`，图标总览 `frontend/src/components/ui/IconGallery.tsx`）。W0 原型（`prototypes/w0-board/`）已于 2026-12-04 删除，可从 git 历史找回。
 关联：`studykit_v0.6_whiteboard_plan_cn.md` 第 3.5 节（视觉风格）；配色与质感沿用 `frontend/src/styles/liquid-glass.css`（Liquid Glass v3.1，暖色粉彩）。
 
 ## 1. 一句话
