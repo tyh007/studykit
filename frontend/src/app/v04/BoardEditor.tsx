@@ -1,0 +1,204 @@
+/**
+ * The project board as a workbench editor (v0.6 W1, behind `v06Board`).
+ * The board itself is loaded on first open, so it costs nothing on the
+ * first screen.
+ */
+
+import React from 'react';
+import type { BoardDeps } from '../../application/board/boardUseCases';
+import { userActor } from '../../domain/entityMeta';
+import { projectContainer } from '../../domain/workspace';
+import { useCurrentUserId } from '../../lib/auth';
+import { useT } from '../../shared/i18n';
+import { isBoardEnabled, useBoardRepository } from './boardWiring';
+import { useBoardResearchContent } from './boardResearchContent';
+import type { BoardActions, CardReaderProps, CardWriterProps } from '../../features/board/content';
+import { openCapsule } from '../../features/ai/ui/openCapsule';
+import { useResearchDeps } from '../../features/research/researchContext';
+import { movePoint } from '../../application/research/argument';
+import { RelateError, relateExcerptToPoint, undoRelate, unrelate } from '../../application/research/relateExcerpt';
+import type { BoardRelateOutcome, BoardRelationKind } from '../../features/board/content';
+import { migrateToBoard } from '../../application/board/migrateToBoard';
+import { exportFileName, exportProject } from '../../application/board/exportProject';
+import { useCanvasRepositoryFromRuntime } from './canvasWiringContext';
+import { openSharedProject } from './sharedSync';
+import { useThinkingCollab } from '../../features/research/thinkingCollab';
+import { composeFromPoints } from '../../application/output/writingUseCases';
+import { sectionTask } from '../../application/conversation/conversationUseCases';
+import type { WritingCollab } from '../../features/writing/collab';
+
+/** Projects whose old canvases and brainstorms were already looked at this session. */
+const migrated = new Set<string>();
+
+const BoardView = React.lazy(() => import('../../features/board/BoardView').then((m) => ({ default: m.BoardView })));
+// pdf.js comes with the reader, on the first card opened for reading.
+const CardReader = React.lazy(() => import('../../features/research/reader/CardReader'));
+// The writer (and the export, the report) comes with the first writing card opened.
+const BoardWriter = React.lazy(() => import('./BoardWriter'));
+
+export interface BoardEditorProps {
+  readonly projectId: string;
+  /** Open a source in the reader, at a page if given. */
+  readonly onOpenSource?: (workId: string, page?: number) => void;
+  readonly onAddSources?: () => void;
+  /** Open the argument editor, at a point if given. */
+  readonly onOpenArgument?: (pointId?: string) => void;
+  /** Open a piece of writing in the full editor (W4: citation checks, AI drafts). */
+  readonly onOpenOutput?: (outputId: string) => void;
+}
+
+export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput }: BoardEditorProps): React.ReactElement {
+  const t = useT();
+  const research = useResearchDeps();
+  const content = useBoardResearchContent(projectId);
+  // The workbench passes new callbacks on every render; the board gets
+  // stable ones so its cards don't all redraw each time.
+  const repository = useBoardRepository();
+  const userId = useCurrentUserId();
+  const people = useThinkingCollab();
+  const latest = React.useRef({ onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people });
+  latest.current = { onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people };
+  const names = people.memberNames;
+  const role = people.role ?? null;
+  const hasFull = Boolean(onOpenOutput);
+  const hasOpen = Boolean(onOpenSource);
+  const hasAdd = Boolean(onAddSources);
+  const hasArgument = Boolean(onOpenArgument);
+  const actions = React.useMemo<BoardActions>(
+    () => ({
+      ...(hasOpen ? { openSource: (workId: string, page?: number) => latest.current.onOpenSource?.(workId, page) } : {}),
+      ...(hasAdd ? { addSources: () => latest.current.onAddSources?.() } : {}),
+      // ⌘K on the board opens its palette; the AI is one entry in it.
+      ask: () => openCapsule({ surface: 'intent-capsule', container: projectContainer(null, projectId) }),
+      // The outline lens orders the argument itself (plan §3.4), through the argument's own use case.
+      movePoint: (pointId: string, offset: -1 | 1) => movePoint(research.repository, { projectId, claimId: pointId, offset }),
+      ...(hasArgument ? { openArgument: (pointId?: string) => latest.current.onOpenArgument?.(pointId) } : {}),
+      // A line between an excerpt and a point is a real relation (plan §6, W2).
+      relate: async (excerptId: string, pointId: string, relation: BoardRelationKind): Promise<BoardRelateOutcome> => {
+        try {
+          const result = await relateExcerptToPoint(research.repository, { projectId, evidenceId: excerptId, claimId: pointId, relation });
+          return { ok: true, relationId: result.link.id, undo: () => undoRelate(research.repository, result) };
+        } catch (error) {
+          return { ok: false, problem: error instanceof RelateError ? error.problem : 'failed' };
+        }
+      },
+      unrelate: (relationId: string) => unrelate(research.repository, relationId),
+      exportProject: async () => {
+        const board = latest.current.boardRepository;
+        if (!board) throw new Error('board storage is not ready');
+        const project = await research.repository.getProject(projectId);
+        const data = await exportProject({ board, research: research.repository, container: projectContainer(null, projectId), userId: latest.current.userId });
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = exportFileName(project?.name || projectId, data.exportedAt);
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      // W4: "write it up" from selected points, in the interface's language.
+      writeFromPoints: async (pointIds: readonly string[]) => {
+        const { output } = await composeFromPoints(research.repository, {
+          projectId,
+          pointIds,
+          title: '',
+          phrases: {
+            against: (notes) => t('writing.compose.against', { notes }),
+            againstBare: t('writing.compose.againstBare'),
+            limits: (notes) => t('writing.compose.limits', { notes }),
+            limitsBare: t('writing.compose.limitsBare'),
+          },
+        });
+        return output.id;
+      },
+      names,
+      renderWriter: (writer: CardWriterProps) => {
+        // A section given to someone becomes their to-do on this board.
+        const ownerSet: NonNullable<WritingCollab['ownerSet']> = (input) => {
+          const board = latest.current.boardRepository;
+          if (!board) return;
+          void sectionTask(
+            { repository: board, actor: userActor(latest.current.userId) },
+            projectContainer(null, projectId),
+            {
+              sectionId: input.sectionId,
+              text: t('writing.ownerTask', { n: input.sectionNumber, section: input.sectionTitle, title: input.outputTitle }),
+              assignee: input.owner,
+              at: { inbox: 'todo', name: t('conversation.inbox') },
+            },
+          ).catch((error: unknown) => console.warn('[board] could not add the section to-do', error));
+        };
+        return (
+          <React.Suspense
+            fallback={
+              <p className="workbench-loading" role="status">
+                {t('writing.loading')}
+              </p>
+            }
+          >
+            <BoardWriter
+              projectId={projectId}
+              userId={latest.current.userId}
+              role={role}
+              names={names}
+              {...writer}
+              onOwnerSet={ownerSet}
+              {...(hasFull ? { onOpenFull: () => latest.current.onOpenOutput?.(writer.outputId) } : {})}
+            />
+          </React.Suspense>
+        );
+      },
+      renderReader: (reader: CardReaderProps) => (
+        <React.Suspense
+          fallback={
+            <p className="workbench-loading" role="status">
+              {t('cardReader.opening')}
+            </p>
+          }
+        >
+          <CardReader
+            projectId={projectId}
+            {...reader}
+            {...(hasOpen ? { onOpenFull: (page: number) => latest.current.onOpenSource?.(reader.workId, page) } : {})}
+          />
+        </React.Suspense>
+      ),
+    }),
+    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, names, role],
+  );
+  const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
+  // A shared project stays current while its board is open (W3).
+  React.useEffect(() => openSharedProject(projectId), [projectId]);
+  const deps = React.useMemo<BoardDeps | null>(
+    () => (repository ? { repository, actor: userActor(userId) } : null),
+    [repository, userId],
+  );
+  // Old canvases and brainstorms come onto the board once (plan §7.3);
+  // the board records what came over, so this is cheap to repeat.
+  const canvas = useCanvasRepositoryFromRuntime();
+  React.useEffect(() => {
+    if (!deps || !isBoardEnabled() || migrated.has(projectId)) return;
+    migrated.add(projectId);
+    migrateToBoard(deps, container, { canvas, research: research.repository }).catch((error: unknown) => {
+      migrated.delete(projectId);
+      console.warn('[board] could not bring old canvases onto the board', error);
+    });
+  }, [deps, container, canvas, research.repository, projectId]);
+  if (!isBoardEnabled() || !deps) {
+    return (
+      <p className="workbench-loading" role="status" data-testid="board-unavailable">
+        {t('board.unavailable')}
+      </p>
+    );
+  }
+  return (
+    <React.Suspense
+      fallback={
+        <p className="workbench-loading sk-delayed-fallback" role="status">
+          {t('board.loading')}
+        </p>
+      }
+    >
+      <BoardView deps={deps} container={container} content={content} actions={actions} />
+    </React.Suspense>
+  );
+}

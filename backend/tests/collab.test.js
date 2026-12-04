@@ -489,6 +489,92 @@ test('P0-4: GET /pull returns remote ops since the cursor; filters out self-writ
 });
 
 // ---------------------------------------------------------------------------
+// Pull cursor is the server sequence, not the client's clock (ADR-005 §7)
+// ---------------------------------------------------------------------------
+
+async function twoMemberProject() {
+  const { mockDb, router } = makeHarness();
+  seedUsers(mockDb, [
+    { id: 'u-a', display_name: 'A' },
+    { id: 'u-b', display_name: 'B' },
+  ]);
+  seedWorkspace(mockDb, 'u-a');
+  const app = makeMockApp();
+  app.use('/api/collab', router);
+  await postJson(app, '/api/collab/projects', {
+    id: 'p-1', name: 'P1', kind: 'empirical', owner_user_id: 'u-a',
+  }, { 'x-test-user': 'u-a' });
+  await postJson(app, '/api/collab/projects/p-1/memberships', {
+    user_id: 'u-b', role: 'commenter', display_name: 'B',
+  }, { 'x-test-user': 'u-a' });
+  const push = (user, clientId, id, createdAt) => postJson(app, '/api/collab/projects/p-1/push', {
+    client_id: clientId,
+    ops: [{ id, client_id: clientId, kind: 'comment-posted', payload_json: JSON.stringify({ authorId: user }), createdAt }],
+  }, { 'x-test-user': user });
+  const pull = (user, clientId, since) => getJson(
+    app,
+    `/api/collab/projects/p-1/pull?client_id=${clientId}${since ? `&since=${encodeURIComponent(since)}` : ''}`,
+    { 'x-test-user': user },
+  );
+  return { mockDb, push, pull };
+}
+
+test('sync: an op made offline earlier but pushed later is still pulled', async () => {
+  const { push, pull } = await twoMemberProject();
+  // A's laptop pushes an op stamped 10:30.
+  await push('u-a', 'cli_laptop', 'op_laptop', '2026-12-02T10:30:00.000Z');
+  // B pulls and stores the cursor.
+  const r1 = await pull('u-b', 'cli_b');
+  assert.deepEqual(r1.body.ops.map((o) => o.id), ['op_laptop']);
+  // A's phone was offline: its op is stamped 10:00 but only reaches the server now.
+  await push('u-a', 'cli_phone', 'op_phone_offline', '2026-12-02T10:00:00.000Z');
+  // B pulls from its cursor and must receive the late op.
+  const r2 = await pull('u-b', 'cli_b', r1.body.cursor);
+  assert.deepEqual(r2.body.ops.map((o) => o.id), ['op_phone_offline']);
+  // The client's own timestamp is still reported (informational).
+  assert.equal(r2.body.ops[0].createdAt, '2026-12-02T10:00:00.000Z');
+});
+
+test('sync: a device with a clock running ahead does not hide later ops', async () => {
+  const { push, pull } = await twoMemberProject();
+  // A device whose clock is a year ahead pushes first.
+  await push('u-a', 'cli_fast_clock', 'op_future', '2027-12-02T10:00:00.000Z');
+  const r1 = await pull('u-b', 'cli_b');
+  assert.deepEqual(r1.body.ops.map((o) => o.id), ['op_future']);
+  // A normal device pushes afterwards.
+  await push('u-a', 'cli_normal', 'op_now', '2026-12-02T10:05:00.000Z');
+  const r2 = await pull('u-b', 'cli_b', r1.body.cursor);
+  assert.deepEqual(r2.body.ops.map((o) => o.id), ['op_now']);
+});
+
+test('sync: ops get a gap-free per-project sequence; a re-sent op does not use a number', async () => {
+  const { push, pull } = await twoMemberProject();
+  await push('u-a', 'cli_a', 'op_1');
+  await push('u-a', 'cli_a', 'op_1'); // re-sent: idempotent
+  await push('u-a', 'cli_a', 'op_2');
+  const r = await pull('u-b', 'cli_b');
+  assert.deepEqual(r.body.ops.map((o) => [o.id, o.seq]), [['op_1', 1], ['op_2', 2]]);
+  assert.equal(r.body.cursor, 's:2');
+});
+
+test('sync: a legacy "<ms>:<id>" cursor re-pulls from the start instead of skipping ops', async () => {
+  const { push, pull } = await twoMemberProject();
+  await push('u-a', 'cli_a', 'op_old', '2026-12-02T09:00:00.000Z');
+  await push('u-a', 'cli_a', 'op_new', '2026-12-02T11:00:00.000Z');
+  // A cursor from the old client format, pointing between the two ops.
+  const legacy = `${Date.parse('2026-12-02T10:00:00.000Z')}:op_x`;
+  const r = await pull('u-b', 'cli_b', legacy);
+  assert.deepEqual(r.body.ops.map((o) => o.id), ['op_old', 'op_new']);
+  assert.equal(r.body.cursor, 's:2');
+});
+
+test('sync: a garbage cursor is rejected with 400', async () => {
+  const { pull } = await twoMemberProject();
+  const r = await pull('u-b', 'cli_b', 's:abc');
+  assert.equal(r.status, 400);
+});
+
+// ---------------------------------------------------------------------------
 // P0-6: activity
 // ---------------------------------------------------------------------------
 

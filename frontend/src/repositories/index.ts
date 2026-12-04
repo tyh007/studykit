@@ -59,3 +59,25 @@ export {
   type ShimStudyKitRepositoryDeps,
   type UpgradeableKind,
 } from './shimStudyKitRepository';
+
+// v0.6 — board contract and the shared implementation (ADR-005 §4, §6).
+export type {
+  BoardListener,
+  BoardRecordStore,
+  BoardRepository,
+  BoardState,
+  BoardStoreOp,
+  BoardTransaction,
+  RecordedWrite,
+  RejectedBoardRecord,
+  StoredBoardRecord,
+  WriteRecorder,
+} from './board';
+export { BoardWriteError, NO_WRITE_RECORDER } from './board';
+export {
+  StoredBoardRepository,
+  createBoardRepository,
+  createInMemoryBoardRecordStore,
+  type BoardRepositoryOptions,
+  type InMemoryBoardRecordStore,
+} from './boardRepository';

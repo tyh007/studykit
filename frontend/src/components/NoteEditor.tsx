@@ -988,7 +988,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                 </div>
 
                 {imageUploadError && (
-                  <p style={{ color: 'var(--color-error)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>{imageUploadError}</p>
+                  <p style={{ color: 'var(--color-danger)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>{imageUploadError}</p>
                 )}
 
                 <div className="form-group">
@@ -1345,7 +1345,7 @@ function SaveStatusIndicator({
     return (
       <span
         className="text-xs"
-        style={{ color: 'var(--color-error)', marginLeft: '0.25rem', fontStyle: 'italic' }}
+        style={{ color: 'var(--color-danger)', marginLeft: '0.25rem', fontStyle: 'italic' }}
         title="Last save failed. Click Save to retry."
         aria-live="polite"
       >

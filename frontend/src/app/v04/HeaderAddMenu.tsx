@@ -1,10 +1,13 @@
 import React from 'react';
 import { makeAppLocation, type SurfaceKind } from '../../domain/workspace';
+import { isFeatureEnabled } from '../feature-flags';
 import { AddIcon } from '../../components/ui/Icons';
 import { locationStore, useLocation } from './locationStore';
+import { useT } from '../../shared/i18n';
 
 /** Shell-level entry into existing canonical creation surfaces. */
 export function HeaderAddMenu(): React.ReactElement {
+  const t = useT();
   const location = useLocation();
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -51,28 +54,29 @@ export function HeaderAddMenu(): React.ReactElement {
         data-testid="v04-header-add"
       >
         <AddIcon size="sm" />
-        Add
+        {t('add.button')}
       </button>
       {open ? (
-        <div id="v04-header-add-menu" className="v04-header-add-menu" role="menu" aria-label="Add to current context">
+        <div id="v04-header-add-menu" className="v04-header-add-menu" role="menu" aria-label={t('add.menuLabel')}>
           {location.mode === 'study' ? (
             location.container ? (
               <>
-                <button type="button" role="menuitem" onClick={() => go('course', { add: '1' })}>Lecture, material, or blank notes</button>
-                <button type="button" role="menuitem" onClick={() => go('study-canvas')}>Idea on canvas</button>
+                <button type="button" role="menuitem" onClick={() => go('course', { add: '1' })}>{t('add.lectureOrMaterial')}</button>
               </>
             ) : (
-              <button type="button" role="menuitem" onClick={() => go('study-home', { add: '1' })}>Course</button>
+              <button type="button" role="menuitem" onClick={() => go('study-home', { add: '1' })}>{t('add.course')}</button>
             )
           ) : location.container ? (
             <>
-              <button type="button" role="menuitem" onClick={() => go('library', { view: 'library', add: '1' })}>Sources</button>
-              <button type="button" role="menuitem" onClick={() => go('evidence')}>Evidence from a source</button>
-              <button type="button" role="menuitem" onClick={() => go('project', { details: '1' })}>Question, task, design, or output</button>
-              <button type="button" role="menuitem" onClick={() => go('cognitive-canvas')}>Idea on canvas</button>
+              <button type="button" role="menuitem" onClick={() => go('library', { view: 'library', add: '1' })}>{t('add.sources')}</button>
+              <button type="button" role="menuitem" onClick={() => go('evidence')}>{t('add.evidence')}</button>
+              <button type="button" role="menuitem" onClick={() => go('project', { details: '1' })}>{t('add.projectItem')}</button>
+              {isFeatureEnabled('v06Board') ? (
+                <button type="button" role="menuitem" onClick={() => go('cognitive-canvas')}>{t('add.ideaOnBoard')}</button>
+              ) : null}
             </>
           ) : (
-            <button type="button" role="menuitem" onClick={() => go('research-home', { add: '1' })}>Research project</button>
+            <button type="button" role="menuitem" onClick={() => go('research-home', { add: '1' })}>{t('add.researchProject')}</button>
           )}
         </div>
       ) : null}

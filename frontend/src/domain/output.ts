@@ -66,6 +66,7 @@
 // ---------------------------------------------------------------------------
 
 import { isStatementOrigin, type StatementOrigin } from './provenance';
+import type { AuthorStamp } from './research';
 
 export type OutputStatus = 'outline' | 'draft' | 'final';
 
@@ -91,7 +92,7 @@ export function isOutputAuthorType(value: unknown): value is OutputAuthorType {
   return value === 'user' || value === 'ai' || value === 'imported';
 }
 
-export interface OutputDocument {
+export interface OutputDocument extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly title: string;
@@ -127,7 +128,7 @@ export function isOutputDocument(value: unknown): value is OutputDocument {
 // OutputSection
 // ---------------------------------------------------------------------------
 
-export interface OutputSection {
+export interface OutputSection extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly outputId: string;
@@ -138,6 +139,11 @@ export interface OutputSection {
   readonly order: number;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /**
+   * v0.6 W4 (plan §7.6): the member who looks after this section. Only a
+   * hint for dividing the work: anyone who may write can still change it.
+   */
+  readonly owner?: string;
 }
 
 export function isOutputSection(value: unknown): value is OutputSection {
@@ -152,6 +158,7 @@ export function isOutputSection(value: unknown): value is OutputSection {
   if (typeof v.updatedAt !== 'string' || v.updatedAt.length === 0) return false;
   if (Number.isNaN(Date.parse(v.createdAt))) return false;
   if (Number.isNaN(Date.parse(v.updatedAt))) return false;
+  if (v.owner !== undefined && (typeof v.owner !== 'string' || v.owner.length === 0)) return false;
   return true;
 }
 
@@ -170,7 +177,7 @@ export function isStatementStatus(value: unknown): value is StatementStatus {
   return value === 'draft' || value === 'accepted';
 }
 
-export interface OutputStatement {
+export interface OutputStatement extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly outputId: string;
@@ -255,7 +262,7 @@ export function isStatementRef(value: unknown): value is StatementRef {
   return true;
 }
 
-export interface StatementSupport {
+export interface StatementSupport extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly outputId: string;

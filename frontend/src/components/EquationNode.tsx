@@ -2,6 +2,7 @@ import React from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import katex from 'katex';
+import { WarningIcon } from './ui/Icons';
 
 /**
  * Tiptap Equation Node
@@ -113,7 +114,7 @@ function EquationNodeView(props: NodeViewProps) {
     >
       {renderError && (
         <div style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-          ⚠️ Equation render error: {renderError}
+          <WarningIcon size="sm" /> Equation render error: {renderError}
         </div>
       )}
       <div ref={containerRef} />

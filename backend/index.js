@@ -173,6 +173,21 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`StudyKit backend running on port ${PORT}`);
 });
+
+// v0.6 W3 (ADR-005 §8): the real-time channel on the same port.
+{
+  const db = require('./db');
+  const { verifyToken } = require('./auth');
+  const { attachCollabSocket } = require('./lib/collab-ws');
+  attachCollabSocket(server, {
+    verifyToken,
+    lookupMembership: async (projectId, userId) => {
+      const r = await db.query('SELECT role, display_name FROM collab_memberships WHERE project_id = $1 AND user_id = $2', [projectId, userId]);
+      return r.rows[0] || null;
+    },
+    readHead: (projectId) => collabRoutes.readHead(db, projectId),
+  });
+}

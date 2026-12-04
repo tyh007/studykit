@@ -1,13 +1,8 @@
-import * as pdfjs from 'pdfjs-dist';
 import type { AcquiredPdfAsset, SourceAssetBridge } from '../assets/sourceAssetBridge';
 import { getDataApi, type DataApi } from '../dataGateway';
 import type { Lecture, SourceDocument, SourcePage } from '../../types';
 import { PDFProcessor } from '../../lib/literature/pdf-processor';
-
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url,
-).toString();
+import { loadPdfjs } from '../../lib/literature/loadPdfjs';
 
 export interface ImportStudyPdfResult {
   readonly lecture: Lecture;
@@ -19,6 +14,7 @@ type StudyPdfDataApi = Pick<DataApi, 'lectures' | 'sourceDocuments'>;
 
 async function inspectPages(file: File, documentId: string): Promise<SourcePage[]> {
   const bytes = new Uint8Array(await file.arrayBuffer());
+  const pdfjs = await loadPdfjs();
   const pdf = await pdfjs.getDocument({ data: bytes }).promise;
   try {
     const pages: SourcePage[] = [];

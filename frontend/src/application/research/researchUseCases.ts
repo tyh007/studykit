@@ -79,7 +79,7 @@ import {
   type Work,
   type WorkConflict,
 } from '../../domain/research';
-import { isResearchSourceKind, makeWorkIdFromIdentifiers } from '../../domain/research';
+import { isResearchSourceKind, makeWorkIdFromIdentifiers, workPublicationDetails } from '../../domain/research';
 import type { ContainerRef } from '../../domain/workspace';
 import type {
   ResearchRepository,
@@ -668,6 +668,7 @@ export async function saveWorkFromCandidate(
     ...(candidate.work.year !== undefined ? { year: candidate.work.year } : {}),
     ...(candidate.work.venue ? { venue: candidate.work.venue } : {}),
     ...(candidate.work.abstract ? { abstract: candidate.work.abstract } : {}),
+    ...workPublicationDetails(candidate.work),
     metadataProvenance: candidate.work.metadataProvenance,
     integrity: candidate.work.integrity,
     assetIds: [],

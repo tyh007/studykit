@@ -63,25 +63,6 @@ export interface EvidenceWorkspaceProps {
    */
   readonly onOpenLibrary?: (projectId: string) => void;
   readonly onOpenWork: (input: { projectId: string; workId: string }) => void;
-  /**
-   * Open the cognitive canvas with the selected
-   * Evidence + Claim refs. The cognitive canvas is
-   * feature-flagged (`v04Canvas`); the host UI
-   * (the V04 shell) decides whether to mount it.
-   * When the canvas is unavailable, the button is
-   * hidden. The button is disabled when no rows
-   * are selected.
-   */
-  readonly onOpenCanvas?: (input: {
-    projectId: string;
-    evidenceIds: readonly string[];
-    claimIds: readonly string[];
-  }) => void;
-  /** True when the cognitive canvas is mounted
-   *  and the "Open in Canvas" button is rendered.
-   *  When false, the button is hidden (the
-   *  flag-off / pre-WP-06 path). */
-  readonly cognitiveCanvasAvailable?: boolean;
 }
 
 const EVIDENCE_TYPE_OPTIONS: ReadonlyArray<EvidenceType> = [
@@ -101,7 +82,6 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
   const [claims, setClaims] = React.useState<readonly Claim[]>([]);
   const [links, setLinks] = React.useState<readonly ClaimEvidenceLink[]>([]);
   const [selected, setSelected] = React.useState<ReadonlySet<string>>(new Set());
-  const [selectedClaims, setSelectedClaims] = React.useState<ReadonlySet<string>>(new Set());
   // Per-evidence relation: the user picks the
   // relation (supports / contradicts / qualifies)
   // for each evidence they include in a Claim.
@@ -358,31 +338,6 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
         <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Evidence &amp; Claim</h1>
         <Pill data-testid="evidence-workspace-project-name">{project?.name ?? '…'}</Pill>
         <span style={{ flex: 1 }} />
-        {props.cognitiveCanvasAvailable ? (
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={selected.size === 0 && selectedClaims.size === 0}
-            onClick={() => {
-              if (!props.onOpenCanvas) return;
-              if (selected.size === 0 && selectedClaims.size === 0) return;
-              props.onOpenCanvas({
-                projectId: props.projectId,
-                evidenceIds: Array.from(selected),
-                claimIds: Array.from(selectedClaims),
-              });
-            }}
-            data-testid="evidence-workspace-open-canvas"
-            aria-label="Open selected evidence and claims in cognitive canvas"
-            title={
-              selected.size + selectedClaims.size === 0
-                ? 'Select at least one evidence row or one claim to open in the cognitive canvas.'
-                : `Open ${selected.size} evidence + ${selectedClaims.size} claim(s) in the cognitive canvas.`
-            }
-          >
-            Open in Canvas ({selected.size + selectedClaims.size})
-          </Button>
-        ) : null}
         <Button
           variant="ghost"
           size="sm"
@@ -759,20 +714,6 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                 >
                   <Surface style={{ padding: '0.75rem 0.875rem', borderRadius: '0.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedClaims.has(c.id)}
-                        onChange={() => {
-                          setSelectedClaims((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(c.id)) next.delete(c.id);
-                            else next.add(c.id);
-                            return next;
-                          });
-                        }}
-                        data-testid="claim-select"
-                        aria-label="Select claim for cognitive canvas"
-                      />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600 }}>{c.title}</div>
                         <div

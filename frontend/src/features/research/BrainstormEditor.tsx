@@ -35,6 +35,7 @@ import {
 import { isHiddenUntilReveal, type Brainstorm, type Idea, type IdeaGroup } from '../../domain/brainstorm';
 import { memberName, useThinkingCollab, type ThinkingCollab } from './thinkingCollab';
 import { Button } from '../../shared/ui/Button';
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon } from '../../components/ui/Icons';
 
 export interface BrainstormEditorProps {
   readonly brainstormId: string;
@@ -508,13 +509,13 @@ function GroupColumn(props: {
         {props.canStructure ? (
           <>
             <button type="button" className="thinking-icon" aria-label={`Move “${group.title}” up`} disabled={props.index === 0} onClick={() => void run(() => moveGroup(repository, brainstormId, group.id, -1, deps))}>
-              ↑
+              <ArrowUpIcon size="sm" />
             </button>
             <button type="button" className="thinking-icon" aria-label={`Move “${group.title}” down`} disabled={props.index === props.total - 1} onClick={() => void run(() => moveGroup(repository, brainstormId, group.id, 1, deps))}>
-              ↓
+              <ArrowDownIcon size="sm" />
             </button>
             <button type="button" className="thinking-icon" aria-label={`Remove group “${group.title}”`} onClick={() => void run(() => removeGroup(repository, brainstormId, group.id, deps))}>
-              ×
+              <CloseIcon size="sm" />
             </button>
           </>
         ) : null}

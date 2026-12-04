@@ -6,14 +6,16 @@
 
 import React from 'react';
 import type { BackupSummary } from '../../platforms/desktop';
+import { useT } from '../../shared/i18n';
 
 type BackupState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'working' }
   | { readonly kind: 'done'; readonly path: string }
-  | { readonly kind: 'failed'; readonly message: string };
+  | { readonly kind: 'failed'; readonly message: string | null };
 
 export function BackupButton(props: { readonly createBackup: () => Promise<BackupSummary | null> }): React.ReactElement {
+  const t = useT();
   const [state, setState] = React.useState<BackupState>({ kind: 'idle' });
   const mounted = React.useRef(true);
   React.useEffect(
@@ -33,21 +35,30 @@ export function BackupButton(props: { readonly createBackup: () => Promise<Backu
     try {
       const summary = await props.createBackup();
       if (!mounted.current) return;
-      setState(summary ? { kind: 'done', path: summary.path } : { kind: 'failed', message: 'Backups are not available here.' });
+      setState(summary ? { kind: 'done', path: summary.path } : { kind: 'failed', message: null });
     } catch (error) {
       if (!mounted.current) return;
       setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
     }
   };
 
+  // `null` means "not available here"; other messages come from the
+  // desktop layer and are shown as they are.
+  const failure = state.kind === 'failed' ? state.message ?? t('backup.unavailable') : '';
   const label =
-    state.kind === 'working' ? 'Backing up…' : state.kind === 'done' ? 'Backed up' : state.kind === 'failed' ? 'Backup failed' : 'Backup';
+    state.kind === 'working'
+      ? t('backup.working')
+      : state.kind === 'done'
+        ? t('backup.done')
+        : state.kind === 'failed'
+          ? t('backup.failed')
+          : t('backup.idle');
   const title =
     state.kind === 'done'
-      ? `Saved to ${state.path}`
+      ? t('backup.title.done', { path: state.path })
       : state.kind === 'failed'
-        ? `${state.message} Click to try again.`
-        : 'Copy this workspace, files included, into its backups folder';
+        ? t('backup.title.failed', { message: failure })
+        : t('backup.title.idle');
   return (
     <>
       <button
@@ -62,7 +73,11 @@ export function BackupButton(props: { readonly createBackup: () => Promise<Backu
         {label}
       </button>
       <span className="sk-visually-hidden" role="status" aria-live="polite">
-        {state.kind === 'done' ? `Backed up. ${title}.` : state.kind === 'failed' ? `Backup failed. ${state.message}` : ''}
+        {state.kind === 'done'
+          ? t('backup.announce.done', { detail: title })
+          : state.kind === 'failed'
+            ? t('backup.announce.failed', { message: failure })
+            : ''}
       </span>
     </>
   );

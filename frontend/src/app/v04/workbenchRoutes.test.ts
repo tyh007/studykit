@@ -58,12 +58,8 @@ describe('workbench routes: legacy links', () => {
     ['output', { surfaceId: 'o-1' }, { kind: 'output', id: 'o-1' }],
     ['design', { params: { question: 'q-1' } }, { kind: 'design', id: P, params: { question: 'q-1' } }],
     ['task-detail', { surfaceId: 't-1' }, { kind: 'task', id: 't-1' }],
-    ['cognitive-canvas', {}, { kind: 'canvas', id: `canvas-${P}` }],
-    [
-      'cognitive-canvas',
-      { surfaceId: 'v-1', params: { evidence: 'e-1', claim: 'c-1' } },
-      { kind: 'canvas', id: 'v-1', params: { evidence: 'e-1', claim: 'c-1' } },
-    ],
+    // The old canvas is gone (v0.6); with the board off, its links open the overview.
+    ['cognitive-canvas', { surfaceId: 'v-1', params: { evidence: 'e-1' } }, { kind: 'overview', id: P }],
   ] as const)('%s %j → %j', (surface, extra, expected) => {
     expect(editorInputForLocation(loc(surface, extra as never))).toEqual(expected);
   });

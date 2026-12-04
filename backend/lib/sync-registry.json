@@ -1,0 +1,494 @@
+{
+  "version": 1,
+  "capabilities": [
+    "board.contribute",
+    "board.edit",
+    "conversation.post",
+    "decision.make",
+    "memory.team.confirm",
+    "skill.share",
+    "claim.create",
+    "claim.update",
+    "evidence.create",
+    "evidence.verify",
+    "contribution.read",
+    "lock.text",
+    "output.create"
+  ],
+  "roles": {
+    "owner": [
+      "board.contribute",
+      "board.edit",
+      "conversation.post",
+      "decision.make",
+      "memory.team.confirm",
+      "skill.share",
+      "claim.create",
+      "claim.update",
+      "evidence.create",
+      "evidence.verify",
+      "contribution.read",
+      "lock.text",
+      "output.create"
+    ],
+    "editor": [
+      "board.contribute",
+      "board.edit",
+      "conversation.post",
+      "decision.make",
+      "memory.team.confirm",
+      "skill.share",
+      "claim.create",
+      "claim.update",
+      "evidence.create",
+      "evidence.verify",
+      "lock.text",
+      "output.create"
+    ],
+    "commenter": [
+      "board.contribute",
+      "conversation.post"
+    ],
+    "viewer": [],
+    "supervisor": [
+      "conversation.post",
+      "skill.share",
+      "contribution.read"
+    ]
+  },
+  "types": {
+    "board/item": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "board.contribute",
+        "updateOwn": "board.contribute",
+        "updateOthers": "board.edit",
+        "removeOwn": "board.contribute",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt",
+        "ref"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/free_card": {
+      "conflict": "locked-text",
+      "scope": "container",
+      "write": {
+        "create": "board.contribute",
+        "updateOwn": "board.contribute",
+        "updateOthers": "board.edit",
+        "removeOwn": "board.contribute",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 65536
+    },
+    "board/group": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "board.contribute",
+        "updateOwn": "board.contribute",
+        "updateOthers": "board.edit",
+        "removeOwn": "board.contribute",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/link": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "board.contribute",
+        "updateOwn": "board.contribute",
+        "updateOthers": "board.edit",
+        "removeOwn": "board.contribute",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt",
+        "from",
+        "to"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/snapshot": {
+      "conflict": "append-only",
+      "scope": "container",
+      "write": {
+        "create": "board.edit",
+        "updateOwn": "board.edit",
+        "removeOwn": "board.edit",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 262144
+    },
+    "board/conversation": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "conversation.post",
+        "updateOwn": "conversation.post",
+        "updateOthers": "conversation.post",
+        "removeOwn": "board.edit",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/message": {
+      "conflict": "append-only",
+      "scope": "container",
+      "write": {
+        "create": "conversation.post",
+        "updateOwn": "conversation.post",
+        "updateOthers": "board.edit",
+        "removeOwn": "conversation.post",
+        "removeOthers": "board.edit"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 262144
+    },
+    "board/mark": {
+      "conflict": "append-only",
+      "scope": "container",
+      "write": {
+        "create": "conversation.post",
+        "updateOwn": "conversation.post",
+        "removeOwn": "conversation.post"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/draft_outcome": {
+      "conflict": "append-only",
+      "scope": "container",
+      "write": {
+        "create": "board.contribute",
+        "updateOwn": "board.contribute",
+        "removeOwn": "board.contribute"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/verdict": {
+      "conflict": "append-only",
+      "scope": "container",
+      "write": {
+        "create": "conversation.post",
+        "updateOwn": "conversation.post",
+        "removeOwn": "conversation.post"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "board/decision": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "decision.make",
+        "updateOwn": "decision.make",
+        "updateOthers": "decision.make",
+        "removeOwn": "decision.make",
+        "removeOthers": "decision.make"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [
+        {
+          "field": "status",
+          "kind": "final",
+          "value": "overturned"
+        }
+      ],
+      "maxPayloadBytes": 65536
+    },
+    "board/skill": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "skill.share",
+        "updateOwn": "skill.share",
+        "removeOwn": "skill.share"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 131072
+    },
+    "board/memory": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "conversation.post",
+        "updateOwn": "memory.team.confirm",
+        "updateOthers": "memory.team.confirm",
+        "removeOwn": "memory.team.confirm",
+        "removeOthers": "memory.team.confirm"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 65536
+    },
+    "research/claim": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "claim.create",
+        "updateOwn": "claim.create",
+        "updateOthers": "claim.update",
+        "removeOwn": "claim.create",
+        "removeOthers": "claim.update"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 65536
+    },
+    "research/evidence": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "evidence.create",
+        "updateOwn": "evidence.create",
+        "updateOthers": "evidence.verify",
+        "removeOwn": "evidence.create",
+        "removeOthers": "evidence.verify"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "workId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 65536
+    },
+    "research/link": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "claim.update",
+        "updateOwn": "claim.update",
+        "updateOthers": "claim.update",
+        "removeOwn": "claim.update",
+        "removeOthers": "claim.update"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "claimId",
+        "evidenceId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "research/work": {
+      "conflict": "lww",
+      "scope": "projectIds",
+      "write": {
+        "create": "evidence.create",
+        "updateOwn": "evidence.create",
+        "updateOthers": "evidence.create",
+        "removeOwn": "evidence.create",
+        "removeOthers": "evidence.create"
+      },
+      "immutable": [
+        "id",
+        "createdBy"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 65536
+    },
+    "research/output": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "output.create",
+        "updateOwn": "output.create",
+        "updateOthers": "output.create",
+        "removeOwn": "output.create",
+        "removeOthers": "output.create"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "research/output_section": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "output.create",
+        "updateOwn": "output.create",
+        "updateOthers": "output.create",
+        "removeOwn": "output.create",
+        "removeOthers": "output.create"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "outputId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 16384
+    },
+    "research/output_statement": {
+      "conflict": "locked-text",
+      "scope": "projectId",
+      "write": {
+        "create": "output.create",
+        "updateOwn": "output.create",
+        "updateOthers": "output.create",
+        "removeOwn": "output.create",
+        "removeOthers": "output.create"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "outputId",
+        "createdBy",
+        "createdAt",
+        "authorType"
+      ],
+      "monotonic": [
+        {
+          "field": "origin",
+          "kind": "set-once"
+        }
+      ],
+      "maxPayloadBytes": 65536
+    },
+    "research/statement_support": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "output.create",
+        "updateOwn": "output.create",
+        "updateOthers": "output.create",
+        "removeOwn": "output.create",
+        "removeOthers": "output.create"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "outputId",
+        "statementId",
+        "ref",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 8192
+    },
+    "research/statement_citation": {
+      "conflict": "lww",
+      "scope": "projectId",
+      "write": {
+        "create": "output.create",
+        "updateOwn": "output.create",
+        "updateOthers": "output.create",
+        "removeOwn": "output.create",
+        "removeOthers": "output.create"
+      },
+      "immutable": [
+        "id",
+        "projectId",
+        "outputId",
+        "statementId",
+        "workId",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 8192
+    }
+  }
+}

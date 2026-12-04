@@ -43,12 +43,12 @@ export interface CollaborationDeps {
     readonly projectId: string;
     readonly userId: string;
     readonly displayName: string;
-    readonly role: 'editor' | 'commenter' | 'viewer';
+    readonly role: 'editor' | 'commenter' | 'viewer' | 'supervisor';
   }) => Promise<void>;
   readonly changeSharedMemberRole?: (input: {
     readonly projectId: string;
     readonly userId: string;
-    readonly role: 'editor' | 'commenter' | 'viewer';
+    readonly role: 'editor' | 'commenter' | 'viewer' | 'supervisor';
   }) => Promise<void>;
   readonly removeSharedMember?: (input: {
     readonly projectId: string;

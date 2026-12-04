@@ -308,7 +308,8 @@ describe('V04Shell integration', () => {
     // Design entries are no longer permanent.
     expect(screen.getByRole('button', { name: 'Project' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Sources' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Canvas' })).toBeInTheDocument();
+    // The old canvas became the board (v0.6), shown only with the board on.
+    expect(screen.queryByRole('button', { name: 'Canvas' })).toBeNull();
     // Evidence / Discover / Library / Design must
     // NOT be permanent sidebar entries in v0.4.
     expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();

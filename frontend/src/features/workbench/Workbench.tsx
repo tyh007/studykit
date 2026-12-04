@@ -11,8 +11,11 @@
 
 import React from 'react';
 import './workbench.css';
-import { inputKey, type EditorInput } from './workbenchState';
+import { inputKey, SIDE_WIDTH_DEFAULT, SIDE_WIDTH_MAX, SIDE_WIDTH_MIN, type EditorInput } from './workbenchState';
+import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
+import { useT } from '../../shared/i18n';
 import type { WorkbenchController } from './useWorkbenchState';
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon } from '../../components/ui/Icons';
 
 export interface EditorDefinition {
   /** Render the editor for `input`. Called only for the active tab. */
@@ -51,6 +54,11 @@ export interface WorkbenchProps {
   readonly tabBarEnd?: React.ReactNode;
 }
 
+/** The explorer side bar; its width and open state live in the workbench state. */
+const SIDE_PANE: PaneSpec = { id: 'workbench.side', defaultWidth: SIDE_WIDTH_DEFAULT, min: SIDE_WIDTH_MIN, max: SIDE_WIDTH_MAX, collapsible: true };
+/** The right-hand side bar (the project AI; the conversation in v0.6). Width per device; open state in the workbench state. */
+export const ASIDE_PANE: PaneSpec = { id: 'workbench.aside', defaultWidth: 340, min: 260, max: 680, collapsible: true };
+
 function useNarrowViewport(maxWidth: number): boolean {
   const query = `(max-width: ${maxWidth}px)`;
   const get = (): boolean =>
@@ -71,6 +79,8 @@ function useNarrowViewport(maxWidth: number): boolean {
 export function Workbench(props: WorkbenchProps): React.ReactElement {
   const { controller, editors, titleFor } = props;
   const { state } = controller;
+  const t = useT();
+  const [asideLayout, setAsideLayout] = usePaneLayout(ASIDE_PANE);
   const narrow = useNarrowViewport(1023);
   const asideFloats = useNarrowViewport(1179);
   const asideVisible = Boolean(props.aside) && state.aiOpen;
@@ -89,25 +99,17 @@ export function Workbench(props: WorkbenchProps): React.ReactElement {
     if (narrow) setOverlayOpen(false);
   }, [activeKey, narrow]);
 
-  // Side bar resize (pointer drag on the splitter).
-  const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = state.sideWidth;
-    const onMove = (e: PointerEvent): void => controller.setSideWidth(startWidth + (e.clientX - startX));
-    const onUp = (): void => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+  const sideLayout: PaneLayout = { width: state.sideWidth, collapsed: !state.sideOpen };
+  const onSideLayout = (next: PaneLayout): void => {
+    controller.setSideWidth(next.width);
+    controller.setSideOpen(!next.collapsed);
   };
-  const onSplitterKey = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === 'ArrowLeft') controller.setSideWidth(state.sideWidth - 16);
-    else if (event.key === 'ArrowRight') controller.setSideWidth(state.sideWidth + 16);
-    else return;
-    event.preventDefault();
+  const asidePaneLayout: PaneLayout = { width: asideLayout.width, collapsed: !state.aiOpen };
+  const onAsideLayout = (next: PaneLayout, commit: boolean): void => {
+    setAsideLayout({ width: next.width, collapsed: false }, commit);
+    controller.setAiOpen(!next.collapsed);
   };
+  const asideResizable = Boolean(props.aside) && !asideFloats;
 
   const definition = activeTab ? editors[activeTab.input.kind] : undefined;
 
@@ -117,23 +119,23 @@ export function Workbench(props: WorkbenchProps): React.ReactElement {
         asideVisible ? ` workbench--aside-open${asideFloats ? ' workbench--aside-float' : ''}` : ''
       }`}
       data-testid="workbench"
-      style={{ '--workbench-side-width': `${state.sideWidth}px` } as React.CSSProperties}
+      style={{ '--workbench-side-width': `${state.sideWidth}px`, '--workbench-aside-width': `${asideLayout.width}px` } as React.CSSProperties}
     >
       {sideVisible && (
-        <aside className="workbench-side" aria-label={props.explorerLabel} data-testid="workbench-side">
+        <aside id="workbench-side" className="workbench-side" aria-label={props.explorerLabel} data-testid="workbench-side">
           {props.explorer}
         </aside>
       )}
-      {sideVisible && !narrow && (
-        <div
-          className="workbench-splitter"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize side bar"
-          aria-valuenow={state.sideWidth}
-          tabIndex={0}
-          onPointerDown={startResize}
-          onKeyDown={onSplitterKey}
+      {!narrow && (
+        <PaneSeparator
+          spec={SIDE_PANE}
+          layout={sideLayout}
+          onLayout={onSideLayout}
+          paneSide="left"
+          name={t('pane.explorer')}
+          {...(sideVisible ? { controls: 'workbench-side' } : {})}
+          className={sideVisible ? 'workbench-splitter' : 'pane-separator--edge-left'}
+          testId="workbench-side-separator"
         />
       )}
       {narrow && sideVisible && (
@@ -187,7 +189,7 @@ export function Workbench(props: WorkbenchProps): React.ReactElement {
                     aria-label={`Close ${title}`}
                     onClick={() => controller.close(index)}
                   >
-                    ×
+                    <CloseIcon size="sm" />
                   </button>
                 </div>
               );
@@ -234,7 +236,7 @@ export function Workbench(props: WorkbenchProps): React.ReactElement {
               data-testid="workbench-panel-toggle"
             >
               <span className="workbench-panel-chevron" aria-hidden="true">
-                {state.panelOpen ? '▾' : '▸'}
+                {state.panelOpen ? <ChevronDownIcon size="sm" /> : <ChevronRightIcon size="sm" />}
               </span>
               <span className="workbench-panel-title">{props.panel.title}</span>
               {props.panel.summary ? <span className="workbench-panel-summary">{props.panel.summary}</span> : null}
@@ -248,9 +250,23 @@ export function Workbench(props: WorkbenchProps): React.ReactElement {
         ) : null}
       </section>
       {asideVisible && props.aside ? (
-        <aside className="workbench-aside" aria-label={props.aside.label} data-testid="workbench-aside">
+        <aside id="workbench-aside" className="workbench-aside" aria-label={props.aside.label} data-testid="workbench-aside">
           {props.aside.content}
         </aside>
+      ) : null}
+      {asideResizable && props.aside ? (
+        // One bar, open or not, so a drag that opens the pane keeps going and is saved.
+        <PaneSeparator
+          spec={ASIDE_PANE}
+          layout={asidePaneLayout}
+          onLayout={onAsideLayout}
+          paneSide="right"
+          name={props.aside.label}
+          {...(asideVisible ? { controls: 'workbench-aside' } : {})}
+          className="pane-separator--edge-right workbench-aside-separator"
+          style={asideVisible ? { right: asideLayout.width - 3 } : undefined}
+          testId="workbench-aside-separator"
+        />
       ) : null}
     </div>
   );

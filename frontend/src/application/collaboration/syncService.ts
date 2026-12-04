@@ -38,9 +38,12 @@
  *      it's a module-level Map; the production
  *      server can persist it in Dexie later if
  *      the user wants cross-device cursor
- *      continuity). The cursor is the
- *      `(createdAt, id)` of the most recent
- *      applied op, encoded with `encodeCursor`.
+ *      continuity). The cursor is opaque: it is
+ *      whatever the server returned from the last
+ *      pull (a per-project sequence, `s:<n>`).
+ *      It is never built from op timestamps — a
+ *      device that was offline or has a wrong
+ *      clock would make other ops look "seen".
  *
  * The service is *not* a transport — the
  * transport is the gateway. The service is the
@@ -88,10 +91,11 @@ import {
   type CollabOp,
   type CollabOpKind,
   type CollabOpPayloads,
-  encodeCursor,
 } from '../../lib/collab-api';
 import { db, type CollabOutboxRecord, outboxToOp } from '../../lib/db';
 import { nowCollabIso } from '../../domain/collaboration';
+import type { EntitySync, RemoteEntityOp } from '../sync/entitySync';
+import { ENTITY_OP_KINDS } from '../sync/writeHub';
 
 // ---------------------------------------------------------------------------
 // Cursor (per-project, in-memory for the smoke; the production server
@@ -110,7 +114,11 @@ export function setCursor(projectId: string, cursor: string): void {
 
 export function __resetCursorsForTests(): void {
   cursorByProject.clear();
+  entityFloors.clear();
 }
+
+/** v0.6 W3: per project, the seq the entity snapshot was loaded at. */
+const entityFloors = new Map<string, number>();
 
 // ---------------------------------------------------------------------------
 // Client id
@@ -208,6 +216,11 @@ export interface SyncServiceDeps {
    * bootstrapped).
    */
   readonly localUserId: string;
+  /**
+   * v0.6 W3: generic shared records (board, conversation, points,
+   * excerpts, sources). Absent: entity ops are neither sent nor applied.
+   */
+  readonly entities?: EntitySync;
 }
 
 export interface CollabApplyTarget {
@@ -351,11 +364,20 @@ export async function drainOutbox(
         await db.collabOutbox.update(r.id, { syncedAt: now });
       } else {
         const rejection = result.rejected.find((j) => j.id === r.id);
+        // v0.6 W3: the server refuses a shared-record write by rule (role,
+        // author, project), which a retry cannot change: it is settled, with
+        // the reason kept for the outbox list.
+        const final = ENTITY_OP_KINDS.includes(r.kind) && rejection !== undefined;
         await db.collabOutbox.update(r.id, {
           attempts: r.attempts + 1,
           lastError: rejection?.reason ?? 'unknown rejection',
+          ...(final ? { syncedAt: now } : {}),
         });
       }
+    }
+    if (deps.entities) {
+      const sent = pending.filter((r) => ENTITY_OP_KINDS.includes(r.kind)).map((r) => ({ id: r.id, kind: r.kind, payload: r.payload }));
+      if (sent.length > 0) await deps.entities.onPushed(projectId, sent, result);
     }
     return {
       drained: result.accepted.length,
@@ -398,26 +420,52 @@ export async function pullAndApply(
   deps: SyncServiceDeps,
   projectId: string,
 ): Promise<PullResult> {
-  const since = getCursor(projectId);
-  const result = await deps.gateway.pullOps({
-    clientId: getClientId(),
-    projectId,
-    since,
-    limit: 200,
-  });
-  const self = getClientId();
+  let since = getCursor(projectId);
   let applied = 0;
   let conflicts = 0;
-  let lastCursor = since ?? '';
-  for (const op of result.ops) {
-    if (op.clientId === self) continue; // skip self-writes
-    const wasConflict = await applyRemoteOp(deps, op);
-    if (wasConflict) conflicts += 1;
-    applied += 1;
-    lastCursor = encodeCursor(op);
+  let received = 0;
+  // v0.6 W3: a device starting over loads shared records as they are now,
+  // instead of replaying their history; entity ops up to `floor` are in.
+  let floor = entityFloors.get(projectId) ?? 0;
+  if (since === null && deps.entities && deps.gateway.getEntities) {
+    const snapshot = await deps.gateway.getEntities({ projectId });
+    floor = await deps.entities.bootstrap(projectId, snapshot);
+    entityFloors.set(projectId, floor);
+    applied += snapshot.entities.length;
   }
-  if (lastCursor) setCursor(projectId, lastCursor);
-  return { received: result.ops.length, applied, conflicts };
+  const self = getClientId();
+  // Pages until caught up (bounded, so one tick never runs away).
+  for (let page = 0; page < 10; page += 1) {
+    const result = await deps.gateway.pullOps({
+      clientId: getClientId(),
+      projectId,
+      since,
+      limit: 200,
+    });
+    received += result.ops.length;
+    const entityOps: RemoteEntityOp[] = [];
+    for (const op of result.ops) {
+      if (op.clientId === self) continue; // skip self-writes
+      if (ENTITY_OP_KINDS.includes(op.kind)) {
+        if (deps.entities && typeof op.seq === 'number' && op.seq > floor) {
+          entityOps.push({ kind: op.kind, payload: op.payload, seq: op.seq, actorUserId: op.actorUserId ?? null });
+        }
+        continue;
+      }
+      const wasConflict = await applyRemoteOp(deps, op);
+      if (wasConflict) conflicts += 1;
+      applied += 1;
+    }
+    if (deps.entities && entityOps.length > 0) applied += await deps.entities.applyRemote(projectId, entityOps);
+    // Only the server knows the order ops reached it,
+    // so its cursor is the only safe one to resume from.
+    if (result.cursor) setCursor(projectId, result.cursor);
+    if (result.cursor) since = result.cursor;
+    if (result.ops.length < 200) break;
+  }
+  // Records written here before the project was shared go up once.
+  if (deps.entities) await deps.entities.seed(projectId);
+  return { received, applied, conflicts };
 }
 
 // ---------------------------------------------------------------------------
@@ -611,6 +659,12 @@ async function applyRemoteOp(
       await deps.researchRepository.applyDisagreementPosition(payload);
       return false;
     }
+    // v0.6 W3: applied together, in server order, by `deps.entities`.
+    case 'entity-saved':
+    case 'entity-removed':
+      return false;
+    default:
+      return false;
   }
 }
 

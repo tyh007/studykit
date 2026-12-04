@@ -53,7 +53,7 @@ describe('domain/canvas — object refs', () => {
   });
 
   it('exposes the spec §4 ref kinds as a closed list', () => {
-    expect([...CANVAS_OBJECT_REF_KINDS].sort()).toEqual(['free', 'knowledge']);
+    expect([...CANVAS_OBJECT_REF_KINDS].sort()).toEqual(['decision', 'free', 'knowledge']);
   });
 
   it('round-trips refKey / parseRefKey for free refs', () => {

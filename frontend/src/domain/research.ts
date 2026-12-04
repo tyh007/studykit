@@ -121,6 +121,26 @@ export function isResearchSourceKind(value: unknown): value is ResearchSourceKin
   );
 }
 
+/**
+ * v0.6 (plan §7.0, W2): who wrote a research record and who may see it,
+ * on the records that existed before the common envelope. Optional:
+ * records written before W2 have no author, and are shared. Filled in
+ * by `withAuthorStamps` on every write, never by hand.
+ */
+export interface AuthorStamp {
+  /** The user who created it; absent when not known. */
+  readonly createdBy?: string;
+  /** The user who last changed it. */
+  readonly updatedBy?: string;
+  /** Default shared with the project's members. */
+  readonly visibility?: 'shared' | 'private';
+}
+
+export function checkAuthorStamp(v: Record<string, unknown>): boolean {
+  const optStr = (x: unknown) => x === undefined || (typeof x === 'string' && x.length > 0);
+  return optStr(v.createdBy) && optStr(v.updatedBy) && (v.visibility === undefined || v.visibility === 'shared' || v.visibility === 'private');
+}
+
 export interface ResearchSourceLocator {
   readonly kind: ResearchSourceKind;
   /** Canonical Work id the locator points at. */
@@ -639,6 +659,12 @@ export interface WorkMetadataProvenance {
   readonly abstract?: MetadataSource;
   readonly doi?: MetadataSource;
   readonly openAccess?: MetadataSource;
+  readonly workType?: MetadataSource;
+  readonly volume?: MetadataSource;
+  readonly issue?: MetadataSource;
+  readonly pages?: MetadataSource;
+  readonly publisher?: MetadataSource;
+  readonly publisherPlace?: MetadataSource;
 }
 
 export function isWorkMetadataProvenance(value: unknown): value is WorkMetadataProvenance {
@@ -652,6 +678,12 @@ export function isWorkMetadataProvenance(value: unknown): value is WorkMetadataP
     'abstract',
     'doi',
     'openAccess',
+    'workType',
+    'volume',
+    'issue',
+    'pages',
+    'publisher',
+    'publisherPlace',
   ] as const) {
     if (v[k] !== undefined && !isMetadataSource(v[k])) return false;
   }
@@ -728,7 +760,37 @@ export function isWorkAsset(value: unknown): value is WorkAsset {
   return true;
 }
 
-export interface Work {
+/**
+ * What kind of publication a Work is. Citation styles need it: GB/T 7714
+ * prints a type code ([J], [M], [D] …), APA and others lay each kind out
+ * differently. Unknown (absent) is allowed: older and hand-added Works
+ * have none, and a guess would be worse than nothing.
+ */
+export const WORK_TYPES = [
+  'journal-article',
+  'book',
+  'book-chapter',
+  'conference-paper',
+  'thesis',
+  'report',
+  'preprint',
+  'webpage',
+  'dataset',
+  'other',
+] as const;
+export type WorkType = (typeof WORK_TYPES)[number];
+
+export function isWorkType(value: unknown): value is WorkType {
+  return typeof value === 'string' && (WORK_TYPES as readonly string[]).includes(value);
+}
+
+/** The publication details beyond title, authors, year and venue. Free text, as printed. */
+export const WORK_PUBLICATION_FIELDS = ['volume', 'issue', 'pages', 'publisher', 'publisherPlace'] as const;
+export type WorkPublicationField = (typeof WORK_PUBLICATION_FIELDS)[number];
+/** Longest value kept for a publication detail. */
+export const MAX_PUBLICATION_FIELD_LENGTH = 300;
+
+export interface Work extends AuthorStamp {
   readonly id: string;
   /** Stable cross-provider identifiers. */
   readonly identifiers: WorkIdentifiers;
@@ -738,10 +800,21 @@ export interface Work {
   readonly authors: readonly string[];
   /** Year of publication. */
   readonly year?: number;
-  /** Venue (journal, conference, repository). */
+  /** Venue: the journal, the book a chapter is in, the conference, the repository. */
   readonly venue?: string;
   /** Abstract, trimmed. */
   readonly abstract?: string;
+  readonly workType?: WorkType;
+  /** e.g. "12" */
+  readonly volume?: string;
+  /** e.g. "3" */
+  readonly issue?: string;
+  /** e.g. "10-20" or "e1234" */
+  readonly pages?: string;
+  /** Publisher; for a thesis, the university; for a report, the issuing body. */
+  readonly publisher?: string;
+  /** Place of publication (GB/T 7714 and Chicago print it). */
+  readonly publisherPlace?: string;
   /** Field-level provenance. Every present field is the
    *  *winning* one; older losers are not kept. A conflict
    *  (e.g. a later import disagrees) is exposed as a
@@ -764,9 +837,21 @@ export interface Work {
   readonly authorType: 'user' | 'ai' | 'imported';
 }
 
+/** A Work's type and publication details, for copying them onto another Work. Absent stay absent. */
+export function workPublicationDetails(work: Work): Pick<Work, 'workType' | WorkPublicationField> {
+  const out: { -readonly [K in 'workType' | WorkPublicationField]?: Work[K] } = {};
+  if (work.workType) out.workType = work.workType;
+  for (const k of WORK_PUBLICATION_FIELDS) {
+    const value = work[k];
+    if (value) out[k] = value;
+  }
+  return out;
+}
+
 export function isWork(value: unknown): value is Work {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
+  if (!checkAuthorStamp(v)) return false;
   if (typeof v.id !== 'string' || v.id.length === 0) return false;
   if (!isWorkIdentifiers(v.identifiers)) return false;
   if (typeof v.title !== 'string') return false;
@@ -775,6 +860,11 @@ export function isWork(value: unknown): value is Work {
   if (v.year !== undefined && typeof v.year !== 'number') return false;
   if (v.venue !== undefined && typeof v.venue !== 'string') return false;
   if (v.abstract !== undefined && typeof v.abstract !== 'string') return false;
+  if (v.workType !== undefined && !isWorkType(v.workType)) return false;
+  for (const k of WORK_PUBLICATION_FIELDS) {
+    const field = v[k];
+    if (field !== undefined && (typeof field !== 'string' || field.length > MAX_PUBLICATION_FIELD_LENGTH)) return false;
+  }
   if (!isWorkMetadataProvenance(v.metadataProvenance)) return false;
   if (!isWorkIntegrity(v.integrity)) return false;
   if (v.integrityCheckedAt !== undefined && typeof v.integrityCheckedAt !== 'string') {
@@ -854,7 +944,7 @@ export function isEvidenceStatus(value: unknown): value is EvidenceStatus {
   );
 }
 
-export interface Evidence {
+export interface Evidence extends AuthorStamp {
   readonly id: string;
   /** Project the evidence lives in. */
   readonly projectId: string;
@@ -893,6 +983,7 @@ export interface Evidence {
 export function isEvidence(value: unknown): value is Evidence {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
+  if (!checkAuthorStamp(v)) return false;
   if (typeof v.id !== 'string' || v.id.length === 0) return false;
   if (typeof v.projectId !== 'string' || v.projectId.length === 0) return false;
   if (typeof v.workId !== 'string' || v.workId.length === 0) return false;
@@ -943,7 +1034,7 @@ export function isClaimStatus(value: unknown): value is ClaimStatus {
   return value === 'draft' || value === 'canonical';
 }
 
-export interface Claim {
+export interface Claim extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly title: string;
@@ -985,6 +1076,7 @@ function isClaimArgumentMeta(value: unknown): value is ClaimArgumentMeta {
 export function isClaim(value: unknown): value is Claim {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
+  if (!checkAuthorStamp(v)) return false;
   if (typeof v.id !== 'string' || v.id.length === 0) return false;
   if (typeof v.projectId !== 'string' || v.projectId.length === 0) return false;
   if (typeof v.title !== 'string') return false;
@@ -1018,7 +1110,7 @@ export function isClaimEvidenceRelation(value: unknown): value is ClaimEvidenceR
   );
 }
 
-export interface ClaimEvidenceLink {
+export interface ClaimEvidenceLink extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly claimId: string;
@@ -1034,6 +1126,7 @@ export interface ClaimEvidenceLink {
 export function isClaimEvidenceLink(value: unknown): value is ClaimEvidenceLink {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
+  if (!checkAuthorStamp(v)) return false;
   if (typeof v.id !== 'string' || v.id.length === 0) return false;
   if (typeof v.projectId !== 'string' || v.projectId.length === 0) return false;
   if (typeof v.claimId !== 'string' || v.claimId.length === 0) return false;
@@ -1197,12 +1290,108 @@ export interface OpenAlexWorkShape {
     readonly author?: { readonly display_name?: string };
   }>;
   readonly primary_location?: {
-    readonly source?: { readonly display_name?: string } | null;
+    readonly source?: {
+      readonly display_name?: string;
+      /** journal, conference, repository, ebook platform, book series … */
+      readonly type?: string;
+      readonly host_organization_name?: string;
+    } | null;
+  } | null;
+  readonly biblio?: {
+    readonly volume?: string | null;
+    readonly issue?: string | null;
+    readonly first_page?: string | null;
+    readonly last_page?: string | null;
   } | null;
   readonly open_access?: { readonly is_oa?: boolean; readonly oa_url?: string };
   readonly cited_by_count?: number;
   readonly abstract_inverted_index?: Record<string, readonly number[]>;
   readonly type?: string;
+}
+
+/**
+ * OpenAlex's work type (and where it was published) as ours. Unknown
+ * types give `undefined` rather than a guess.
+ */
+export function workTypeFromOpenAlex(type: string | undefined, sourceType: string | undefined): WorkType | undefined {
+  switch (type) {
+    case 'article':
+    case 'review':
+    case 'letter':
+    case 'editorial':
+    case 'erratum':
+      if (sourceType === 'conference') return 'conference-paper';
+      if (sourceType === 'repository') return 'preprint';
+      return sourceType === 'journal' || type !== 'article' ? 'journal-article' : undefined;
+    case 'book':
+    case 'monograph':
+      return 'book';
+    case 'book-chapter':
+    case 'reference-entry':
+      return 'book-chapter';
+    case 'dissertation':
+      return 'thesis';
+    case 'preprint':
+    case 'posted-content':
+      return 'preprint';
+    case 'report':
+    case 'standard':
+      return 'report';
+    case 'dataset':
+      return 'dataset';
+    case 'proceedings-article':
+      return 'conference-paper';
+    default:
+      return undefined;
+  }
+}
+
+/** A CSL item type (or a Zotero item type) as ours; unknown types give `undefined`. */
+export function workTypeFromCsl(type: string | undefined): WorkType | undefined {
+  switch (type) {
+    case 'article-journal':
+    case 'article-magazine':
+    case 'article-newspaper':
+    case 'journalArticle':
+    case 'magazineArticle':
+    case 'newspaperArticle':
+      return 'journal-article';
+    case 'book':
+      return 'book';
+    case 'chapter':
+    case 'entry-encyclopedia':
+    case 'entry-dictionary':
+    case 'bookSection':
+    case 'encyclopediaArticle':
+      return 'book-chapter';
+    case 'paper-conference':
+    case 'conferencePaper':
+      return 'conference-paper';
+    case 'thesis':
+      return 'thesis';
+    case 'report':
+      return 'report';
+    // Zotero exports a preprint to CSL as the generic "article".
+    case 'article':
+    case 'preprint':
+      return 'preprint';
+    case 'webpage':
+    case 'post-weblog':
+    case 'blogPost':
+      return 'webpage';
+    case 'dataset':
+      return 'dataset';
+    default:
+      return undefined;
+  }
+}
+
+/** "10" and "20" → "10-20"; one page alone; nothing when neither is known. */
+export function pageRange(first: string | null | undefined, last: string | null | undefined): string | undefined {
+  const a = first?.trim();
+  const b = last?.trim();
+  if (a && b && a !== b) return `${a}-${b}`;
+  return a || b || undefined;
 }
 
 export interface CanonicaliseOpenAlexInput {
@@ -1225,7 +1414,13 @@ export function canonicaliseOpenAlexWork(input: CanonicaliseOpenAlexInput): Work
     .map((a) => (a.author?.display_name ?? '').trim())
     .filter((s) => s.length > 0);
   const year = typeof shape.publication_year === 'number' ? shape.publication_year : undefined;
-  const venue = shape.primary_location?.source?.display_name?.trim();
+  const source = shape.primary_location?.source ?? undefined;
+  const venue = source?.display_name?.trim();
+  const workType = workTypeFromOpenAlex(shape.type, source?.type);
+  const volume = shape.biblio?.volume?.trim() || undefined;
+  const issue = shape.biblio?.issue?.trim() || undefined;
+  const pages = pageRange(shape.biblio?.first_page, shape.biblio?.last_page);
+  const publisher = source?.host_organization_name?.trim() || undefined;
   const abstract = reconstructAbstractFromInverted(shape.abstract_inverted_index);
   const doi = canonicaliseDoi(shape.doi);
   const openAlex = canonicaliseOpenAlex(shape.id);
@@ -1244,11 +1439,21 @@ export function canonicaliseOpenAlexWork(input: CanonicaliseOpenAlexInput): Work
     ...(year !== undefined ? { year } : {}),
     ...(venue ? { venue } : {}),
     ...(abstract ? { abstract } : {}),
+    ...(workType ? { workType } : {}),
+    ...(volume ? { volume } : {}),
+    ...(issue ? { issue } : {}),
+    ...(pages ? { pages } : {}),
+    ...(publisher ? { publisher } : {}),
     metadataProvenance: {
       title: { providerId, at },
       authors: { providerId, at },
       ...(year !== undefined ? { year: { providerId, at } } : {}),
       ...(venue ? { venue: { providerId, at } } : {}),
+      ...(workType ? { workType: { providerId, at } } : {}),
+      ...(volume ? { volume: { providerId, at } } : {}),
+      ...(issue ? { issue: { providerId, at } } : {}),
+      ...(pages ? { pages: { providerId, at } } : {}),
+      ...(publisher ? { publisher: { providerId, at } } : {}),
       ...(abstract ? { abstract: { providerId, at } } : {}),
       ...(doi ? { doi: { providerId, at } } : {}),
       ...(shape.open_access

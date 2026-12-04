@@ -26,9 +26,18 @@ function makeMockDb() {
     collab_memberships: new Map(),
     collab_activities: new Map(),
     collab_op_log: new Map(),
+    collab_entities: new Map(),
     device_clients: new Map(),
     sync_operations: new Map(),
+    // Test shortcut: a lecture row carries its owner
+    // directly instead of lecture → module → workspace.
+    lectures: new Map(),
+    annotations: new Map(),
   };
+
+  // Undo log of the transaction currently running through getClient().
+  // Only the op-log path writes inside transactions; ROLLBACK replays it.
+  let activeUndo = null;
 
   const membershipKey = (pid, uid) => `${pid}|${uid}`;
   const opKey = (cid, oid) => `${cid}|${oid}`;
@@ -57,6 +66,92 @@ function makeMockDb() {
     if (process.env.MOCK_DB_DEBUG) {
       // eslint-disable-next-line no-console
       console.log(`[mockDb] query: ${sql.slice(0, 100)}`);
+    }
+
+    if (/^SELECT id FROM workspaces WHERE id = \$1 AND owner_user_id = \$2 AND deleted_at IS NULL$/i.test(sql)) {
+      const w = tables.workspaces.get(params[0]);
+      return { rows: w && w.owner_user_id === params[1] && w.deleted_at == null ? [{ id: w.id }] : [] };
+    }
+
+    if (/^UPDATE workspaces SET sync_next_seq = sync_next_seq \+ 1 WHERE id = \$1 RETURNING sync_next_seq$/i.test(sql)) {
+      const w = tables.workspaces.get(params[0]);
+      if (!w) return { rows: [] };
+      w.sync_next_seq = (w.sync_next_seq || 0) + 1;
+      if (activeUndo) activeUndo.push(() => { w.sync_next_seq -= 1; });
+      return { rows: [{ sync_next_seq: String(w.sync_next_seq) }] }; // BIGINT comes back as a string
+    }
+
+    // Conflict check in /api/sync/push; tests seed `tables.note_blocks`.
+    const versionRead = /^SELECT version FROM (note_blocks|annotations) WHERE id = \$1$/i.exec(sql);
+    if (versionRead) {
+      const row = (tables[versionRead[1]] || new Map()).get(params[0]);
+      return { rows: row ? [{ version: row.version }] : [] };
+    }
+
+    if (/^SELECT workspace_id FROM sync_operations WHERE id = \$1$/i.test(sql)) {
+      const row = tables.sync_operations.get(params[0]);
+      return { rows: row ? [{ workspace_id: row.workspace_id }] : [] };
+    }
+
+    if (/^INSERT INTO sync_operations \(id, workspace_id, device_id, sequence_number, server_seq, target_table, target_id, operation_type, patch_json, base_version, applied_at\)/i.test(sql)) {
+      const [id, wsId, deviceId, sequenceNumber, serverSeq, targetTable, targetId, opType, patchJson, baseVersion] = params;
+      if (tables.sync_operations.has(id)) {
+        throw new Error('duplicate key value violates unique constraint "sync_operations_pkey"');
+      }
+      const now = new Date();
+      tables.sync_operations.set(id, {
+        id, workspace_id: wsId, device_id: deviceId, sequence_number: sequenceNumber,
+        server_seq: String(serverSeq), target_table: targetTable, target_id: targetId,
+        operation_type: opType, patch_json: JSON.parse(patchJson), base_version: baseVersion,
+        created_at: now, applied_at: now,
+      });
+      if (activeUndo) activeUndo.push(() => { tables.sync_operations.delete(id); });
+      return { rows: [] };
+    }
+
+    if (/^SELECT id, workspace_id, device_id, sequence_number, server_seq, target_table, target_id, operation_type, patch_json, base_version, created_at, applied_at FROM sync_operations WHERE workspace_id = \$1 AND server_seq > \$2 ORDER BY server_seq ASC LIMIT \$3$/i.test(sql)) {
+      const [wsId, sinceSeq, limit] = params;
+      const rows = Array.from(tables.sync_operations.values())
+        .filter((o) => o.workspace_id === wsId && Number(o.server_seq) > sinceSeq)
+        .sort((a, b) => Number(a.server_seq) - Number(b.server_seq))
+        .slice(0, limit)
+        .map((o) => ({ ...o }));
+      return { rows };
+    }
+
+    if (/^SELECT l\.id FROM lectures l JOIN modules m ON m\.id = l\.module_id JOIN workspaces w ON w\.id = m\.workspace_id WHERE l\.id = \$1 AND w\.owner_user_id = \$2 AND l\.deleted_at IS NULL$/i.test(sql)) {
+      const l = tables.lectures.get(params[0]);
+      return { rows: l && l.owner_user_id === params[1] ? [{ id: l.id }] : [] };
+    }
+
+    if (/^INSERT INTO annotations .* ON CONFLICT \(id\) DO UPDATE SET .* WHERE annotations\.version <= EXCLUDED\.version AND annotations\.lecture_id = EXCLUDED\.lecture_id RETURNING id$/i.test(sql)) {
+      const [id, lectureId, pageId, type, geometry, style, text, layer, deviceId, version] = params;
+      const existing = tables.annotations.get(id);
+      if (existing) {
+        if (!(existing.version <= version && existing.lecture_id === lectureId)) return { rows: [] };
+        Object.assign(existing, { geometry_json: JSON.parse(geometry), style_json: JSON.parse(style), text_content: text, version, updated_at: new Date() });
+        return { rows: [{ id }] };
+      }
+      const now = new Date();
+      tables.annotations.set(id, {
+        id, lecture_id: lectureId, source_page_id: pageId, annotation_type: type,
+        geometry_json: JSON.parse(geometry), style_json: JSON.parse(style), text_content: text,
+        layer, created_by_device_id: deviceId, version, created_at: now, updated_at: now, deleted_at: null,
+      });
+      return { rows: [{ id }] };
+    }
+
+    if (/^SELECT lecture_id FROM annotations WHERE id = \$1$/i.test(sql)) {
+      const a = tables.annotations.get(params[0]);
+      return { rows: a ? [{ lecture_id: a.lecture_id }] : [] };
+    }
+
+    if (/^SELECT \* FROM annotations WHERE lecture_id = \$1 AND deleted_at IS NULL ORDER BY created_at$/i.test(sql)) {
+      const rows = Array.from(tables.annotations.values())
+        .filter((a) => a.lecture_id === params[0] && a.deleted_at == null)
+        .sort((a, b) => a.created_at - b.created_at)
+        .map((a) => ({ ...a }));
+      return { rows };
     }
 
     if (/^SELECT id FROM workspaces/i.test(sql)) {
@@ -94,18 +189,6 @@ function makeMockDb() {
       if (row) {
         tables.device_clients.set(id, { ...row, last_seen_at: new Date() });
       }
-      return { rows: [] };
-    }
-
-    if (/^SELECT MAX\(sequence_number\) as cursor FROM sync_operations/i.test(sql)) {
-      return { rows: [{ cursor: 0 }] };
-    }
-
-    if (/^SELECT id, workspace_id, device_id, sequence_number, target_table, target_id, operation_type/i.test(sql)) {
-      return { rows: [] };
-    }
-
-    if (/^SELECT id, target_id, target_table, patch_json FROM sync_operations/i.test(sql)) {
       return { rows: [] };
     }
 
@@ -162,6 +245,9 @@ function makeMockDb() {
         id, workspace_id: workspaceId, name, kind,
         owner_user_id: ownerUserId,
         created_at: now, updated_at: now, deleted_at: null,
+        next_seq: 0,
+        chain_head: null,
+        chain_verified_from: null,
       };
       tables.collab_projects.set(id, row);
       return { rows: [row] };
@@ -240,24 +326,95 @@ function makeMockDb() {
       return { rows: [row] };
     }
 
+    if (/^UPDATE collab_projects SET next_seq = next_seq \+ 1 WHERE id = \$1 RETURNING next_seq/i.test(sql)) {
+      const p = tables.collab_projects.get(params[0]);
+      if (!p) return { rows: [] };
+      p.next_seq = (p.next_seq || 0) + 1;
+      if (activeUndo) activeUndo.push(() => { p.next_seq -= 1; });
+      // pg returns BIGINT as a string
+      return { rows: [{ next_seq: String(p.next_seq), chain_head: p.chain_head ?? null, created_at: p.created_at }] };
+    }
+
+    if (/^UPDATE collab_projects SET chain_head = \$2, chain_verified_from = COALESCE\(chain_verified_from, \$3\) WHERE id = \$1$/i.test(sql)) {
+      const p = tables.collab_projects.get(params[0]);
+      const before = { chain_head: p.chain_head, chain_verified_from: p.chain_verified_from };
+      p.chain_head = params[1];
+      if (p.chain_verified_from === null || p.chain_verified_from === undefined) p.chain_verified_from = String(params[2]);
+      if (activeUndo) activeUndo.push(() => Object.assign(p, before));
+      return { rows: [] };
+    }
+
+    if (/^SELECT next_seq, chain_head, chain_verified_from, created_at FROM collab_projects WHERE id = \$1$/i.test(sql)) {
+      const p = tables.collab_projects.get(params[0]);
+      return { rows: p ? [{ next_seq: String(p.next_seq || 0), chain_head: p.chain_head ?? null, chain_verified_from: p.chain_verified_from ?? null, created_at: p.created_at }] : [] };
+    }
+
+    if (/^SELECT payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted FROM collab_entities WHERE project_id = \$1 AND entity_type = \$2 AND entity_id = \$3$/i.test(sql)) {
+      const row = tables.collab_entities.get(params.join('|'));
+      return { rows: row ? [{ ...row, last_seq: String(row.last_seq) }] : [] };
+    }
+
+    if (/^INSERT INTO collab_entities .* ON CONFLICT \(project_id, entity_type, entity_id\) DO UPDATE SET/i.test(sql)) {
+      const [pid, type, eid, payloadJson, actor, seq, deleted] = params;
+      const key = [pid, type, eid].join('|');
+      const before = tables.collab_entities.get(key);
+      const row = before
+        ? { ...before, payload_json: payloadJson, created_by_user_id: before.deleted ? actor : before.created_by_user_id, last_actor_user_id: actor, last_seq: seq, deleted }
+        : { project_id: pid, entity_type: type, entity_id: eid, payload_json: payloadJson, created_by_user_id: actor, last_actor_user_id: actor, last_seq: seq, deleted };
+      tables.collab_entities.set(key, row);
+      if (activeUndo) activeUndo.push(() => (before ? tables.collab_entities.set(key, before) : tables.collab_entities.delete(key)));
+      return { rows: [] };
+    }
+
+    if (/^SELECT entity_type, entity_id, payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted FROM collab_entities WHERE project_id = \$1 ORDER BY last_seq ASC$/i.test(sql)) {
+      const rows = Array.from(tables.collab_entities.values())
+        .filter((r) => r.project_id === params[0])
+        .sort((a, b) => Number(a.last_seq) - Number(b.last_seq))
+        .map((r) => ({ ...r, last_seq: String(r.last_seq) }));
+      return { rows };
+    }
+
+    if (/^SELECT id, client_id, kind, payload_json, seq, received_at, actor_user_id, entity_type, entity_id, payload_sha256, prev_hash, hash FROM collab_op_log WHERE project_id = \$1 ORDER BY seq ASC$/i.test(sql)) {
+      return { rows: opLogRows().filter((o) => o.project_id === params[0]).sort((a, b) => Number(a.seq) - Number(b.seq)) };
+    }
+
+    if (/^SELECT seq FROM collab_op_log WHERE client_id = \$1 AND id = \$2/i.test(sql)) {
+      const row = tables.collab_op_log.get(opKey(params[0], params[1]));
+      return { rows: row ? [{ seq: String(row.seq) }] : [] };
+    }
+
     if (/^INSERT INTO collab_op_log/i.test(sql)) {
-      const [id, pid, clientId, kind, payloadJson, baseVersion] = params;
-      const key = opKey(clientId, id);
-      if (tables.collab_op_log.has(key)) {
-        return { rows: [] };
+      const [id, pid, clientId, kind, payloadJson, baseVersion, seq, receivedAt, clientCreatedAt,
+        actorUserId, entityType, entityId, payloadSha256, prevHash, hash] = params;
+      // `id` is the primary key on its own, as in schema.sql.
+      if (opLogRows().some((o) => o.id === id)) {
+        throw new Error('duplicate key value violates unique constraint "collab_op_log_pkey"');
       }
+      const key = opKey(clientId, id);
+      const at = new Date(receivedAt);
       const row = {
         id, project_id: pid, client_id: clientId,
         kind, payload_json: payloadJson,
-        base_version: baseVersion, created_at: new Date(),
+        base_version: baseVersion,
+        seq: String(seq),
+        created_at: at,
+        received_at: at,
+        client_created_at: clientCreatedAt ? new Date(clientCreatedAt) : null,
+        actor_user_id: actorUserId ?? null,
+        entity_type: entityType ?? null,
+        entity_id: entityId ?? null,
+        payload_sha256: payloadSha256 ?? null,
+        prev_hash: prevHash ?? null,
+        hash: hash ?? null,
       };
       tables.collab_op_log.set(key, row);
-      return { rows: [row] };
+      if (activeUndo) activeUndo.push(() => { tables.collab_op_log.delete(key); });
+      return { rows: [] };
     }
 
     if (/^SELECT payload_json FROM collab_op_log WHERE project_id = \$1 AND kind = \$2/i.test(sql)) {
       const [pid, kind] = params;
-      return { rows: opLogRows().filter((o) => o.project_id === pid && o.kind === kind) };
+      return { rows: opLogRows().filter((o) => o.project_id === pid && o.kind === kind).sort((a, b) => Number(a.seq) - Number(b.seq)) };
     }
 
     if (/^SELECT payload_json FROM collab_op_log WHERE project_id = \$1 AND kind = 'ai-thread-created'/i.test(sql)) {
@@ -265,18 +422,12 @@ function makeMockDb() {
       return { rows: opLogRows().filter((o) => o.project_id === pid && o.kind === 'ai-thread-created') };
     }
 
-    if (/^SELECT id, project_id, client_id, kind, payload_json, base_version, created_at FROM collab_op_log/i.test(sql)) {
-      const [pid, clientId, sinceMs, sinceId, limit] = params;
-      let rows = opLogRows().filter(
-        (o) => o.project_id === pid && o.client_id !== clientId,
-      );
-      rows = rows.filter((o) => {
-        const ms = Date.parse(o.created_at.toISOString());
-        if (ms > sinceMs) return true;
-        if (ms === sinceMs && sinceId && o.id > sinceId) return true;
-        return false;
-      });
-      rows = rows.sort((a, b) => a.created_at - b.created_at).slice(0, limit);
+    if (/^SELECT id, project_id, client_id, kind, payload_json, base_version, seq, received_at, client_created_at, actor_user_id, entity_type, entity_id, payload_sha256, prev_hash, hash FROM collab_op_log WHERE project_id = \$1 AND \(\$2::text IS NULL OR client_id <> \$2::text\) AND seq > \$3 ORDER BY seq ASC LIMIT \$4$/i.test(sql)) {
+      const [pid, clientId, sinceSeq, limit] = params;
+      const rows = opLogRows()
+        .filter((o) => o.project_id === pid && (clientId === null || o.client_id !== clientId) && Number(o.seq) > sinceSeq)
+        .sort((a, b) => Number(a.seq) - Number(b.seq))
+        .slice(0, limit);
       return { rows };
     }
 
@@ -322,14 +473,26 @@ function makeMockDb() {
   }
 
   async function getClient() {
-    const state = { inTxn: false };
+    const state = { inTxn: false, undo: [] };
     const client = {
       query: async (text, params) => {
         const sql = text.replace(/\s+/g, ' ').trim();
-        if (sql === 'BEGIN') { state.inTxn = true; return { rows: [] }; }
-        if (sql === 'COMMIT') { state.inTxn = false; return { rows: [] }; }
-        if (sql === 'ROLLBACK') { state.inTxn = false; return { rows: [] }; }
-        return query(text, params);
+        if (sql === 'BEGIN' || sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ') { state.inTxn = true; state.undo = []; return { rows: [] }; }
+        if (sql === 'COMMIT') { state.inTxn = false; state.undo = []; return { rows: [] }; }
+        if (sql === 'ROLLBACK') {
+          state.inTxn = false;
+          state.undo.reverse().forEach((fn) => fn());
+          state.undo = [];
+          return { rows: [] };
+        }
+        // query() is synchronous up to its return, so this cannot leak
+        // into another caller's statement.
+        activeUndo = state.inTxn ? state.undo : null;
+        try {
+          return await query(text, params);
+        } finally {
+          activeUndo = null;
+        }
       },
       release: () => undefined,
     };

@@ -1,0 +1,158 @@
+/**
+ * Interface files that have moved to the string table must stay there:
+ * no visible text written into the code, and no emoji (v0.6 plan §3.5,
+ * W1 acceptance: "no hard-coded text, no emoji").
+ *
+ * Add a file to MIGRATED once its strings go through `t()`. The check
+ * reads each file's syntax tree and flags, with file and line:
+ *   - JSX text containing letters;
+ *   - a string written straight into a visible attribute
+ *     (aria-label, title, placeholder, alt, label …);
+ *   - a string a JSX expression would display, e.g. {ok ? 'Yes' : 'No'};
+ *   - any emoji anywhere in the file.
+ * Strings that are only compared or passed to functions (including
+ * `t('key')`) are fine. It cannot see text built in plain constants
+ * outside JSX; reviews still catch those.
+ */
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
+
+const MIGRATED = [
+  'src/features/research/WorkDetailsForm.tsx',
+  'src/app/LanguageSwitcher.tsx',
+  'src/app/ThemeSwitcher.tsx',
+  'src/app/v04/V04Shell.tsx',
+  'src/app/v04/ModeSwitch.tsx',
+  'src/app/v04/WorkspaceSidebar.tsx',
+  'src/app/v04/HeaderAddMenu.tsx',
+  'src/app/v04/HeaderAskButton.tsx',
+  'src/app/v04/BackupButton.tsx',
+  'src/app/v04/BoardEditor.tsx',
+  'src/app/v04/BrainstormOnBoard.tsx',
+  'src/features/board/BoardView.tsx',
+  'src/features/board/BoardCard.tsx',
+  'src/features/board/ObjectCardBody.tsx',
+  'src/features/board/SourcesDrawer.tsx',
+  'src/features/board/CommandPalette.tsx',
+  'src/features/board/BoardOutline.tsx',
+  'src/features/board/BoardGroupFrame.tsx',
+  'src/features/board/RelationChooser.tsx',
+  'src/features/board/BoardGapsPanel.tsx',
+  'src/features/conversation/ConversationPanel.tsx',
+  'src/features/conversation/SkillMenu.tsx',
+  'src/features/conversation/DiscussionStatus.tsx',
+  'src/features/writing/DraftWriter.tsx',
+  'src/app/v04/BoardWriter.tsx',
+  'src/app/v04/ConversationAside.tsx',
+  'src/app/v04/ConversationToggle.tsx',
+  'src/shared/layout/PaneSeparator.tsx',
+  'src/features/research/reader/CardReader.tsx',
+];
+
+const TEXT_ATTRIBUTES = new Set([
+  'aria-label', 'aria-description', 'aria-placeholder', 'aria-roledescription', 'aria-valuetext',
+  'title', 'placeholder', 'alt', 'label',
+]);
+const HAS_WORDS = /[A-Za-z㐀-鿿]/;
+const EMOJI = /\p{Extended_Pictographic}/u;
+
+/** The string literals an expression would actually show. */
+function shownLiterals(node: ts.Expression): ts.Node[] {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+    return [node];
+  }
+  if (ts.isParenthesizedExpression(node)) return shownLiterals(node.expression);
+  if (ts.isConditionalExpression(node)) return [...shownLiterals(node.whenTrue), ...shownLiterals(node.whenFalse)];
+  if (ts.isBinaryExpression(node)) {
+    const op = node.operatorToken.kind;
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) return shownLiterals(node.right);
+    if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+      return [...shownLiterals(node.left), ...shownLiterals(node.right)];
+    }
+    if (op === ts.SyntaxKind.PlusToken) return [...shownLiterals(node.left), ...shownLiterals(node.right)];
+  }
+  return [];
+}
+
+function literalText(node: ts.Node, source: ts.SourceFile): string {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isTemplateExpression(node)) {
+    return [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(' ');
+  }
+  return node.getText(source);
+}
+
+function findHardcodedText(path: string): string[] {
+  const code = readFileSync(resolve(__dirname, '../../..', path), 'utf8');
+  const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const problems: string[] = [];
+  const report = (node: ts.Node, what: string, text: string): void => {
+    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    problems.push(`${path}:${line + 1} ${what}: ${JSON.stringify(text.trim().slice(0, 60))}`);
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxText(node) && HAS_WORDS.test(node.text)) {
+      report(node, 'JSX text', node.text);
+    } else if (ts.isJsxAttribute(node) && TEXT_ATTRIBUTES.has(node.name.getText(source)) && node.initializer) {
+      const init = node.initializer;
+      const shown = ts.isStringLiteral(init)
+        ? [init]
+        : ts.isJsxExpression(init) && init.expression
+          ? shownLiterals(init.expression)
+          : [];
+      for (const lit of shown) {
+        const text = literalText(lit, source);
+        if (HAS_WORDS.test(text)) report(lit, `${node.name.getText(source)}=`, text);
+      }
+    } else if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) {
+      for (const lit of shownLiterals(node.expression)) {
+        const text = literalText(lit, source);
+        if (HAS_WORDS.test(text)) report(lit, 'shown string', text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+
+  code.split('\n').forEach((line, i) => {
+    if (EMOJI.test(line)) problems.push(`${path}:${i + 1} emoji: ${JSON.stringify(line.trim().slice(0, 60))}`);
+  });
+  return problems;
+}
+
+describe('i18n — migrated files have no hard-coded text or emoji', () => {
+  for (const path of MIGRATED) {
+    it(path, () => {
+      expect(findHardcodedText(path)).toEqual([]);
+    });
+  }
+
+  it('the check itself catches each kind of problem', () => {
+    const sample = `
+      const A = () => <p title="Hello">Plain words{ok ? 'Yes' : t('x')}<b aria-label={\`Hi \${n}\`} /></p>;
+      const B = () => <i data-x={state === 'done'}>{t('key')}{n}</i>;
+    `;
+    const source = ts.createSourceFile('x.tsx', sample, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found: string[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isJsxText(node) && HAS_WORDS.test(node.text)) found.push(node.text.trim());
+      if (ts.isJsxAttribute(node) && TEXT_ATTRIBUTES.has(node.name.getText(source)) && node.initializer) {
+        const init = node.initializer;
+        const shown = ts.isStringLiteral(init) ? [init] : ts.isJsxExpression(init) && init.expression ? shownLiterals(init.expression) : [];
+        shown.forEach((lit) => found.push(literalText(lit, source).trim()));
+      }
+      if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) {
+        shownLiterals(node.expression).forEach((lit) => found.push(literalText(lit, source)));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(found).toEqual(['Hello', 'Plain words', 'Yes', 'Hi']);
+    expect(EMOJI.test('Saved ✅')).toBe(true);
+    expect(EMOJI.test('Saved · ⌘K …')).toBe(false);
+  });
+});

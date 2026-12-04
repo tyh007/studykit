@@ -3,6 +3,7 @@ import { db } from '../lib/db';
 import { exportsApi } from '../application/dataApi';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import type { Lecture, Module, NoteBlock } from '../types';
+import { WarningIcon } from './ui/Icons';
 
 const EXPIRY_DAYS = 30;
 
@@ -199,7 +200,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
             {result.message}
             {result.expired && (
               <div style={{ marginTop: '0.375rem', color: 'var(--color-warning)' }}>
-                ⚠️ This export has expired. Please re-export.
+                <WarningIcon size="sm" /> This export has expired. Please re-export.
               </div>
             )}
           </div>
@@ -407,7 +408,7 @@ function generateMarkdown(
           // Insert annotation as a margin note if present
           const anno = annoMap.get(bi);
           if (anno) {
-            lines.push(`> 📝 *Annotation:* ${anno}`);
+            lines.push(`> *Annotation:* ${anno}`);
           }
           lines.push('');
         }
@@ -415,7 +416,7 @@ function generateMarkdown(
         lines.push(block.content_json.plain_text);
         const anno = annoMap.get(bi);
         if (anno) {
-          lines.push(`> 📝 *Annotation:* ${anno}`);
+          lines.push(`> *Annotation:* ${anno}`);
         }
         lines.push('');
       }

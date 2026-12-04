@@ -67,10 +67,13 @@ import {
   canonicaliseOpenAlexWork,
   isWork,
   nowIso,
+  workPublicationDetails,
+  WORK_PUBLICATION_FIELDS,
   type QuerySpec,
   type ReasonChip,
   type Work,
   type WorkIdentifiers,
+  type WorkMetadataProvenance,
 } from '../../domain/research';
 import { makeWorkIdFromIdentifiers } from '../../domain/research';
 
@@ -371,6 +374,7 @@ export class OpenAlexSearchProvider implements SearchProvider {
         'cited_by_count',
         'abstract_inverted_index',
         'type',
+        'biblio',
         'relevance_score',
       ].join(','),
     );
@@ -566,7 +570,18 @@ interface OpenAlexWorkShape {
     readonly author?: { readonly display_name?: string };
   }>;
   readonly primary_location?: {
-    readonly source?: { readonly display_name?: string } | null;
+    readonly source?: {
+      readonly display_name?: string;
+      /** journal, conference, repository, ebook platform, book series … */
+      readonly type?: string;
+      readonly host_organization_name?: string;
+    } | null;
+  } | null;
+  readonly biblio?: {
+    readonly volume?: string | null;
+    readonly issue?: string | null;
+    readonly first_page?: string | null;
+    readonly last_page?: string | null;
   } | null;
   readonly open_access?: { readonly is_oa?: boolean; readonly oa_url?: string };
   readonly cited_by_count?: number;
@@ -694,6 +709,16 @@ export function deterministicOpenAlexResponse(input: {
  * merge returns the *winning* `Work` plus a list of
  * conflicting fields, if any.
  */
+/** Provenance of the publication details a Work has, so they keep their source when merged. */
+function publicationProvenance(work: Work): WorkMetadataProvenance {
+  const out: { -readonly [K in keyof WorkMetadataProvenance]?: WorkMetadataProvenance[K] } = {};
+  for (const k of ['workType', ...WORK_PUBLICATION_FIELDS] as const) {
+    const source = work.metadataProvenance[k];
+    if (work[k] && source) out[k] = source;
+  }
+  return out;
+}
+
 export interface MergeResult {
   readonly work: Work;
   readonly conflicts: ReadonlyArray<'title' | 'year' | 'authors' | 'venue' | 'doi'>;
@@ -737,9 +762,14 @@ export function mergeWorks(
     ...(existing.year !== undefined ? { year: existing.year } : {}),
     ...(existing.venue ? { venue: existing.venue } : {}),
     ...(incoming.abstract ? { abstract: incoming.abstract } : existing.abstract ? { abstract: existing.abstract } : {}),
+    // Publication details: what the Work already has wins (the user may have
+    // corrected it); the import only fills gaps.
+    ...workPublicationDetails(incoming),
+    ...workPublicationDetails(existing),
     metadataProvenance: {
       ...existing.metadataProvenance,
       ...incoming.metadataProvenance,
+      ...publicationProvenance(existing),
     },
     integrity: existing.integrity,
     assetIds: assets,

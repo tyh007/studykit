@@ -1,12 +1,11 @@
 /**
  * StudyKit v0.4 — `domain/canvas` (WP-06 Cognitive Canvas Adapter)
  *
- * Pure types + type guards for the *cognitive* canvas layer. The
- * canvas itself is the legacy xyflow-based engine under
- * `components/literature/canvas/`; this file describes the
- * object / view / placement / relation contract the new
- * adapter speaks when it talks to that engine and to the
- * repositories. No React, no Dexie, no env.
+ * Pure types + type guards for the *cognitive* canvas layer. Its
+ * screen was removed in v0.6: old canvases are brought onto the
+ * project board (`application/board/migrateToBoard`), which reads
+ * them through these types. `CanvasObjectRef` is still the board's
+ * card reference. No React, no Dexie, no env.
  *
  * Core invariants (from `studykit_v0.4_ai_native_and_cognitive_canvas_spec`
  * §4, §8, §9 and the system-design §4 identity rule):
@@ -22,7 +21,7 @@
  *      ref). Before promotion, the free node has no canonical
  *      meaning.
  *   3. **View != data.** A `CanvasView` is the user's current
- *      lens (spatial xyflow, Outline list, Focus). The view
+ *      lens (spatial, Outline list, Focus). The view
  *      carries the viewport (x, y, zoom) and the mode
  *      (`spatial` | `outline`). Placements belong to a view;
  *      the underlying `KnowledgeObject` does not move with the
@@ -72,15 +71,16 @@ export { KNOWLEDGE_OBJECT_KINDS } from './repository';
  */
 export type CanvasObjectRef =
   | { readonly kind: 'free'; readonly id: string }
-  | { readonly kind: 'knowledge'; readonly id: string; readonly objectKind: KnowledgeObjectKind };
+  | { readonly kind: 'knowledge'; readonly id: string; readonly objectKind: KnowledgeObjectKind }
+  | { readonly kind: 'decision'; readonly id: string };
 
-export const CANVAS_OBJECT_REF_KINDS = ['free', 'knowledge'] as const;
+export const CANVAS_OBJECT_REF_KINDS = ['free', 'knowledge', 'decision'] as const;
 export type CanvasObjectRefKind = (typeof CANVAS_OBJECT_REF_KINDS)[number];
 
 export function isCanvasObjectRef(value: unknown): value is CanvasObjectRef {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  if (v.kind === 'free') return typeof v.id === 'string' && v.id.length > 0;
+  if (v.kind === 'free' || v.kind === 'decision') return typeof v.id === 'string' && v.id.length > 0;
   if (v.kind === 'knowledge') {
     if (typeof v.id !== 'string' || v.id.length === 0) return false;
     if (typeof v.objectKind !== 'string') return false;
@@ -100,6 +100,11 @@ export function isCanvasObjectRef(value: unknown): value is CanvasObjectRef {
 
 export function freeRef(id: string): CanvasObjectRef {
   return { kind: 'free', id };
+}
+
+/** A decision card (plan §4.3). Only the v0.6 board shows decisions. */
+export function decisionRef(id: string): CanvasObjectRef {
+  return { kind: 'decision', id };
 }
 
 export function knowledgeRef(
@@ -210,7 +215,7 @@ export interface FreeNode {
 // ---------------------------------------------------------------------------
 
 /**
- * `spatial` is the xyflow canvas. `outline` is a flat list
+ * `spatial` was the drawn canvas. `outline` is a flat list
  * with a `position` field that drives keyboard navigation.
  * Both views share the same `CanvasView` id and the same
  * underlying placements. Toggling the mode never moves data.
@@ -463,6 +468,7 @@ export function parseRefKey(key: string): CanvasObjectRef | null {
   const kind = key.slice(0, idx);
   const id = key.slice(idx + 1);
   if (kind === 'free') return freeRef(id);
+  if (kind === 'decision') return decisionRef(id);
   if (kind === 'knowledge') {
     // Object kind is not recoverable from the key alone.
     // The summary map is the source of truth.
@@ -478,6 +484,7 @@ export function parseRefKey(key: string): CanvasObjectRef | null {
 export function sameRef(a: CanvasObjectRef, b: CanvasObjectRef): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'free' && b.kind === 'free') return a.id === b.id;
+  if (a.kind === 'decision' && b.kind === 'decision') return a.id === b.id;
   if (a.kind === 'knowledge' && b.kind === 'knowledge') {
     return a.id === b.id && a.objectKind === b.objectKind;
   }

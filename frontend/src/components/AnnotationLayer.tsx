@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useStore } from '../store/useStore';
-import { AnnotationIcon, RestoreIcon } from './ui/Icons';
+import { AnnotationIcon, RedoIcon, UndoIcon } from './ui/Icons';
 import { db } from '../lib/db';
 import type {
   SourcePage,
@@ -244,8 +244,8 @@ export default function AnnotationLayer({ page }: AnnotationLayerProps) {
         >
           <AnnotationIcon size="sm" />
         </button>
-        <button onClick={handleUndo} title="Undo (Ctrl+Z)" aria-label="Undo annotation"><RestoreIcon size="sm" /></button>
-        <button onClick={handleRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo annotation">↪</button>
+        <button onClick={handleUndo} title="Undo (Ctrl+Z)" aria-label="Undo annotation"><UndoIcon size="sm" /></button>
+        <button onClick={handleRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo annotation"><RedoIcon size="sm" /></button>
       </div>
 
       {/* Semantic label picker */}

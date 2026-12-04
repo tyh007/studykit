@@ -84,6 +84,7 @@ import {
 } from './task-detail/TaskCompletionForm';
 import { TaskStatusActions } from './task-detail/TaskStatusActions';
 import './researchDesign.css';
+import { BackIcon } from '../../components/ui/Icons';
 
 export interface TaskDetailProps {
   readonly projectId: string;
@@ -152,7 +153,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
           onClick={() => props.onBackToProject(props.projectId)}
           data-testid="task-back-to-project"
         >
-          ← Project
+          <BackIcon size="sm" /> Project
         </Button>
         {error ? <p role="alert">{error}</p> : <p>Task not found.</p>}
       </div>

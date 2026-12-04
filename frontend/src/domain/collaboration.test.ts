@@ -422,10 +422,12 @@ describe('domain/collaboration — Presence + RealtimeEnvelope', () => {
 
 describe('domain/collaboration — constants + assertUserAuthored', () => {
   it('roles + rank are consistent', () => {
-    expect(COLLABORATOR_ROLES.length).toBe(4);
+    // v0.6 W3 adds supervisor (ADR-005 §9).
+    expect(COLLABORATOR_ROLES.length).toBe(5);
     expect(COLLABORATOR_ROLE_RANK.owner).toBeGreaterThan(COLLABORATOR_ROLE_RANK.editor);
     expect(COLLABORATOR_ROLE_RANK.editor).toBeGreaterThan(COLLABORATOR_ROLE_RANK.commenter);
-    expect(COLLABORATOR_ROLE_RANK.commenter).toBeGreaterThan(COLLABORATOR_ROLE_RANK.viewer);
+    expect(COLLABORATOR_ROLE_RANK.commenter).toBeGreaterThan(COLLABORATOR_ROLE_RANK.supervisor);
+    expect(COLLABORATOR_ROLE_RANK.supervisor).toBeGreaterThan(COLLABORATOR_ROLE_RANK.viewer);
   });
 
   it('isCapability accepts known + refuses unknown', () => {

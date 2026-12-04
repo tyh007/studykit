@@ -12,11 +12,11 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke:canvas": "node scripts/smoke-canvas.cjs",
     "desktop:dev": "npm --prefix src-tauri run dev:desktop",
     "desktop:build:unsigned": "npm --prefix src-tauri run build:desktop:unsigned",
     "desktop:bundle": "npm --prefix src-tauri run build:desktop:app",
-    "desktop:dmg": "npm --prefix src-tauri run build:desktop:dmg"
+    "desktop:dmg": "npm --prefix src-tauri run build:desktop:dmg",
+    "sync:registry": "UPDATE_SYNC_REGISTRY=1 vitest run src/application/sync/registry.test.ts"
   },
   "dependencies": {
     "@citation-js/core": "^0.7.18",
@@ -38,7 +38,6 @@
     "@tiptap/pm": "^2.10.0",
     "@tiptap/react": "^2.10.0",
     "@tiptap/starter-kit": "^2.10.0",
-    "@xyflow/react": "^12.11.1",
     "dexie": "^4.0.10",
     "katex": "^0.16.11",
     "lowlight": "^3.2.0",

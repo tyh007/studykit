@@ -38,6 +38,10 @@ import { useLocation } from './locationStore';
 import { getSharedProviderRouter } from './aiKernelWiring';
 import type { ContainerRef } from '../../domain/workspace';
 import { SparkIcon } from '../../components/ui/Icons';
+import { useT } from '../../shared/i18n';
+
+// A key combination, not words: the same in every language.
+const SHORTCUT_GLYPHS = '⌘K';
 
 export interface HeaderAskButtonProps {
   /**
@@ -62,16 +66,17 @@ export interface HeaderAskButtonProps {
    */
   readonly id?: string;
   /**
-   * Optional label override (default "Ask").
+   * Optional label override (default: the translated "Ask").
    */
   readonly label?: string;
 }
 
 export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement {
+  const t = useT();
   const location = useLocation();
   const assistantOn = isFeatureEnabled('v04Assistant');
   const container = props.container ?? location.container ?? null;
-  const label = props.label ?? 'Ask';
+  const label = props.label ?? t('ask.label');
   const id = props.id ?? 'v04-header-ask';
 
   const handleClick = (): void => {
@@ -87,13 +92,13 @@ export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement
   // `sync-indicator` already carries the local/cloud
   // pill. The title is the only place we hint at the
   // AI capability.
-  let title = 'Ask the AI assistant about this context';
+  let title = t('ask.title.default');
   if (!assistantOn) {
-    title = 'Open the assistant (Local/Cloud/Off is shown inside)';
+    title = t('ask.title.off');
   } else {
     const router = getSharedProviderRouter();
     if (!router) {
-      title = 'Ask the AI assistant (preparing…)';
+      title = t('ask.title.preparing');
     }
   }
 
@@ -103,7 +108,7 @@ export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement
       id={id}
       className="btn btn-primary btn-sm v04-header-ask"
       onClick={handleClick}
-      aria-label={`${label} — opens the AI assistant with the current ${location.mode} context`}
+      aria-label={t(location.mode === 'study' ? 'ask.aria.study' : 'ask.aria.research', { label })}
       title={title}
       data-testid="v04-header-ask"
       data-mode={location.mode}
@@ -113,7 +118,7 @@ export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement
     >
       <SparkIcon size="sm" className="v04-header-ask-spark" />
       <span>{label}</span>
-      <kbd className="v04-header-ask-shortcut" aria-hidden="true">⌘K</kbd>
+      <kbd className="v04-header-ask-shortcut" aria-hidden="true">{SHORTCUT_GLYPHS}</kbd>
     </button>
   );
 }

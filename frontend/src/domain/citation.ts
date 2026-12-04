@@ -1,8 +1,8 @@
-import type { Evidence, Work } from './research';
+import type { AuthorStamp, Evidence, Work, WorkType } from './research';
 import type { OutputStatement, StatementSupport } from './output';
 
 /** A citation is a link to a canonical Work, never free-form bibliography text. */
-export interface StatementCitation {
+export interface StatementCitation extends AuthorStamp {
   readonly id: string;
   readonly projectId: string;
   readonly outputId: string;
@@ -138,31 +138,83 @@ export function auditCitation(input: {
   return { citationId: citation.id, state, checks };
 }
 
+export type CslItemType =
+  | 'article'
+  | 'article-journal'
+  | 'book'
+  | 'chapter'
+  | 'paper-conference'
+  | 'thesis'
+  | 'report'
+  | 'webpage'
+  | 'dataset';
+
 export interface CslJsonItem {
   readonly id: string;
-  readonly type: 'article';
+  readonly type: CslItemType;
   readonly title: string;
   readonly author: readonly { readonly family: string; readonly given?: string }[];
   readonly issued?: { readonly 'date-parts': readonly [readonly [number]] };
   readonly 'container-title'?: string;
+  readonly volume?: string;
+  readonly issue?: string;
+  readonly page?: string;
+  readonly publisher?: string;
+  readonly 'publisher-place'?: string;
   readonly DOI?: string;
 }
 
-export function workToCslJson(work: Work, citeKey = citeKeyForWork(work)): CslJsonItem {
-  const author = work.authors.map((name) => {
-    const [family = name, given] = name.split(',').map((part) => part.trim());
+/**
+ * Our Work type as CSL's. Without a known type the generic `article`
+ * is used rather than inventing one from the venue text; preprints are
+ * CSL's `article` too.
+ */
+const CSL_TYPE: Readonly<Record<WorkType, CslItemType>> = {
+  'journal-article': 'article-journal',
+  book: 'book',
+  'book-chapter': 'chapter',
+  'conference-paper': 'paper-conference',
+  thesis: 'thesis',
+  report: 'report',
+  preprint: 'article',
+  webpage: 'webpage',
+  dataset: 'dataset',
+  other: 'article',
+};
+
+/**
+ * "Family, Given" as stored; a name without a comma in Latin script
+ * ("Jane Doe", as search providers give it) is split at its last word.
+ * Other names ("王小明", a single word, an organisation with "of") stay whole.
+ */
+export function cslName(name: string): { family: string; given?: string } {
+  const trimmed = name.trim();
+  if (trimmed.includes(',')) {
+    const [family = trimmed, given] = trimmed.split(',').map((part) => part.trim());
     return given ? { family, given } : { family };
-  });
+  }
+  const words = trimmed.split(/\s+/);
+  const latin = /^[\p{Script=Latin}.'’-]+$/u;
+  const organisation = /^(of|for|and|the|on|und)$/i;
+  if (words.length >= 2 && words.length <= 4 && words.every((w) => latin.test(w) && !organisation.test(w))) {
+    return { family: words[words.length - 1]!, given: words.slice(0, -1).join(' ') };
+  }
+  return { family: trimmed };
+}
+
+export function workToCslJson(work: Work, citeKey = citeKeyForWork(work)): CslJsonItem {
   return {
     id: citeKey,
-    // Work does not yet carry a bibliographic item type.
-    // Use CSL's generic `article` instead of inventing a
-    // journal classification from venue text.
-    type: 'article',
+    type: work.workType ? CSL_TYPE[work.workType] : 'article',
     title: work.title,
-    author,
+    author: work.authors.map(cslName),
     ...(work.year ? { issued: { 'date-parts': [[work.year]] } } : {}),
     ...(work.venue ? { 'container-title': work.venue } : {}),
+    ...(work.volume ? { volume: work.volume } : {}),
+    ...(work.issue ? { issue: work.issue } : {}),
+    ...(work.pages ? { page: work.pages } : {}),
+    ...(work.publisher ? { publisher: work.publisher } : {}),
+    ...(work.publisherPlace ? { 'publisher-place': work.publisherPlace } : {}),
     ...(work.identifiers.doi ? { DOI: work.identifiers.doi } : {}),
   };
 }

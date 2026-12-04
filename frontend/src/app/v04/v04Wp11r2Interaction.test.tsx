@@ -60,11 +60,6 @@ import { useStore } from '../../store/useStore';
 import { __resetStudyDbForTests } from '../../platforms/web/dexieStudyRepository';
 import { MemoryResearchRepository } from '../../application/research/researchRepository';
 import { MemoryStudyRepository } from '../../application/study/studyRepository';
-import { MemoryCanvasRepository } from '../../repositories/memoryCanvasRepository';
-import { ShimStudyKitRepository } from '../../repositories/shimStudyKitRepository';
-import { createCanvasUseCases } from '../../application/canvas/canvasGateway';
-import { CanvasRepositoryProvider } from '../../features/canvas/canvasRepositoryContext';
-import { CognitiveCanvasView } from '../../features/canvas/CognitiveCanvasView';
 import { openCapsule } from '../../features/ai/ui/openCapsule';
 import { assistantSession } from '../../features/ai/kernel';
 
@@ -207,13 +202,11 @@ describe('WP-11R2 / Course Home three start actions', () => {
     // "Create one from the main sidebar" copy is
     // no longer the only path.
     expect(screen.queryByText(/Create one from the main sidebar/i)).toBeNull();
-    expect(screen.getByTestId('v04-sidebar-canvas')).toBeInTheDocument();
+    // The old Study canvas was removed in v0.6.
+    expect(screen.queryByTestId('v04-sidebar-canvas')).toBeNull();
     await user.click(screen.getByTestId('v04-header-add'));
     expect(screen.getByRole('menuitem', { name: 'Lecture, material, or blank notes' })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Idea on canvas' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('cognitive-canvas-add-idea')).toBeInTheDocument();
-    });
+    expect(screen.queryByRole('menuitem', { name: 'Idea on canvas' })).toBeNull();
     rerender(<V04Shell>{null}</V04Shell>);
   });
 
@@ -395,129 +388,6 @@ describe('WP-11R2 / Evidence empty state', () => {
     // Claim + AI Claim forms are NOT rendered.
     expect(screen.queryByTestId('claim-creator')).toBeNull();
     expect(screen.queryByTestId('claim-ai-draft')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. Cognitive Canvas start (Add idea / dblclick / paste)
-// ---------------------------------------------------------------------------
-
-describe('WP-11R2 / Cognitive Canvas start gestures', () => {
-  function buildCanvasHarness(): {
-    canvas: MemoryCanvasRepository;
-    useCases: ReturnType<typeof createCanvasUseCases>;
-    addFreeCalls: { count: number };
-  } {
-    const canvas = new MemoryCanvasRepository();
-    const research = new MemoryResearchRepository();
-    const study = new MemoryStudyRepository();
-    const shim = new ShimStudyKitRepository({
-      research,
-      study,
-      notes: {
-        upsert: async (input: { id: string; body: string }) => ({ id: input.id }),
-        archive: async () => undefined,
-      },
-      sources: {
-        upsertTitle: async () => undefined,
-        moveToTrash: async () => undefined,
-      },
-      listPapers: async () => [],
-      getPaper: async () => null,
-    });
-    let n = 0;
-    const real = createCanvasUseCases({
-      repository: canvas,
-      objects: shim,
-      now: () => new Date(2026, 6, 22, 12, 0, n++).toISOString(),
-      newId: () => `id_${n}_${Math.random().toString(36).slice(2, 8)}`,
-    });
-    // The useCases object is frozen by the gateway;
-    // we cannot assign a wrapper to it. We count
-    // `addFreeNode` invocations by listening to the
-    // repository — every successful add produces a
-    // new free node + placement, so counting
-    // placements is the canonical signal.
-    const addFreeCalls = { count: 0 };
-    void real;
-    const useCases = real;
-    // Side-channel: poll the repository for new
-    // placements after each gesture. The test
-    // helper does the actual `expect` after the
-    // act block.
-    return { canvas, useCases, addFreeCalls };
-  }
-
-  async function readPlacementCount(
-    canvas: MemoryCanvasRepository,
-    viewId: string,
-  ): Promise<number> {
-    const snap = await canvas.getViewSnapshot(viewId);
-    return snap?.placements.length ?? 0;
-  }
-
-  it('Add idea button, background double-click, and paste each call addFreeNode exactly once', async () => {
-    const { canvas, useCases } = buildCanvasHarness();
-    const viewId = 'canvas-p-1';
-    render(
-      <CanvasRepositoryProvider value={canvas}>
-        <CognitiveCanvasView viewId={viewId} useCases={useCases} />
-      </CanvasRepositoryProvider>,
-    );
-    // Wait for the adapter to mount.
-    await waitFor(() => {
-      expect(screen.getByTestId('cognitive-canvas-empty-hint')).toBeInTheDocument();
-    });
-    // Baseline: the view is opened by the
-    // `useEffect` but the placement list is empty.
-    expect(await readPlacementCount(canvas, viewId)).toBe(0);
-
-    // 5a. Toolbar "+ Add idea" → one free node.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('cognitive-canvas-add-idea'));
-      for (let i = 0; i < 16; i++) await Promise.resolve();
-    });
-    expect(await readPlacementCount(canvas, viewId)).toBe(1);
-
-    // 5b. Surface background double-click → one
-    //     free node. The `onDoubleClick` is wired on
-    //     the engine's `CanvasSurface` wrapper; we
-    //     dispatch on the inner surface element.
-    const surface = screen.getByTestId('cognitive-canvas-flow');
-    const canvasSurfaceEl = surface.querySelector('.canvas-surface') ?? surface;
-    await act(async () => {
-      fireEvent.doubleClick(canvasSurfaceEl, { clientX: 200, clientY: 120 });
-      for (let i = 0; i < 16; i++) await Promise.resolve();
-    });
-    expect(await readPlacementCount(canvas, viewId)).toBe(2);
-
-    // 5c. Paste plain text → one free node.
-    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
-    Object.defineProperty(pasteEvent, 'clipboardData', {
-      value: { getData: (type: string) => (type === 'text/plain' ? 'pasted thought' : '') },
-    });
-    await act(async () => {
-      surface.dispatchEvent(pasteEvent);
-      for (let i = 0; i < 16; i++) await Promise.resolve();
-    });
-    expect(await readPlacementCount(canvas, viewId)).toBe(3);
-  });
-
-  it('Connector tool is hidden (not just disabled) when no node is selected', async () => {
-    const { canvas, useCases } = buildCanvasHarness();
-    render(
-      <CanvasRepositoryProvider value={canvas}>
-        <CognitiveCanvasView viewId="canvas-empty-1" useCases={useCases} />
-      </CanvasRepositoryProvider>,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('cognitive-canvas-add-idea')).toBeInTheDocument();
-    });
-    // The Connector button is NOT in the DOM until
-    // a ref is selected. The audit Step 10 verdict
-    // was that disabled buttons attract attention
-    // they cannot honour.
-    expect(screen.queryByTestId('cognitive-canvas-connector')).toBeNull();
   });
 });
 

@@ -25,16 +25,15 @@ describe('WP-11 route chunk architecture', () => {
     const research = source('./researchRouter.tsx');
     expect(study).not.toContain("from '../../features/study'");
     expect(research).not.toContain("from '../../features/research'");
-    // WP-11R2 adds the existing cognitive canvas as a
-    // lazy Study surface; it remains the same shared
-    // implementation used by Research.
-    expect(study.match(/React\.lazy/g)?.length).toBe(4);
+    // v0.6 removed the old canvas (React Flow) from both routers.
+    expect(study.match(/React\.lazy/g)?.length).toBe(3);
     // WP-11R2: the unified `Sources` surface is a
     // thin lazy wrapper that composes Library +
     // Discovery (both still lazy). The wrapper
     // itself is one more lazy chunk (11 total). v0.5 adds the
-    // ResearchWorkbench as one more lazy chunk (12 total).
-    expect(research.match(/React\.lazy/g)?.length).toBe(12);
+    // ResearchWorkbench as one more lazy chunk (12 total); v0.6 drops
+    // the old canvas (11).
+    expect(research.match(/React\.lazy/g)?.length).toBe(11);
   });
 
   it('does not reintroduce the App ↔ V04Shell cycle', () => {

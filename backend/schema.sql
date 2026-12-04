@@ -127,37 +127,6 @@ CREATE TABLE IF NOT EXISTS annotations (
   deleted_at          TIMESTAMPTZ
 );
 
--- ===== PAPER ANNOTATIONS (server-persisted, user-scoped) =====
-CREATE TABLE IF NOT EXISTS paper_annotations (
-  id                  UUID PRIMARY KEY,
-  paper_id            UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
-  page_number         INTEGER NOT NULL,
-  annotation_type     TEXT NOT NULL
-    CHECK (annotation_type IN ('highlight','ink','underline')),
-  geometry_json       JSONB NOT NULL DEFAULT '{}',
-  style_json          JSONB NOT NULL DEFAULT '{}',
-  text_content        TEXT,
-  created_by_user_id  UUID NOT NULL REFERENCES users(id),
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at          TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_paper_annotations_paper
-  ON paper_annotations(paper_id) WHERE deleted_at IS NULL;
-
--- ===== LITERATURE PDF REFERENCES (links papers to reading lists) =====
-CREATE TABLE IF NOT EXISTS literature_pdf_references (
-  id                UUID PRIMARY KEY,
-  paper_id          UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
-  reading_list_id   UUID REFERENCES reading_lists(id) ON DELETE SET NULL,
-  citation_item_id  UUID REFERENCES citation_items(id) ON DELETE SET NULL,
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_lit_pdf_refs_paper
-  ON literature_pdf_references(paper_id);
-CREATE INDEX IF NOT EXISTS idx_lit_pdf_refs_reading_list
-  ON literature_pdf_references(reading_list_id);
-
 -- ===== ATTACHMENTS =====
 CREATE TABLE IF NOT EXISTS attachments (
   id                UUID PRIMARY KEY,
@@ -238,159 +207,8 @@ CREATE TABLE IF NOT EXISTS future_reserved_external_refs (
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ===== LITERATURE PROJECTS =====
-CREATE TABLE IF NOT EXISTS literature_projects (
-  id            UUID PRIMARY KEY,
-  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  name          TEXT NOT NULL,
-  description   TEXT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
-);
-
--- ===== LITERATURE PAPERS =====
-CREATE TABLE IF NOT EXISTS literature_papers (
-  id                UUID PRIMARY KEY,
-  project_id        UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
-  workspace_id      UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  file_name         TEXT NOT NULL,
-  file_size         INTEGER NOT NULL,
-  file_type         TEXT NOT NULL DEFAULT 'application/pdf',
-  uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  processed_at      TIMESTAMPTZ,
-  title             TEXT,
-  authors           TEXT,
-  year              INTEGER,
-  journal           TEXT,
-  doi               TEXT,
-  abstract          TEXT,
-  full_text         TEXT,
-  extracted_data    JSONB,
-  reading_status    TEXT NOT NULL DEFAULT 'unread'
-                    CHECK (reading_status IN ('unread','reading','read','reviewed')),
-  importance        INTEGER NOT NULL DEFAULT 0
-                    CHECK (importance >= 0 AND importance <= 5),
-  processing_status TEXT NOT NULL DEFAULT 'completed'
-                    CHECK (processing_status IN ('pending','processing','completed','error')),
-  error_message     TEXT,
-  storage_key         TEXT,
-  citation_item_id    UUID REFERENCES citation_items(id),
-  in_trash            BOOLEAN NOT NULL DEFAULT FALSE,
-  trashed_at          TIMESTAMPTZ,
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at          TIMESTAMPTZ
-);
-
--- ===== LITERATURE CUSTOM FIELDS =====
-CREATE TABLE IF NOT EXISTS literature_custom_fields (
-  id            UUID PRIMARY KEY,
-  project_id    UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
-  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  name          TEXT NOT NULL,
-  description   TEXT,
-  prompt        TEXT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
-);
-
--- ===== PAPER NOTES =====
-CREATE TABLE IF NOT EXISTS paper_notes (
-  id            UUID PRIMARY KEY,
-  paper_id      UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
-  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  content       TEXT NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_paper_notes_paper ON paper_notes(paper_id);
-
--- ===== PAPER RELATIONS =====
-CREATE TABLE IF NOT EXISTS paper_relations (
-  id                UUID PRIMARY KEY,
-  source_paper_id   UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
-  target_paper_id   UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
-  relation_type     TEXT NOT NULL CHECK (relation_type IN ('cites','extends','contradicts','supports','related','method','dataset')),
-  description       TEXT,
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(source_paper_id, target_paper_id, relation_type)
-);
-CREATE INDEX IF NOT EXISTS idx_paper_relations_source ON paper_relations(source_paper_id);
-CREATE INDEX IF NOT EXISTS idx_paper_relations_target ON paper_relations(target_paper_id);
-
--- ===== LITERATURE CANVASES =====
-CREATE TABLE IF NOT EXISTS literature_canvases (
-  id            UUID PRIMARY KEY,
-  project_id    UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
-  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  title         TEXT NOT NULL DEFAULT 'Canvas',
-  viewport_json JSONB NOT NULL DEFAULT '{}',
-  settings_json JSONB NOT NULL DEFAULT '{}',
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_lit_canvases_project
-  ON literature_canvases(project_id) WHERE deleted_at IS NULL;
-
--- ===== LITERATURE CANVAS NODES =====
-CREATE TABLE IF NOT EXISTS literature_canvas_nodes (
-  id           UUID PRIMARY KEY,
-  canvas_id    UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
-  node_type    TEXT NOT NULL
-               CHECK (node_type IN ('paper','note','text','question','group','shape')),
-  ref_type     TEXT,
-  ref_id       UUID,
-  x            DOUBLE PRECISION NOT NULL,
-  y            DOUBLE PRECISION NOT NULL,
-  width        DOUBLE PRECISION NOT NULL DEFAULT 260,
-  height       DOUBLE PRECISION NOT NULL DEFAULT 160,
-  z_index      INTEGER NOT NULL DEFAULT 0,
-  content_json JSONB NOT NULL DEFAULT '{}',
-  style_json   JSONB NOT NULL DEFAULT '{}',
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at   TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_lit_canvas_nodes_canvas
-  ON literature_canvas_nodes(canvas_id) WHERE deleted_at IS NULL;
-CREATE INDEX IF NOT EXISTS idx_lit_canvas_nodes_ref
-  ON literature_canvas_nodes(ref_type, ref_id) WHERE deleted_at IS NULL;
-
--- ===== LITERATURE CANVAS EDGES =====
-CREATE TABLE IF NOT EXISTS literature_canvas_edges (
-  id             UUID PRIMARY KEY,
-  canvas_id      UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
-  source_node_id UUID NOT NULL REFERENCES literature_canvas_nodes(id) ON DELETE CASCADE,
-  target_node_id UUID NOT NULL REFERENCES literature_canvas_nodes(id) ON DELETE CASCADE,
-  relation_id    UUID REFERENCES paper_relations(id) ON DELETE SET NULL,
-  edge_type      TEXT NOT NULL DEFAULT 'canvas'
-                 CHECK (edge_type IN ('canvas','paper_relation')),
-  label          TEXT,
-  content_json   JSONB NOT NULL DEFAULT '{}',
-  style_json     JSONB NOT NULL DEFAULT '{}',
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at     TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_lit_canvas_edges_canvas
-  ON literature_canvas_edges(canvas_id) WHERE deleted_at IS NULL;
-
--- ===== LITERATURE CANVAS SCENES =====
-CREATE TABLE IF NOT EXISTS literature_canvas_scenes (
-  id            UUID PRIMARY KEY,
-  canvas_id     UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
-  name          TEXT NOT NULL,
-  viewport_json JSONB NOT NULL DEFAULT '{}',
-  sort_order    INTEGER NOT NULL DEFAULT 0,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_lit_canvas_scenes_canvas
-  ON literature_canvas_scenes(canvas_id, sort_order) WHERE deleted_at IS NULL;
-
+-- Stage Two tables come before the literature tables: literature_papers
+-- references citation_items.
 -- ===== LITERATURE AI PROVIDER PROFILES =====
 CREATE TABLE IF NOT EXISTS ai_provider_profiles (
   id                    UUID PRIMARY KEY,
@@ -548,6 +366,159 @@ CREATE INDEX IF NOT EXISTS idx_reading_list_items_list
 CREATE INDEX IF NOT EXISTS idx_reading_list_items_citation
   ON reading_list_items(citation_item_id);
 
+-- ===== LITERATURE PROJECTS =====
+CREATE TABLE IF NOT EXISTS literature_projects (
+  id            UUID PRIMARY KEY,
+  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  description   TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at    TIMESTAMPTZ
+);
+
+-- ===== LITERATURE PAPERS =====
+CREATE TABLE IF NOT EXISTS literature_papers (
+  id                UUID PRIMARY KEY,
+  project_id        UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
+  workspace_id      UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  file_name         TEXT NOT NULL,
+  file_size         INTEGER NOT NULL,
+  file_type         TEXT NOT NULL DEFAULT 'application/pdf',
+  uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at      TIMESTAMPTZ,
+  title             TEXT,
+  authors           TEXT,
+  year              INTEGER,
+  journal           TEXT,
+  doi               TEXT,
+  abstract          TEXT,
+  full_text         TEXT,
+  extracted_data    JSONB,
+  reading_status    TEXT NOT NULL DEFAULT 'unread'
+                    CHECK (reading_status IN ('unread','reading','read','reviewed')),
+  importance        INTEGER NOT NULL DEFAULT 0
+                    CHECK (importance >= 0 AND importance <= 5),
+  processing_status TEXT NOT NULL DEFAULT 'completed'
+                    CHECK (processing_status IN ('pending','processing','completed','error')),
+  error_message     TEXT,
+  storage_key         TEXT,
+  citation_item_id    UUID REFERENCES citation_items(id),
+  in_trash            BOOLEAN NOT NULL DEFAULT FALSE,
+  trashed_at          TIMESTAMPTZ,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at          TIMESTAMPTZ
+);
+
+-- ===== LITERATURE CUSTOM FIELDS =====
+CREATE TABLE IF NOT EXISTS literature_custom_fields (
+  id            UUID PRIMARY KEY,
+  project_id    UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
+  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  description   TEXT,
+  prompt        TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at    TIMESTAMPTZ
+);
+
+-- ===== PAPER NOTES =====
+CREATE TABLE IF NOT EXISTS paper_notes (
+  id            UUID PRIMARY KEY,
+  paper_id      UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
+  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  content       TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_paper_notes_paper ON paper_notes(paper_id);
+
+-- ===== PAPER RELATIONS =====
+CREATE TABLE IF NOT EXISTS paper_relations (
+  id                UUID PRIMARY KEY,
+  source_paper_id   UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
+  target_paper_id   UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
+  relation_type     TEXT NOT NULL CHECK (relation_type IN ('cites','extends','contradicts','supports','related','method','dataset')),
+  description       TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(source_paper_id, target_paper_id, relation_type)
+);
+CREATE INDEX IF NOT EXISTS idx_paper_relations_source ON paper_relations(source_paper_id);
+CREATE INDEX IF NOT EXISTS idx_paper_relations_target ON paper_relations(target_paper_id);
+
+-- ===== LITERATURE CANVASES =====
+CREATE TABLE IF NOT EXISTS literature_canvases (
+  id            UUID PRIMARY KEY,
+  project_id    UUID NOT NULL REFERENCES literature_projects(id) ON DELETE CASCADE,
+  workspace_id  UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  title         TEXT NOT NULL DEFAULT 'Canvas',
+  viewport_json JSONB NOT NULL DEFAULT '{}',
+  settings_json JSONB NOT NULL DEFAULT '{}',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_lit_canvases_project
+  ON literature_canvases(project_id) WHERE deleted_at IS NULL;
+
+-- ===== LITERATURE CANVAS NODES =====
+CREATE TABLE IF NOT EXISTS literature_canvas_nodes (
+  id           UUID PRIMARY KEY,
+  canvas_id    UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
+  node_type    TEXT NOT NULL
+               CHECK (node_type IN ('paper','note','text','question','group','shape')),
+  ref_type     TEXT,
+  ref_id       UUID,
+  x            DOUBLE PRECISION NOT NULL,
+  y            DOUBLE PRECISION NOT NULL,
+  width        DOUBLE PRECISION NOT NULL DEFAULT 260,
+  height       DOUBLE PRECISION NOT NULL DEFAULT 160,
+  z_index      INTEGER NOT NULL DEFAULT 0,
+  content_json JSONB NOT NULL DEFAULT '{}',
+  style_json   JSONB NOT NULL DEFAULT '{}',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_lit_canvas_nodes_canvas
+  ON literature_canvas_nodes(canvas_id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_lit_canvas_nodes_ref
+  ON literature_canvas_nodes(ref_type, ref_id) WHERE deleted_at IS NULL;
+
+-- ===== LITERATURE CANVAS EDGES =====
+CREATE TABLE IF NOT EXISTS literature_canvas_edges (
+  id             UUID PRIMARY KEY,
+  canvas_id      UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
+  source_node_id UUID NOT NULL REFERENCES literature_canvas_nodes(id) ON DELETE CASCADE,
+  target_node_id UUID NOT NULL REFERENCES literature_canvas_nodes(id) ON DELETE CASCADE,
+  relation_id    UUID REFERENCES paper_relations(id) ON DELETE SET NULL,
+  edge_type      TEXT NOT NULL DEFAULT 'canvas'
+                 CHECK (edge_type IN ('canvas','paper_relation')),
+  label          TEXT,
+  content_json   JSONB NOT NULL DEFAULT '{}',
+  style_json     JSONB NOT NULL DEFAULT '{}',
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_lit_canvas_edges_canvas
+  ON literature_canvas_edges(canvas_id) WHERE deleted_at IS NULL;
+
+-- ===== LITERATURE CANVAS SCENES =====
+CREATE TABLE IF NOT EXISTS literature_canvas_scenes (
+  id            UUID PRIMARY KEY,
+  canvas_id     UUID NOT NULL REFERENCES literature_canvases(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  viewport_json JSONB NOT NULL DEFAULT '{}',
+  sort_order    INTEGER NOT NULL DEFAULT 0,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_lit_canvas_scenes_canvas
+  ON literature_canvas_scenes(canvas_id, sort_order) WHERE deleted_at IS NULL;
+
 -- ===== INDEXES =====
 CREATE INDEX idx_modules_workspace ON modules(workspace_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_lectures_module ON lectures(module_id) WHERE deleted_at IS NULL;
@@ -566,6 +537,39 @@ CREATE INDEX idx_lit_projects_workspace ON literature_projects(workspace_id) WHE
 CREATE INDEX idx_lit_papers_project ON literature_papers(project_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_lit_papers_workspace ON literature_papers(workspace_id);
 CREATE INDEX idx_lit_custom_fields_project ON literature_custom_fields(project_id) WHERE deleted_at IS NULL;
+
+-- ===== PAPER ANNOTATIONS (server-persisted, user-scoped) =====
+-- Placed after literature_papers, reading_lists and citation_items, which
+-- they reference, so a fresh database can be built from this file in order.
+CREATE TABLE IF NOT EXISTS paper_annotations (
+  id                  UUID PRIMARY KEY,
+  paper_id            UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
+  page_number         INTEGER NOT NULL,
+  annotation_type     TEXT NOT NULL
+    CHECK (annotation_type IN ('highlight','ink','underline')),
+  geometry_json       JSONB NOT NULL DEFAULT '{}',
+  style_json          JSONB NOT NULL DEFAULT '{}',
+  text_content        TEXT,
+  created_by_user_id  UUID NOT NULL REFERENCES users(id),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at          TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_paper_annotations_paper
+  ON paper_annotations(paper_id) WHERE deleted_at IS NULL;
+
+-- ===== LITERATURE PDF REFERENCES (links papers to reading lists) =====
+CREATE TABLE IF NOT EXISTS literature_pdf_references (
+  id                UUID PRIMARY KEY,
+  paper_id          UUID NOT NULL REFERENCES literature_papers(id) ON DELETE CASCADE,
+  reading_list_id   UUID REFERENCES reading_lists(id) ON DELETE SET NULL,
+  citation_item_id  UUID REFERENCES citation_items(id) ON DELETE SET NULL,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_lit_pdf_refs_paper
+  ON literature_pdf_references(paper_id);
+CREATE INDEX IF NOT EXISTS idx_lit_pdf_refs_reading_list
+  ON literature_pdf_references(reading_list_id);
 
 -- ===== COLLAB TABLES (WP-08 Round 3) =====
 -- Cross-user collaboration. The collab slice is
@@ -692,13 +696,62 @@ CREATE TABLE IF NOT EXISTS collab_op_log (
 CREATE INDEX IF NOT EXISTS idx_collab_op_log_project_cursor
   ON collab_op_log(project_id, created_at, id);
 
--- Per-(project, client) cursor. The client
--- stores the last applied op id; the next
--- pull returns ops with `(created_at, id) >
--- cursor`. The cursor is a per-client opaque
--- string (the client encodes the tuple as
--- `<ms>:<id>`); the server only uses it as
--- a value to filter by.
+-- 2026-12-02 (ADR-005 §7): the pull cursor is a
+-- server-assigned, gap-free sequence per project.
+-- `created_at` used to hold the client's clock, so an
+-- op made offline (or on a device with a wrong clock)
+-- could land behind a cursor and never be pulled.
+--   seq               assigned under the project row
+--                     lock (collab_projects.next_seq),
+--                     so numbers become visible in
+--                     commit order.
+--   received_at       server time the op arrived.
+--   client_created_at the client's own timestamp;
+--                     informational only.
+-- Every statement is idempotent: this section also
+-- runs as the startup migration for existing
+-- databases (init-db.js). Existing rows are numbered
+-- in their old (created_at, id) order.
+ALTER TABLE collab_projects ADD COLUMN IF NOT EXISTS next_seq BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS seq BIGINT;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS received_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS client_created_at TIMESTAMPTZ;
+
+UPDATE collab_op_log o
+   SET seq = n.rn + COALESCE(m.max_seq, 0)
+  FROM (
+    SELECT id, project_id,
+           ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY created_at, id) AS rn
+      FROM collab_op_log
+     WHERE seq IS NULL
+  ) n
+  LEFT JOIN (
+    SELECT project_id, MAX(seq) AS max_seq
+      FROM collab_op_log
+     GROUP BY project_id
+  ) m ON m.project_id = n.project_id
+ WHERE o.id = n.id
+   AND o.seq IS NULL;
+
+UPDATE collab_projects p
+   SET next_seq = s.max_seq
+  FROM (
+    SELECT project_id, MAX(seq) AS max_seq
+      FROM collab_op_log
+     GROUP BY project_id
+  ) s
+ WHERE p.id = s.project_id
+   AND p.next_seq < s.max_seq;
+
+ALTER TABLE collab_op_log ALTER COLUMN seq SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_collab_op_log_project_seq
+  ON collab_op_log(project_id, seq);
+
+-- Unused: no route reads or writes this table.
+-- It dates from the timestamp cursor, which was
+-- replaced by `seq` above. Kept so existing
+-- databases and fresh ones have the same shape.
 CREATE TABLE IF NOT EXISTS collab_cursors (
   project_id   TEXT NOT NULL REFERENCES collab_projects(id) ON DELETE CASCADE,
   client_id    TEXT NOT NULL,
@@ -707,3 +760,106 @@ CREATE TABLE IF NOT EXISTS collab_cursors (
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (project_id, client_id)
 );
+
+-- ===== SYNC OPERATIONS SERVER SEQUENCE =====
+-- Personal device sync (`/api/sync`). Pulls used to page by
+-- the device's own `sequence_number`, so ops from a device
+-- with a lower counter (offline for a while, or just fewer
+-- edits) were skipped. Every op now gets the workspace's
+-- next `server_seq` in the order the server stores it.
+-- Every statement is idempotent: init-db.js runs this
+-- section on each start-up of an existing database.
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS sync_next_seq BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE sync_operations ADD COLUMN IF NOT EXISTS server_seq BIGINT;
+
+-- Existing rows: number them in the order they were stored
+-- (`created_at` is the server's insert time).
+UPDATE sync_operations o
+   SET server_seq = n.seq
+  FROM (
+    SELECT id,
+           ROW_NUMBER() OVER (PARTITION BY workspace_id ORDER BY created_at, id)
+             + COALESCE((SELECT MAX(server_seq) FROM sync_operations x
+                          WHERE x.workspace_id = s.workspace_id), 0) AS seq
+      FROM sync_operations s
+     WHERE server_seq IS NULL
+  ) n
+ WHERE o.id = n.id;
+
+UPDATE workspaces w
+   SET sync_next_seq = s.max_seq
+  FROM (
+    SELECT workspace_id, MAX(server_seq) AS max_seq
+      FROM sync_operations
+     GROUP BY workspace_id
+  ) s
+ WHERE w.id = s.workspace_id
+   AND w.sync_next_seq < s.max_seq;
+
+ALTER TABLE sync_operations ALTER COLUMN server_seq SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_operations_workspace_seq
+  ON sync_operations(workspace_id, server_seq);
+
+-- ===== SHARED ENTITY SYNC (v0.6 W3) =====
+-- ADR-005 §7 and §9. Every statement is idempotent: init-db.js also runs
+-- this section as the start-up migration of an existing database.
+--
+--   actor_user_id      the authenticated caller who pushed the op. Ops
+--                      stored before this change get the project owner,
+--                      marked actor_inferred.
+--   entity_type / _id  for generic entity ops (`entity-saved`,
+--                      `entity-removed`, `entity-conflict`).
+--   payload_sha256,    the hash chain (backend/lib/hash-chain.js). The
+--   prev_hash, hash    chain covers the payload's hash, so payload_json
+--                      may be erased (NULL) without breaking it.
+--   chain_head         the latest hash, kept on the project row, which
+--                      is locked while an op is added.
+--   chain_verified_from  integrity is claimed from this seq on: ops
+--                      stored before the chain existed are chained on
+--                      start-up, but nothing proves they were never
+--                      changed before that.
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS actor_user_id UUID;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS actor_inferred BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS entity_type TEXT;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS entity_id TEXT;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS payload_sha256 TEXT;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS prev_hash TEXT;
+ALTER TABLE collab_op_log ADD COLUMN IF NOT EXISTS hash TEXT;
+ALTER TABLE collab_op_log ALTER COLUMN payload_json DROP NOT NULL;
+
+ALTER TABLE collab_projects ADD COLUMN IF NOT EXISTS container_kind TEXT NOT NULL DEFAULT 'project';
+ALTER TABLE collab_projects ADD COLUMN IF NOT EXISTS chain_head TEXT;
+ALTER TABLE collab_projects ADD COLUMN IF NOT EXISTS chain_verified_from BIGINT;
+
+-- Owner of the project for ops stored before actors were recorded.
+UPDATE collab_op_log o
+   SET actor_user_id = p.owner_user_id,
+       actor_inferred = TRUE
+  FROM collab_projects p
+ WHERE o.project_id = p.id
+   AND o.actor_user_id IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_collab_op_log_entity
+  ON collab_op_log(project_id, entity_type, entity_id);
+
+-- The current state of every synced record, updated in the same
+-- transaction as its op. Checks read this instead of replaying the log;
+-- a new member starts from it.
+CREATE TABLE IF NOT EXISTS collab_entities (
+  project_id          TEXT NOT NULL REFERENCES collab_projects(id) ON DELETE CASCADE,
+  entity_type         TEXT NOT NULL,
+  entity_id           TEXT NOT NULL,
+  payload_json        TEXT,
+  created_by_user_id  UUID NOT NULL,
+  last_actor_user_id  UUID NOT NULL,
+  last_seq            BIGINT NOT NULL,
+  deleted             BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (project_id, entity_type, entity_id)
+);
+
+-- The supervisor (导师 / 老师): reads shared content and contribution
+-- records, comments and posts, never changes anyone's work.
+ALTER TABLE collab_memberships DROP CONSTRAINT IF EXISTS collab_memberships_role_check;
+ALTER TABLE collab_memberships ADD CONSTRAINT collab_memberships_role_check
+  CHECK (role IN ('owner','editor','commenter','viewer','supervisor'));

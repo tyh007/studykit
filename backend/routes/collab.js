@@ -83,10 +83,12 @@
  *     Returns the project's op log since
  *     the caller's cursor. Self-writes
  *     (ops with `client_id === self`) are
- *     filtered out. The response cursor is
- *     `<ms>:<id>` of the most recent
+ *     filtered out. Ops are ordered by the
+ *     server sequence `seq`; the response
+ *     cursor is `s:<seq>` of the last
  *     returned op (or the caller's `since`
- *     if no ops were returned).
+ *     if none). A legacy `<ms>:<id>` cursor
+ *     restarts from the beginning.
  *
  * Authorization
  * -------------
@@ -104,6 +106,9 @@
 
 const express = require('express');
 const db = require('../db');
+const { chainHash, genesisHash, payloadSha256, verifyEntries } = require('../lib/hash-chain');
+const { checkSave, checkRemove } = require('../lib/sync-engine');
+const { collabEvents } = require('../lib/collab-events');
 
 const router = express.Router();
 
@@ -111,8 +116,12 @@ const router = express.Router();
 // Helpers
 // ---------------------------------------------------------------------------
 
-const VALID_ROLES = new Set(['owner', 'editor', 'commenter', 'viewer']);
-const INVITABLE_ROLES = new Set(['editor', 'commenter', 'viewer']);
+const VALID_ROLES = new Set(['owner', 'editor', 'commenter', 'viewer', 'supervisor']);
+const INVITABLE_ROLES = new Set(['editor', 'commenter', 'viewer', 'supervisor']);
+// v0.6 W3 (ADR-005 §6): generic entity sync. Any member may push these;
+// the rule table (lib/sync-registry.json) decides per type and role.
+// `entity-conflict` is written by the server only.
+const ENTITY_OPS = ['entity-saved', 'entity-removed'];
 // v0.5 P4b: shared project AI threads (ADR-003 §5). Only owners and
 // editors post; commenters and viewers read them through pull.
 const AI_THREAD_OPS = ['ai-thread-created', 'ai-thread-updated', 'ai-message-appended', 'ai-draft-decided'];
@@ -191,7 +200,7 @@ const THINKING_MANAGERS = new Set(['owner', 'editor']);
 /** The latest payload pushed for row `id` with op `kind`, or null. */
 async function findLatestPayload(projectId, kind, id) {
   const result = await db.query(
-    'SELECT payload_json FROM collab_op_log WHERE project_id = $1 AND kind = $2 ORDER BY created_at ASC',
+    'SELECT payload_json FROM collab_op_log WHERE project_id = $1 AND kind = $2 ORDER BY seq ASC',
     [projectId, kind],
   );
   let latest = null;
@@ -283,7 +292,10 @@ const ROLE_ALLOWED_OPS = {
   ]),
   commenter: new Set(['comment-posted', 'activity-logged', ...THINKING_CONTRIBUTOR_OPS]),
   viewer: new Set(),
+  // ADR-005 §9: comments and posts; never changes anyone's work.
+  supervisor: new Set(['comment-posted', 'activity-logged']),
 };
+for (const role of Object.keys(ROLE_ALLOWED_OPS)) for (const kind of ENTITY_OPS) ROLE_ALLOWED_OPS[role].add(kind);
 
 /**
  * Verify the caller is a member of `projectId`.
@@ -539,6 +551,7 @@ router.patch('/projects/:id/memberships/:userId', asyncHandler(async (req, res) 
   if (updated.rows.length === 0) {
     return res.status(404).json({ error: 'membership not found or is owner', code: 'MEMBERSHIP_NOT_FOUND' });
   }
+  collabEvents.emit('membership', { projectId, userId: req.params.userId, role });
   res.json({ membership: updated.rows[0] });
 }));
 
@@ -557,6 +570,7 @@ router.delete('/projects/:id/memberships/:userId', asyncHandler(async (req, res)
   if (removed.rows.length === 0) {
     return res.status(404).json({ error: 'membership not found or is owner', code: 'MEMBERSHIP_NOT_FOUND' });
   }
+  collabEvents.emit('membership', { projectId, userId: req.params.userId, role: null });
   res.status(204).end();
 }));
 
@@ -663,6 +677,152 @@ router.post('/projects/:id/activities', asyncHandler(async (req, res) => {
 // Op log (cross-device sync)
 // ---------------------------------------------------------------------------
 
+/** The client's timestamp if it parses, else null. Informational only. */
+function validTimestamp(value) {
+  if (typeof value !== 'string' || value === '') return null;
+  return Number.isNaN(Date.parse(value)) ? null : value;
+}
+
+/**
+ * Append one op to the log (ADR-005 §7). Under the project row lock
+ * (`UPDATE … RETURNING`), so concurrent pushes to one project are
+ * serialised and numbers become visible in commit order, it:
+ *
+ *   - assigns the next `seq`;
+ *   - records the authenticated caller as the actor;
+ *   - extends the project's hash chain;
+ *   - for an entity op, checks it against the record's current state
+ *     (`decide`) and updates that state in the same transaction.
+ *
+ * A re-sent op (same client_id and id), a rejected one and one that
+ * changes nothing roll back, so they use no number.
+ *
+ * Returns { stored: true, seq, kind } | { duplicate: true } |
+ *         { unchanged: true } | { rejected: reason }.
+ */
+async function insertOp({ id, projectId, clientId, kind, payload, baseVersion, clientCreatedAt, actorUserId, entity }) {
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    const next = await client.query(
+      'UPDATE collab_projects SET next_seq = next_seq + 1 WHERE id = $1 RETURNING next_seq, chain_head, created_at',
+      [projectId],
+    );
+    if (next.rows.length === 0) throw new Error('project not found');
+    const existing = await client.query(
+      'SELECT seq FROM collab_op_log WHERE client_id = $1 AND id = $2',
+      [clientId, id],
+    );
+    if (existing.rows.length > 0) {
+      await client.query('ROLLBACK'); // idempotent re-send
+      return { duplicate: true };
+    }
+    let storedKind = kind;
+    let state = null;
+    let kept = null;
+    if (entity) {
+      const row = await client.query(
+        'SELECT payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted FROM collab_entities WHERE project_id = $1 AND entity_type = $2 AND entity_id = $3',
+        [projectId, entity.type, entity.id],
+      );
+      const r = row.rows[0];
+      const current = r
+        ? {
+            payload: r.payload_json ? JSON.parse(r.payload_json) : null,
+            createdByUserId: r.created_by_user_id,
+            lastActorUserId: r.last_actor_user_id,
+            lastSeq: Number(r.last_seq),
+            deleted: r.deleted === true,
+          }
+        : null;
+      const verdict = entity.decide(current);
+      if (verdict.reject || verdict.effect === 'unchanged') {
+        await client.query('ROLLBACK');
+        return verdict.reject ? { rejected: verdict.reject } : { unchanged: true };
+      }
+      if (verdict.effect === 'conflict') {
+        storedKind = 'entity-conflict';
+        // The version that stays, so the writer can show both.
+        kept = { payload: current.payload, rev: current.lastSeq, lastActorUserId: current.lastActorUserId };
+      }
+      else state = { removed: kind === 'entity-removed', payload: kind === 'entity-removed' ? null : entity.payloadJson, recreate: !current || current.deleted };
+    }
+    const seq = Number(next.rows[0].next_seq);
+    const prevHash = next.rows[0].chain_head || genesisHash(projectId, next.rows[0].created_at);
+    // Milliseconds, so the stored time is exactly the one hashed.
+    const receivedAt = new Date().toISOString();
+    const payloadHash = payloadSha256(payload);
+    const hash = chainHash({
+      projectId, seq, prevHash, kind: storedKind,
+      entityType: entity ? entity.type : null, entityId: entity ? entity.id : null,
+      payloadSha256: payloadHash, actorUserId, clientId, receivedAt,
+    });
+    await client.query(
+      `INSERT INTO collab_op_log
+         (id, project_id, client_id, kind, payload_json, base_version, seq, created_at, received_at, client_created_at,
+          actor_user_id, entity_type, entity_id, payload_sha256, prev_hash, hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $8::timestamptz, $9::timestamptz, $10, $11, $12, $13, $14, $15)`,
+      [id, projectId, clientId, storedKind, payload, baseVersion, seq, receivedAt, clientCreatedAt,
+        actorUserId, entity ? entity.type : null, entity ? entity.id : null, payloadHash, prevHash, hash],
+    );
+    await client.query(
+      'UPDATE collab_projects SET chain_head = $2, chain_verified_from = COALESCE(chain_verified_from, $3) WHERE id = $1',
+      [projectId, hash, seq],
+    );
+    if (state) {
+      // A record removed earlier and added again belongs to whoever adds it.
+      await client.query(
+        `INSERT INTO collab_entities
+           (project_id, entity_type, entity_id, payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted)
+         VALUES ($1, $2, $3, $4, $5, $5, $6, $7)
+         ON CONFLICT (project_id, entity_type, entity_id) DO UPDATE SET
+           payload_json = EXCLUDED.payload_json,
+           created_by_user_id = CASE WHEN collab_entities.deleted THEN EXCLUDED.created_by_user_id ELSE collab_entities.created_by_user_id END,
+           last_actor_user_id = EXCLUDED.last_actor_user_id,
+           last_seq = EXCLUDED.last_seq,
+           deleted = EXCLUDED.deleted`,
+        [projectId, entity.type, entity.id, state.payload, actorUserId, seq, state.removed],
+      );
+    }
+    await client.query('COMMIT');
+    return { stored: true, seq, kind: storedKind, ...(kept ? { kept } : {}) };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Read a generic entity op's payload: `{ type, entity }` for a save,
+ * `{ type, id }` for a removal. Returns the parts or a rejection reason.
+ */
+function readEntityOp(kind, parsed) {
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.type !== 'string') return { reject: 'entity type missing' };
+  if (kind === 'entity-saved') {
+    const e = parsed.entity;
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string') return { reject: 'entity missing' };
+    return { type: parsed.type, id: e.id, entity: e, entityJson: JSON.stringify(e) };
+  }
+  if (typeof parsed.id !== 'string' || !parsed.id) return { reject: 'entity id missing' };
+  return { type: parsed.type, id: parsed.id };
+}
+
+/**
+ * Parse a pull cursor. `s:<seq>` is the current format. `0`, empty and
+ * the legacy `<ms>:<id>` format (client clock based) restart from the
+ * beginning: re-applying ops is idempotent, skipping them is not.
+ * Returns null for anything else.
+ */
+function parsePullCursor(raw) {
+  if (!raw || raw === '0') return 0;
+  const m = /^s:(\d{1,15})$/.exec(raw);
+  if (m) return Number(m[1]);
+  if (/^\d+:.+$/.test(raw)) return 0;
+  return null;
+}
+
 // POST /api/collab/projects/:id/push
 // Idempotent on (client_id, id). A re-sent
 // op is a no-op. The client uses the
@@ -679,6 +839,10 @@ router.post('/projects/:id/push', asyncHandler(async (req, res) => {
   }
   const accepted = [];
   const rejected = [];
+  // Entity saves kept aside because someone else changed the text first.
+  const conflicts = [];
+  // The seq each stored entity op got: the writer's next baseRev.
+  const revs = [];
   for (const op of ops) {
     const opClientId = op && (op.clientId || op.client_id);
     const payload = op && (op.payload || op.payload_json);
@@ -700,8 +864,58 @@ router.post('/projects/:id/push', asyncHandler(async (req, res) => {
       rejected.push({ id: op.id, reason: `role ${membership.role} cannot push ${op.kind}` });
       continue;
     }
+    let parsed;
     try {
-      const parsed = JSON.parse(payload);
+      parsed = JSON.parse(payload);
+    } catch {
+      rejected.push({ id: op.id, reason: 'payload is not valid JSON' });
+      continue;
+    }
+    if (ENTITY_OPS.includes(op.kind)) {
+      const read = readEntityOp(op.kind, parsed);
+      if (read.reject) {
+        rejected.push({ id: op.id, reason: read.reject });
+        continue;
+      }
+      const decide = (current) =>
+        op.kind === 'entity-saved'
+          ? checkSave({
+              type: read.type,
+              entity: read.entity,
+              rawBytes: Buffer.byteLength(read.entityJson, 'utf8'),
+              role: membership.role,
+              userId: req.user.id,
+              projectId,
+              current,
+              baseRev: baseVersion === undefined || baseVersion === null || baseVersion === '' ? null : Number(baseVersion),
+            })
+          : checkRemove({ type: read.type, role: membership.role, userId: req.user.id, current });
+      try {
+        const result = await insertOp({
+          id: op.id,
+          projectId,
+          clientId: client_id,
+          kind: op.kind,
+          payload,
+          baseVersion: baseVersion === undefined || baseVersion === null ? null : String(baseVersion),
+          clientCreatedAt: validTimestamp(createdAt),
+          actorUserId: req.user.id,
+          entity: { type: read.type, id: read.id, payloadJson: read.entityJson ?? null, decide },
+        });
+        if (result.rejected) rejected.push({ id: op.id, reason: result.rejected });
+        else {
+          accepted.push(op.id);
+          if (result.kind === 'entity-conflict') {
+            conflicts.push({ id: op.id, type: read.type, entityId: read.id, current: result.kept.payload, rev: result.kept.rev, lastActorUserId: result.kept.lastActorUserId });
+          }
+          if (result.seq) revs.push({ id: op.id, type: read.type, entityId: read.id, seq: result.seq });
+        }
+      } catch (err) {
+        rejected.push({ id: op.id, reason: err.message || 'insert failed' });
+      }
+      continue;
+    }
+    try {
       if (AI_THREAD_OPS.includes(op.kind)) {
         const reason = await checkAiThreadOp(op.kind, parsed, payload, projectId, req.user.id);
         if (reason) {
@@ -738,30 +952,77 @@ router.post('/projects/:id/push', asyncHandler(async (req, res) => {
         }
       }
     } catch {
-      rejected.push({ id: op.id, reason: 'payload is not valid JSON' });
+      rejected.push({ id: op.id, reason: 'payload could not be checked' });
       continue;
     }
     try {
-      const result = await db.query(
-        `INSERT INTO collab_op_log (id, project_id, client_id, kind, payload_json, base_version, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, NOW()))
-         ON CONFLICT (client_id, id) DO NOTHING
-         RETURNING id, created_at`,
-        [op.id, projectId, client_id, op.kind, payload, baseVersion || null, createdAt || null],
-      );
+      await insertOp({
+        id: op.id,
+        projectId,
+        clientId: client_id,
+        kind: op.kind,
+        payload,
+        baseVersion: baseVersion || null,
+        clientCreatedAt: validTimestamp(createdAt),
+        actorUserId: req.user.id,
+      });
       accepted.push(op.id);
     } catch (err) {
       rejected.push({ id: op.id, reason: err.message || 'insert failed' });
     }
   }
-  res.json({ accepted, rejected });
+  if (accepted.length > 0 || conflicts.length > 0) {
+    // Tell open sockets there is something new; they pull over HTTP.
+    const head = await readHead(db, projectId).catch(() => null);
+    if (head) collabEvents.emit('head', { projectId, head });
+  }
+  res.json({ accepted, rejected, conflicts, revs });
 }));
 
-// GET /api/collab/projects/:id/pull?client_id=...&since=...
-// Returns ops since the caller's cursor.
-// Self-writes (ops with client_id === self)
-// are filtered out so a client never
-// re-applies its own writes.
+/** The project's chain head and where integrity is claimed from. */
+async function readHead(q, projectId) {
+  const r = await q.query('SELECT next_seq, chain_head, chain_verified_from, created_at FROM collab_projects WHERE id = $1', [projectId]);
+  const p = r.rows[0];
+  if (!p) return null;
+  return {
+    seq: Number(p.next_seq),
+    hash: p.chain_head || genesisHash(projectId, p.created_at),
+    verifiedFrom: p.chain_verified_from === null || p.chain_verified_from === undefined ? null : Number(p.chain_verified_from),
+    genesis: genesisHash(projectId, p.created_at),
+  };
+}
+
+const iso = (v) => (v && v.toISOString ? v.toISOString() : v);
+
+function opJson(row) {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    projectId: row.project_id,
+    kind: row.kind,
+    payload: row.payload_json,
+    ...(row.base_version !== null && row.base_version !== undefined ? { baseVersion: row.base_version } : {}),
+    seq: Number(row.seq),
+    // The writer's own timestamp when it sent one (as before), else
+    // the server's. Ordering never uses it.
+    createdAt: iso(row.client_created_at || row.received_at),
+    receivedAt: iso(row.received_at),
+    // v0.6 W3: who the server says wrote it, what it is about, and its
+    // place in the hash chain (so a client can check the chain).
+    actorUserId: row.actor_user_id ?? null,
+    entityType: row.entity_type ?? null,
+    entityId: row.entity_id ?? null,
+    payloadSha256: row.payload_sha256 ?? null,
+    prevHash: row.prev_hash ?? null,
+    hash: row.hash ?? null,
+  };
+}
+
+// GET /api/collab/projects/:id/pull?client_id=...&since=...[&include_own=1]
+// Returns ops since the caller's cursor, with the project's chain head.
+// Self-writes (ops with client_id === self) are left out unless
+// `include_own=1`: a client that checks the hash chain needs every
+// entry, and skips its own when applying.
 router.get('/projects/:id/pull', asyncHandler(async (req, res) => {
   const projectId = req.params.id;
   await requireMembership(req, projectId);
@@ -770,50 +1031,112 @@ router.get('/projects/:id/pull', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'client_id is required' });
   }
   const sinceRaw = typeof req.query.since === 'string' ? req.query.since : '';
-  let sinceMs = 0;
-  let sinceId = null;
-  if (sinceRaw && sinceRaw !== '0') {
-    const sep = sinceRaw.indexOf(':');
-    if (sep > 0) {
-      sinceMs = Number(sinceRaw.slice(0, sep)) || 0;
-      const idPart = sinceRaw.slice(sep + 1);
-      sinceId = idPart || null;
-    }
+  const sinceSeq = parsePullCursor(sinceRaw);
+  if (sinceSeq === null) {
+    return res.status(400).json({ error: 'invalid cursor' });
   }
   const limit = Math.min(parseInt(req.query.limit || '200', 10) || 200, 500);
+  const includeOwn = req.query.include_own === '1';
   const result = await db.query(
-    `SELECT id, project_id, client_id, kind, payload_json, base_version, created_at
+    `SELECT id, project_id, client_id, kind, payload_json, base_version, seq, received_at, client_created_at,
+            actor_user_id, entity_type, entity_id, payload_sha256, prev_hash, hash
        FROM collab_op_log
       WHERE project_id = $1
-        AND client_id <> $2
-        AND (
-          (CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS BIGINT) > $3)
-          OR (CAST(EXTRACT(EPOCH FROM created_at) * 1000 AS BIGINT) = $3 AND ($4::text IS NULL OR id > $4::text))
-        )
-      ORDER BY created_at ASC, id ASC
-      LIMIT $5`,
-    [projectId, clientId, sinceMs, sinceId, limit],
+        AND ($2::text IS NULL OR client_id <> $2::text)
+        AND seq > $3
+      ORDER BY seq ASC
+      LIMIT $4`,
+    [projectId, includeOwn ? null : clientId, sinceSeq, limit],
   );
   const last = result.rows[result.rows.length - 1];
-  const cursor = last
-    ? `${Date.parse(last.created_at.toISOString ? last.created_at.toISOString() : last.created_at)}:${last.id}`
-    : sinceRaw || '0';
-  res.json({
-    ops: result.rows.map((row) => ({
-      id: row.id,
-      clientId: row.client_id,
-      projectId: row.project_id,
-      kind: row.kind,
-      payload: row.payload_json,
-      ...(row.base_version !== null && row.base_version !== undefined
-        ? { baseVersion: row.base_version }
-        : {}),
-      createdAt: row.created_at.toISOString
-        ? row.created_at.toISOString()
-        : row.created_at,
+  // pg returns BIGINT as a string; sequence numbers stay far below 2^53.
+  const cursor = `s:${last ? Number(last.seq) : sinceSeq}`;
+  res.json({ ops: result.rows.map(opJson), cursor, head: await readHead(db, projectId) });
+}));
+
+// GET /api/collab/projects/:id/entities
+// The current state of every synced record, and the seq it is correct
+// at: a new member (or a device starting over) loads this, then pulls
+// from that seq. Read in one snapshot so the two agree.
+router.get('/projects/:id/entities', asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  await requireMembership(req, projectId);
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    const head = await readHead(client, projectId);
+    const rows = await client.query(
+      `SELECT entity_type, entity_id, payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted
+         FROM collab_entities
+        WHERE project_id = $1
+        ORDER BY last_seq ASC`,
+      [projectId],
+    );
+    await client.query('COMMIT');
+    const live = rows.rows.filter((r) => r.deleted !== true);
+    res.json({
+      // Removed records are listed (without content) so a device starting
+      // over removes them too and never sends them back.
+      removed: rows.rows.filter((r) => r.deleted === true).map((r) => ({ type: r.entity_type, id: r.entity_id, rev: Number(r.last_seq) })),
+      entities: live.map((r) => ({
+        type: r.entity_type,
+        id: r.entity_id,
+        payload: r.payload_json,
+        rev: Number(r.last_seq),
+        createdByUserId: r.created_by_user_id,
+        lastActorUserId: r.last_actor_user_id,
+      })),
+      cursor: `s:${head.seq}`,
+      head,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}));
+
+// GET /api/collab/projects/:id/chain
+// Recompute the whole chain on the server and say whether it holds.
+// `verifiedFrom` is the seq from which integrity is claimed (ops stored
+// before the chain existed were chained later and prove nothing).
+router.get('/projects/:id/chain', asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  await requireMembership(req, projectId);
+  const head = await readHead(db, projectId);
+  const rows = await db.query(
+    `SELECT id, client_id, kind, payload_json, seq, received_at, actor_user_id, entity_type, entity_id, payload_sha256, prev_hash, hash
+       FROM collab_op_log WHERE project_id = $1 ORDER BY seq ASC`,
+    [projectId],
+  );
+  const result = verifyEntries(
+    rows.rows.map((r) => ({
+      projectId,
+      seq: r.seq,
+      kind: r.kind,
+      entityType: r.entity_type,
+      entityId: r.entity_id,
+      payloadJson: r.payload_json,
+      payloadSha256: r.payload_sha256,
+      actorUserId: r.actor_user_id,
+      clientId: r.client_id,
+      receivedAt: r.received_at,
+      prevHash: r.prev_hash,
+      hash: r.hash,
     })),
-    cursor,
+    head.genesis,
+    1,
+  );
+  const headMatches = result.ok && (rows.rows.length === 0 ? head.seq === 0 : result.head.seq === head.seq && result.head.hash === head.hash);
+  res.json({
+    ok: result.ok && headMatches,
+    entries: rows.rows.length,
+    head: { seq: head.seq, hash: head.hash },
+    verifiedFrom: head.verifiedFrom,
+    ...(result.ok ? (headMatches ? {} : { problem: 'the head does not match the last entry' }) : { brokenAt: result.seq, problem: result.problem }),
   });
 }));
 
 module.exports = router;
+module.exports.readHead = readHead;

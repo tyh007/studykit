@@ -12,6 +12,7 @@ import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { STATUS_LABELS } from './constants';
 import type { TaskStatus } from '../../../domain/researchDesign';
+import { BackIcon } from '../../../components/ui/Icons';
 
 export interface TaskHeaderProps {
   readonly title: string;
@@ -34,7 +35,7 @@ export function TaskHeader(props: TaskHeaderProps): React.ReactElement {
         onClick={props.onBack}
         data-testid="task-back-to-project"
       >
-        ← Project
+        <BackIcon size="sm" /> Project
       </Button>
       <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{props.title}</h1>
       <Pill data-testid="task-status" tone={tone}>

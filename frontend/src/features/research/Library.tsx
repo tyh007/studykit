@@ -31,6 +31,17 @@ import { useSupports, zoteroApi } from '../../application/dataApi';
 import { importAcquiredPdf, importLocalPdf, LocalPdfImportError } from '../../application/research/importLocalPdf';
 import { importFromZotero } from '../../application/research/importFromZotero';
 import type { ResearchProject, Work, WorkAsset } from '../../domain/research';
+import { useT } from '../../shared/i18n';
+import { workTypeLabelKey } from './workTypeLabel';
+
+// Loaded on first "Edit details": the library list itself never needs it.
+const WorkDetailsForm = React.lazy(() => import('./WorkDetailsForm').then((m) => ({ default: m.WorkDetailsForm })));
+
+/** "12(3): 10-20", "12: 10-20", "pp. 10-20" … as far as the details go. */
+export function publicationLine(work: Work): string {
+  const vol = work.volume ? `${work.volume}${work.issue ? `(${work.issue})` : ''}` : work.issue ? `(${work.issue})` : '';
+  return [vol, work.pages].filter(Boolean).join(': ');
+}
 
 export interface LibraryProps {
   readonly projectId: string;
@@ -377,6 +388,14 @@ function LibraryRow(props: {
     };
   }, [deps, props.work.id]);
   const sourceLabel = assets.length === 0 ? 'no PDF yet' : assets[0]?.kind ?? 'asset';
+  const t = useT();
+  const [editing, setEditing] = React.useState(false);
+  const editButton = React.useRef<HTMLButtonElement>(null);
+  const details = [
+    props.work.workType ? t(workTypeLabelKey(props.work.workType)) : '',
+    publicationLine(props.work),
+    [props.work.publisherPlace, props.work.publisher].filter(Boolean).join(': '),
+  ].filter(Boolean);
   return (
     <Surface
       data-testid="research-library-row"
@@ -392,6 +411,11 @@ function LibraryRow(props: {
             {props.work.year ? ` · ${props.work.year}` : ''}
             {props.work.venue ? ` · ${props.work.venue}` : ''}
           </div>
+          {details.length > 0 ? (
+            <div className="research-library-row-sub" data-testid="research-library-details">
+              {details.join(' · ')}
+            </div>
+          ) : null}
           {props.work.identifiers.doi ? (
             <div className="research-library-row-sub">DOI: {props.work.identifiers.doi}</div>
           ) : null}
@@ -399,6 +423,16 @@ function LibraryRow(props: {
         <div className="research-library-row-actions">
           <Pill data-testid="research-library-status">{props.work.readingStatus}</Pill>
           <Pill data-testid="research-library-asset-kind">{sourceLabel}</Pill>
+          <Button
+            ref={editButton}
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditing((v) => !v)}
+            aria-expanded={editing}
+            data-testid="research-library-edit-details"
+          >
+            {t('workDetails.edit')}
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -409,6 +443,17 @@ function LibraryRow(props: {
           </Button>
         </div>
       </div>
+      {editing ? (
+        <React.Suspense fallback={null}>
+          <WorkDetailsForm
+            work={props.work}
+            onDone={() => {
+              setEditing(false);
+              editButton.current?.focus();
+            }}
+          />
+        </React.Suspense>
+      ) : null}
     </Surface>
   );
 }

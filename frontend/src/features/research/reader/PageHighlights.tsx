@@ -13,6 +13,7 @@ import { useResearchDeps } from '../researchContext';
 import { verifyEvidence } from '../../../application/research/researchUseCases';
 import { isEvidenceReadyForVerification, type Evidence } from '../../../domain/research';
 import { excerptsOnPage, findQuoteRange, savedPageRects, toPageRects, type PageRect } from './highlightGeometry';
+import { CloseIcon } from '../../../components/ui/Icons';
 
 export interface RenderedPage {
   readonly pageEl: HTMLElement;
@@ -122,6 +123,10 @@ export function PageExcerptsPanel(props: {
   readonly rendered: RenderedPage | null;
   readonly openId: string | null;
   readonly onOpen: (evidenceId: string | null) => void;
+  /** Drawn before the column while it is shown (its resize bar). */
+  readonly before?: React.ReactNode;
+  /** Collapsed by the reader: only `before` is drawn. */
+  readonly collapsed?: boolean;
 }): React.ReactElement | null {
   const placed = usePlacedExcerpts(props);
   const open = placed.find((p) => p.evidence.id === props.openId)?.evidence ?? null;
@@ -129,8 +134,11 @@ export function PageExcerptsPanel(props: {
   const unplaced = props.rendered ? placed.filter((p) => !p.rects) : [];
   if (placed.length === 0) return null;
   const unchecked = placed.filter((p) => p.evidence.status !== 'verified').length;
+  if (props.collapsed) return <>{props.before}</>;
   return (
-    <aside className="reader-excerpts" data-testid="reader-page-excerpts" aria-label={`Excerpts from page ${props.pageNumber}`}>
+    <>
+    {props.before}
+    <aside id="reader-page-excerpts" className="reader-excerpts" data-testid="reader-page-excerpts" aria-label={`Excerpts from page ${props.pageNumber}`}>
       <p className="reader-excerpts__count">
         {placed.length === 1 ? '1 excerpt' : `${placed.length} excerpts`} from this page
         {unchecked > 0 ? ` · ${unchecked} not checked yet` : ''}
@@ -151,6 +159,7 @@ export function PageExcerptsPanel(props: {
         </div>
       ) : null}
     </aside>
+    </>
   );
 }
 
@@ -180,7 +189,7 @@ function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () 
       <header>
         <span className={`reader-excerpt-card__status${checked ? ' is-checked' : ''}`}>{checked ? 'Checked by you' : 'Not checked yet'}</span>
         <button type="button" className="btn btn-ghost btn-sm" onClick={props.onClose} aria-label="Close excerpt">
-          ×
+          <CloseIcon size="sm" />
         </button>
       </header>
       <blockquote>{e.exactQuote}</blockquote>

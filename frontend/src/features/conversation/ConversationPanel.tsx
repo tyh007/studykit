@@ -1,0 +1,739 @@
+/**
+ * The conversation beside the board (plan §4): "me and AI" when alone,
+ * the group's chat in a shared project. Replaces the v0.5 AI aside.
+ *
+ *   - The AI speaks only when asked: @AI, a `/` skill, or "Ask AI".
+ *     Its answer says what it looked at and which skill and memories it
+ *     used; its suggestions are draft cards that change nothing until a
+ *     person puts them on the board.
+ *   - Any message can be marked as a decision, question or to-do,
+ *     which puts a card on the board that links back here; or dragged
+ *     onto the board as a quote card.
+ *   - Cards can be brought in (dropped here, or ⌘↵ on the board) and
+ *     are the AI's context; "discuss" on a card shows only its messages.
+ */
+
+import React from 'react';
+import { askAi, asksAi, asksToTidy, type AskContextCard } from '../../application/conversation/askAi';
+import {
+  dismissDraft,
+  markMessage,
+  placeDraft,
+  postMessage,
+  undoDraftOutcome,
+  unmark,
+  confirmMemory,
+  type ConversationDeps,
+  type InboxColumn,
+} from '../../application/conversation/conversationUseCases';
+import type { CanvasObjectRef } from '../../domain/canvas';
+import type {
+  ConversationMessage,
+  DraftCard,
+  DraftKind,
+  DraftOutcome,
+  MarkKind,
+  MessageMark,
+} from '../../domain/conversation';
+import { containerKey, type EntityContainer } from '../../domain/entityMeta';
+import { skillChoices, type SkillChoice } from '../../domain/skills';
+import { readText } from '../../domain/text';
+import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
+import type { BoardState } from '../../repositories/board';
+import { useI18n, type MessageKey } from '../../shared/i18n';
+import { CloseIcon, Icon } from '../../components/ui/Icons';
+import {
+  boardTarget,
+  MESSAGE_DRAG_TYPE,
+  registerConversationTarget,
+  type MessageDragData,
+} from '../board/boardBridge';
+import { DiscussionStatus } from './DiscussionStatus';
+import { SkillMenu, skillName, TIDY_CHOICE, type SkillMenuChoice } from './SkillMenu';
+import { markRead, useNotices } from './unread';
+import { mentions } from './notifications';
+import './conversation.css';
+
+export type AiAvailability = 'checking' | 'available' | 'off';
+
+export interface CardDescription {
+  readonly label: string;
+  readonly text: string;
+}
+
+export interface ConversationPanelProps {
+  readonly deps: ConversationDeps;
+  readonly container: EntityContainer;
+  /** The container's records (shared with the board). */
+  readonly state: BoardState | null;
+  readonly failed?: string | null;
+  /** What a card is called and says; null when it is gone. */
+  readonly describe: (ref: CanvasObjectRef) => CardDescription | null;
+  readonly router: ProviderRouter | null;
+  readonly ai: AiAvailability;
+  /** userId → name, for other members. */
+  readonly names?: Readonly<Record<string, string>>;
+  /** True when no one else is in the project: "me and AI". */
+  readonly solo: boolean;
+  readonly projectQuestion?: string;
+  readonly onClose?: () => void;
+  /** Open the board (when a card is shown while the board is not open). */
+  readonly onOpenBoard?: () => void;
+  /** W3: other members here now (from the real-time channel). */
+  readonly people?: readonly { readonly userId: string; readonly displayName: string; readonly state: 'active' | 'idle' | 'gone' }[];
+  /** W3: names of members typing in this conversation now. */
+  readonly typing?: readonly string[];
+  /** W3: the local user is typing (told to the others, throttled by the app). */
+  readonly onTyping?: () => void;
+  /** W3: the local user's role in the shared project; null when not shared. */
+  readonly role?: string | null;
+}
+
+const MARK_KINDS: readonly MarkKind[] = ['decision', 'question', 'todo'];
+const MARK_ICON = { decision: 'check', question: 'question', todo: 'task' } as const satisfies Record<MarkKind, string>;
+
+const DRAFT_COLUMN: Record<DraftKind, InboxColumn> = {
+  decision: 'decision',
+  question: 'question',
+  todo: 'todo',
+  idea: 'other',
+  point: 'other',
+  critique: 'other',
+  excerpt: 'other',
+  paragraph: 'other',
+  disagreement: 'other',
+  memory: 'other',
+};
+
+const refKey = (ref: CanvasObjectRef): string => (ref.kind === 'knowledge' ? `${ref.objectKind}:${ref.id}` : `${ref.kind}:${ref.id}`);
+
+function sameRef(a: CanvasObjectRef | null, b: CanvasObjectRef | null): boolean {
+  return Boolean(a && b && refKey(a) === refKey(b));
+}
+
+export function ConversationPanel(props: ConversationPanelProps): React.ReactElement {
+  const { t, format } = useI18n();
+  const { deps, container, state } = props;
+  const key = containerKey(container);
+  const me = deps.actor.userId;
+  const names = props.names ?? {};
+  const myName = names[me] ?? null;
+
+  const [text, setText] = React.useState('');
+  const [attached, setAttached] = React.useState<CanvasObjectRef[]>([]);
+  const [skill, setSkill] = React.useState<SkillMenuChoice | null>(null);
+  const [replyTo, setReplyTo] = React.useState<ConversationMessage | null>(null);
+  const [filter, setFilter] = React.useState<CanvasObjectRef | null>(null);
+  const [sending, setSending] = React.useState(false);
+  const [thinking, setThinking] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [dropping, setDropping] = React.useState(false);
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  const listRef = React.useRef<HTMLOListElement>(null);
+
+  const messages = React.useMemo(() => state?.messages ?? [], [state?.messages]);
+  const byId = React.useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const marksByMessage = React.useMemo(() => {
+    const map = new Map<string, MessageMark[]>();
+    for (const m of state?.marks ?? []) map.set(m.messageId, [...(map.get(m.messageId) ?? []), m]);
+    return map;
+  }, [state?.marks]);
+  const outcomes = React.useMemo(() => {
+    const map = new Map<string, DraftOutcome>();
+    for (const o of state?.draftOutcomes ?? []) map.set(`${o.messageId}:${o.draftId}`, o);
+    return map;
+  }, [state?.draftOutcomes]);
+  const skills = React.useMemo(() => skillChoices(state?.skills ?? []), [state?.skills]);
+  const skillById = React.useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
+
+  const shown = React.useMemo(() => {
+    if (!filter) return messages;
+    // The messages a card was made from count as being about it.
+    const resultRef = (r: MessageMark['result']): CanvasObjectRef | null => (r ? ('type' in r ? { kind: 'decision', id: r.id } : r) : null);
+    const origins = new Set([
+      ...(state?.marks ?? []).filter((mk) => sameRef(resultRef(mk.result), filter)).map((mk) => mk.messageId),
+      ...(state?.draftOutcomes ?? []).filter((o) => sameRef(resultRef(o.result), filter)).map((o) => o.messageId),
+    ]);
+    return messages.filter(
+      (m) =>
+        origins.has(m.id) ||
+        sameRef(m.about, filter) ||
+        m.embeds.some((e) => e.type === 'card' && sameRef(e.ref, filter)) ||
+        (m.replyTo !== null && sameRef(byId.get(m.replyTo)?.about ?? null, filter)),
+    );
+  }, [messages, filter, byId, state?.marks, state?.draftOutcomes]);
+
+  // Read up to here while open (to-dos given to me included).
+  const notices = useNotices(key, state, me, myName);
+  React.useEffect(() => {
+    const last = [messages.at(-1)?.createdAt ?? '', ...notices.map((n) => n.at)].sort().at(-1);
+    if (last) markRead(key, last);
+  }, [messages, notices, key]);
+
+  // Keep the newest message in view.
+  const count = shown.length;
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [count, thinking]);
+
+  /** Scroll to a message and highlight it briefly. */
+  const showMessage = React.useCallback((id: string): void => {
+    setFilter(null);
+    window.setTimeout(() => {
+      const el = document.getElementById(`conversation-message-${id}`);
+      el?.scrollIntoView?.({ block: 'center' });
+      el?.classList.add('is-flash');
+      window.setTimeout(() => el?.classList.remove('is-flash'), 1600);
+      el?.focus({ preventScroll: true });
+    }, 0);
+  }, []);
+
+  // The board can hand us cards and ask us to show a card's messages.
+  React.useEffect(
+    () =>
+      registerConversationTarget(key, {
+        showMessage,
+        attach: (refs) => {
+          setAttached((prev) => [...prev, ...refs.filter((r) => !prev.some((p) => sameRef(p, r)))]);
+          window.setTimeout(() => inputRef.current?.focus(), 0);
+        },
+        discuss: (ref) => {
+          setFilter(ref);
+          setAttached((prev) => (prev.some((p) => sameRef(p, ref)) ? prev : [...prev, ref]));
+          window.setTimeout(() => inputRef.current?.focus(), 0);
+        },
+      }),
+    [key, showMessage],
+  );
+
+  const nameOf = (message: ConversationMessage): string => {
+    if (message.createdBy.kind === 'ai') return t('conversation.author.ai');
+    if (message.createdBy.userId === me) return t('conversation.author.you');
+    return names[message.createdBy.userId] ?? t('conversation.author.member');
+  };
+  const personName = (userId: string): string =>
+    userId === me ? t('conversation.author.you') : names[userId] ?? t('conversation.author.member');
+  const cardLabel = (ref: CanvasObjectRef): string => props.describe(ref)?.label ?? t('conversation.card.gone');
+
+  const showCard = (ref: CanvasObjectRef): void => {
+    const target = boardTarget(key);
+    if (target) {
+      // A card made a moment ago reaches the board with its next update.
+      if (!target.show(ref)) window.setTimeout(() => boardTarget(key)?.show(ref), 150);
+      return;
+    }
+    props.onOpenBoard?.();
+    // The board registers once it is open; try again then.
+    window.setTimeout(() => boardTarget(key)?.show(ref), 300);
+  };
+
+  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      setError(t('conversation.actionFailed', { message: e instanceof Error ? e.message : String(e) }));
+      return false;
+    }
+  };
+
+  const contextCards = (refs: readonly CanvasObjectRef[]): AskContextCard[] =>
+    refs.flatMap((ref) => {
+      const d = props.describe(ref);
+      return d ? [{ kind: 'card' as const, id: ref.id, label: d.label, text: d.text }] : [];
+    });
+
+  const ask = async (question: ConversationMessage, chosen: SkillChoice | null, tidy: boolean, refs: readonly CanvasObjectRef[]): Promise<void> => {
+    if (!props.router || props.ai === 'off') return;
+    const fromBoard = refs.length === 0 && !tidy;
+    const cards = contextCards(fromBoard ? (boardTarget(key)?.visible() ?? []).slice(0, 12) : refs);
+    const history = messages.filter((m) => m.createdAt <= question.createdAt && m.id !== question.id);
+    setThinking(true);
+    try {
+      await askAi(deps, props.router, container, {
+        question,
+        history,
+        cards,
+        cardsFromBoard: fromBoard && cards.length > 0,
+        skill: chosen,
+        tidy,
+        memories: (state?.memories ?? []).filter((m) => m.status === 'active'),
+        names,
+        ...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {}),
+      });
+    } finally {
+      setThinking(false);
+    }
+  };
+
+  const send = async (forceAsk: boolean): Promise<void> => {
+    const body = text.trim();
+    if ((!body && !skill) || sending) return;
+    const tidy = skill === TIDY_CHOICE || asksToTidy(body);
+    const chosen = skill && skill !== TIDY_CHOICE ? skill : null;
+    const asking = forceAsk || tidy || Boolean(chosen) || asksAi(body);
+    const refs = attached;
+    setSending(true);
+    setError(null);
+    try {
+      const message = await postMessage(deps, container, {
+        body: body || skillName(t, skill!),
+        replyTo: replyTo?.id ?? null,
+        about: filter,
+        embeds: refs.map((ref) => ({ type: 'card', ref, label: cardLabel(ref) })),
+        skillId: chosen?.id ?? null,
+      });
+      setText('');
+      setAttached(filter ? [filter] : []);
+      setSkill(null);
+      setReplyTo(null);
+      setSending(false);
+      if (asking) await ask(message, chosen, tidy, refs);
+    } catch (e) {
+      setError(t('conversation.sendFailed', { message: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setSending(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const retry = (answer: ConversationMessage): void => {
+    const question = answer.ai ? byId.get(answer.ai.answers) : undefined;
+    if (!question) return;
+    const chosen = answer.ai?.skillId ? skillById.get(answer.ai.skillId) ?? null : null;
+    const refs = question.embeds.flatMap((e) => (e.type === 'card' ? [e.ref] : []));
+    void run(() => ask(question, chosen, asksToTidy(readText(question.body)), refs));
+  };
+
+  const inbox = (column: InboxColumn) => ({ inbox: column, name: t('conversation.inbox') });
+
+  const mark = (message: ConversationMessage, kind: MarkKind): void => {
+    const selection = window.getSelection()?.toString().trim() ?? '';
+    const inside = selection && readText(message.body).includes(selection) ? selection : null;
+    void run(async () => {
+      const result = await markMessage(deps, container, { messageId: message.id, kind, excerpt: inside, at: inbox(kind) });
+      showCard(result.card);
+    });
+  };
+
+  const place = (message: ConversationMessage, draft: DraftCard): void => {
+    void run(async () => {
+      const result = await placeDraft(deps, container, { messageId: message.id, draftId: draft.draftId, at: inbox(DRAFT_COLUMN[draft.kind]) });
+      // "Remember" is the person confirming it.
+      if (result.memory) await confirmMemory(deps, container, result.memory.id);
+      if (result.card) showCard(result.card);
+    });
+  };
+
+  const placeAll = (message: ConversationMessage, drafts: readonly DraftCard[]): void => {
+    void run(async () => {
+      for (const draft of drafts) {
+        if (draft.kind === 'memory') continue;
+        await placeDraft(deps, container, { messageId: message.id, draftId: draft.draftId, at: inbox(DRAFT_COLUMN[draft.kind]) });
+      }
+    });
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send(e.metaKey || e.ctrlKey);
+    } else if (e.key === 'Escape' && replyTo) {
+      e.preventDefault();
+      setReplyTo(null);
+    } else if (e.key === 'Backspace' && text === '' && skill) {
+      setSkill(null);
+    }
+  };
+
+  const slash = /^\/(\S*)$/.exec(text);
+  const solo = props.solo;
+  const asking = Boolean(skill) || asksAi(text);
+
+  return (
+    <section
+      className={`conversation${dropping ? ' is-dropping' : ''}`}
+      aria-label={t(solo ? 'conversation.titleSolo' : 'conversation.title')}
+      data-testid="conversation"
+      data-conversation-drop=""
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-studykit-card')) {
+          e.preventDefault();
+          setDropping(true);
+        }
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(e) => {
+        setDropping(false);
+        const raw = e.dataTransfer.getData('application/x-studykit-card');
+        if (!raw) return;
+        e.preventDefault();
+        try {
+          const refs = JSON.parse(raw) as CanvasObjectRef[];
+          setAttached((prev) => [...prev, ...refs.filter((r) => !prev.some((p) => sameRef(p, r)))]);
+        } catch {
+          /* not a card */
+        }
+      }}
+    >
+      <header className="conversation__header">
+        <h2 className="conversation__title">{t(solo ? 'conversation.titleSolo' : 'conversation.title')}</h2>
+        {!solo && props.people && props.people.length > 0 && (
+          <ul className="conversation__people" aria-label={t('conversation.people', { names: props.people.map((p) => p.displayName).join(t('conversation.listSeparator')) })} data-testid="conversation-people">
+            {props.people.map((p) => (
+              <li
+                key={p.userId}
+                className={`conversation__person${p.state === 'idle' ? ' is-idle' : ''}`}
+                title={p.state === 'idle' ? t('conversation.person.idle', { name: p.displayName }) : p.displayName}
+                aria-hidden="true"
+              >
+                {Array.from(p.displayName.trim())[0]?.toUpperCase() ?? '?'}
+              </li>
+            ))}
+          </ul>
+        )}
+        {props.onClose && (
+          <button type="button" className="conversation__icon" onClick={props.onClose} aria-label={t('conversation.close')} data-testid="conversation-close">
+            <CloseIcon size="sm" />
+          </button>
+        )}
+      </header>
+
+      {state && (
+        <DiscussionStatus
+          deps={deps}
+          container={container}
+          state={state}
+          names={names}
+          projectQuestion={props.projectQuestion ?? ''}
+          onShowMessage={showMessage}
+          onShowCard={showCard}
+          group={!solo}
+          role={props.role ?? null}
+        />
+      )}
+
+      {filter && (
+        <div className="conversation__filter" data-testid="conversation-filter">
+          <span>{t('conversation.filter', { card: cardLabel(filter) })}</span>
+          <button type="button" onClick={() => setFilter(null)} data-testid="conversation-filter-clear">
+            {t('conversation.filter.clear')}
+          </button>
+        </div>
+      )}
+
+      {props.failed ? (
+        <p className="conversation__problem" role="alert">
+          {t('conversation.failed', { message: props.failed })}
+        </p>
+      ) : !state ? (
+        <p className="conversation__empty" role="status">
+          {t('conversation.loading')}
+        </p>
+      ) : (
+        <ol className="conversation__list" ref={listRef} role="log" aria-live="polite" data-testid="conversation-list">
+          {shown.length === 0 && (
+            <li className="conversation__empty" data-testid="conversation-empty">
+              {t('conversation.empty')}
+            </li>
+          )}
+          {shown.map((message) => {
+            const isAi = message.createdBy.kind === 'ai';
+            const replied = message.replyTo ? byId.get(message.replyTo) : undefined;
+            const drafts = message.embeds.flatMap((e) => (e.type === 'draft' ? [e.draft] : []));
+            const openDrafts = drafts.filter((d) => !outcomes.has(`${message.id}:${d.draftId}`) && d.kind !== 'memory');
+            const marks = marksByMessage.get(message.id) ?? [];
+            const usedSkill = message.ai?.skillId ? skillById.get(message.ai.skillId) : message.skillId ? skillById.get(message.skillId) : undefined;
+            return (
+              <li
+                key={message.id}
+                id={`conversation-message-${message.id}`}
+                tabIndex={-1}
+                className={`conversation-message${isAi ? ' is-ai' : ''}${message.createdBy.userId === me && !isAi ? ' is-mine' : ''}${message.ai?.status === 'failed' ? ' is-failed' : ''}${!isAi && message.createdBy.userId !== me && myName && mentions(message, myName) ? ' is-mention' : ''}`}
+                data-testid="conversation-message"
+                draggable
+                title={t('conversation.drag')}
+                onDragStart={(e) => {
+                  const selection = window.getSelection()?.toString().trim() ?? '';
+                  const data: MessageDragData = { messageId: message.id, excerpt: selection && readText(message.body).includes(selection) ? selection : null };
+                  e.dataTransfer.setData(MESSAGE_DRAG_TYPE, JSON.stringify(data));
+                  e.dataTransfer.setData('text/plain', data.excerpt ?? readText(message.body));
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+              >
+                <div className="conversation-message__meta">
+                  <span className="conversation-message__author">
+                    {isAi && !solo ? t('conversation.author.aiFor', { name: personName(message.createdBy.userId) }) : nameOf(message)}
+                  </span>
+                  <time dateTime={message.createdAt} title={format.dateTime(message.createdAt)}>
+                    {format.relative(message.createdAt)}
+                  </time>
+                </div>
+                {replied && !isAi && (
+                  <button type="button" className="conversation-message__reply-to" onClick={() => document.getElementById(`conversation-message-${replied.id}`)?.scrollIntoView({ block: 'center' })}>
+                    {t('conversation.replyTo', { name: nameOf(replied) })}: {readText(replied.body).slice(0, 80)}
+                  </button>
+                )}
+                {message.about && !filter && (
+                  <button type="button" className="conversation-chip conversation-chip--about" onClick={() => showCard(message.about!)}>
+                    {t('conversation.about', { card: cardLabel(message.about) })}
+                  </button>
+                )}
+                {isAi && message.ai && (
+                  <p className="conversation-message__context" data-testid="conversation-context">
+                    {t('conversation.context', {
+                      items: [
+                        ...message.ai.context.filter((c) => c.kind !== 'message').map((c) => c.label),
+                        ...(message.ai.context.some((c) => c.kind === 'board') ? [t('conversation.context.board')] : []),
+                        t('conversation.context.messages', { count: Number(message.ai.context.find((c) => c.kind === 'message')?.label ?? 1) }),
+                      ].join(' · '),
+                    })}
+                    {usedSkill && (
+                      <span className="conversation-message__skill" data-testid="conversation-used-skill">
+                        {t('conversation.usedSkill', { name: skillName(t, usedSkill) })}
+                      </span>
+                    )}
+                    {message.ai.memoryIds.length > 0 && <span>{t('conversation.usedMemory', { count: message.ai.memoryIds.length })}</span>}
+                  </p>
+                )}
+                {!isAi && usedSkill && (
+                  <span className="conversation-chip conversation-chip--skill">{t('conversation.skill.chosen', { name: skillName(t, usedSkill) })}</span>
+                )}
+                <p className="conversation-message__body">
+                  {message.ai?.status === 'failed' ? `${t('conversation.failedAnswer')} ${readText(message.body)}` : readText(message.body)}
+                </p>
+                {message.ai?.status === 'failed' && (
+                  <button type="button" className="conversation-link" onClick={() => retry(message)} disabled={thinking}>
+                    {t('conversation.retry')}
+                  </button>
+                )}
+                {message.embeds.some((e) => e.type !== 'draft') && (
+                  <div className="conversation-message__embeds">
+                    {message.embeds.map((embed, i) =>
+                      embed.type === 'card' ? (
+                        <button key={i} type="button" className="conversation-chip" onClick={() => showCard(embed.ref)} data-testid="conversation-card-ref">
+                          {props.describe(embed.ref)?.label ?? embed.label}
+                        </button>
+                      ) : embed.type === 'quote' ? (
+                        <blockquote key={i} className="conversation-message__quote">
+                          {embed.quote}
+                        </blockquote>
+                      ) : null,
+                    )}
+                  </div>
+                )}
+                {drafts.length > 0 && (
+                  <ul className="conversation-drafts" aria-label={t('conversation.draft.label')}>
+                    {drafts.map((draft) => {
+                      const outcome = outcomes.get(`${message.id}:${draft.draftId}`);
+                      const memory = draft.kind === 'memory';
+                      return (
+                        <li key={draft.draftId} className={`conversation-draft conversation-draft--${draft.kind}${outcome ? ` is-${outcome.outcome}` : ''}`} data-testid="conversation-draft">
+                          <span className="conversation-draft__kind">{t(`conversation.draft.kind.${draft.kind}` as MessageKey)}</span>
+                          <p className="conversation-draft__text">{draft.text}</p>
+                          <p className="conversation-draft__meta">
+                            {t('conversation.draft.from', { count: draft.sourceMessageIds.length })}
+                            {draft.owner ? ` · ${t('conversation.draft.owner', { name: draft.owner })}` : ''}
+                          </p>
+                          {outcome ? (
+                            <p className="conversation-draft__done">
+                              <span>
+                                {t(
+                                  outcome.outcome === 'dismissed'
+                                    ? 'conversation.draft.dismissed'
+                                    : memory
+                                      ? 'conversation.draft.remembered'
+                                      : 'conversation.draft.placed',
+                                )}
+                              </span>
+                              {outcome.result && (
+                                <button type="button" className="conversation-link" onClick={() => showCard('type' in outcome.result! ? { kind: 'decision', id: outcome.result.id } : outcome.result!)}>
+                                  {t('conversation.marked.show')}
+                                </button>
+                              )}
+                              {outcome.createdBy.userId === me && (
+                                <button type="button" className="conversation-link" onClick={() => void run(() => undoDraftOutcome(deps, container, outcome.id))} data-testid="conversation-draft-undo">
+                                  {t('conversation.draft.undo')}
+                                </button>
+                              )}
+                            </p>
+                          ) : (
+                            <div className="conversation-draft__actions">
+                              <button type="button" className="conversation-button conversation-button--primary" onClick={() => place(message, draft)} data-testid="conversation-draft-place">
+                                {t(memory ? 'conversation.draft.remember' : 'conversation.draft.place')}
+                              </button>
+                              <button type="button" className="conversation-button" onClick={() => void run(() => dismissDraft(deps, container, { messageId: message.id, draftId: draft.draftId }))} data-testid="conversation-draft-dismiss">
+                                {t('conversation.draft.dismiss')}
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {openDrafts.length > 1 && (
+                      <li>
+                        <button type="button" className="conversation-link" onClick={() => placeAll(message, openDrafts)} data-testid="conversation-draft-place-all">
+                          {t('conversation.draft.placeAll')}
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                )}
+                {marks.map((m) => (
+                  <p key={m.id} className={`conversation-message__mark conversation-message__mark--${m.kind}`} data-testid="conversation-mark">
+                    <Icon name={MARK_ICON[m.kind]} size="sm" />
+                    {t(`conversation.marked.${m.kind}` as MessageKey, { name: personName(m.createdBy.userId) })}
+                    {m.result && (
+                      <button type="button" className="conversation-link" onClick={() => showCard('type' in m.result! ? { kind: 'decision', id: m.result.id } : m.result!)}>
+                        {t('conversation.marked.show')}
+                      </button>
+                    )}
+                    {m.createdBy.userId === me && (
+                      <button type="button" className="conversation-link" onClick={() => void run(() => unmark(deps, container, m.id))} data-testid="conversation-mark-undo">
+                        {t('conversation.marked.undo')}
+                      </button>
+                    )}
+                  </p>
+                ))}
+                {message.ai?.status !== 'failed' && (
+                  <div className="conversation-message__tools" role="group" aria-label={t('conversation.tools')}>
+                    {MARK_KINDS.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className={`conversation-tool conversation-tool--${kind}`}
+                        aria-label={t('conversation.mark.as', { kind: t(`conversation.mark.${kind}` as MessageKey) })}
+                        title={t('conversation.mark.as', { kind: t(`conversation.mark.${kind}` as MessageKey) })}
+                        onClick={() => mark(message, kind)}
+                        data-testid={`conversation-mark-${kind}`}
+                      >
+                        <Icon name={MARK_ICON[kind]} size="sm" />
+                        {t(`conversation.mark.${kind}` as MessageKey)}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="conversation-tool"
+                      onClick={() => {
+                        setReplyTo(message);
+                        inputRef.current?.focus();
+                      }}
+                      data-testid="conversation-reply"
+                    >
+                      {t('conversation.reply')}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+          {thinking && (
+            <li className="conversation-message is-ai is-thinking" role="status" data-testid="conversation-thinking">
+              {t('conversation.thinking')}
+            </li>
+          )}
+        </ol>
+      )}
+
+      {error && (
+        <p className="conversation__problem" role="alert">
+          {error}
+        </p>
+      )}
+
+      <form
+        className="conversation__composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(false);
+        }}
+      >
+        {replyTo && (
+          <p className="conversation__replying">
+            {t('conversation.replying', { name: nameOf(replyTo) })}
+            <button type="button" className="conversation__icon" onClick={() => setReplyTo(null)} aria-label={t('conversation.cancelReply')}>
+              <CloseIcon size="sm" />
+            </button>
+          </p>
+        )}
+        {(attached.length > 0 || skill) && (
+          <div className="conversation__attached">
+            {skill && (
+              <span className="conversation-chip conversation-chip--skill" data-testid="conversation-skill-chip">
+                {t('conversation.skill.chosen', { name: skillName(t, skill) })}
+                <button type="button" onClick={() => setSkill(null)} aria-label={t('conversation.skill.remove', { name: skillName(t, skill) })}>
+                  <CloseIcon size="sm" />
+                </button>
+              </span>
+            )}
+            {attached.map((ref) => (
+              <span key={refKey(ref)} className="conversation-chip" data-testid="conversation-attached">
+                {cardLabel(ref)}
+                <button type="button" onClick={() => setAttached((prev) => prev.filter((p) => !sameRef(p, ref)))} aria-label={t('conversation.attach.remove', { card: cardLabel(ref) })}>
+                  <CloseIcon size="sm" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {slash && (
+          <SkillMenu
+            query={slash[1] ?? ''}
+            skills={skills}
+            onPick={(choice) => {
+              setSkill(choice);
+              setText('');
+              inputRef.current?.focus();
+            }}
+            onClose={() => setText('')}
+            inputRef={inputRef}
+          />
+        )}
+        <label className="sk-visually-hidden" htmlFor="conversation-input">
+          {t('conversation.input.label')}
+        </label>
+        <textarea
+          id="conversation-input"
+          ref={inputRef}
+          className="conversation__input"
+          rows={2}
+          value={text}
+          placeholder={t('conversation.input.placeholder')}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (!solo && e.target.value.trim()) props.onTyping?.();
+          }}
+          onKeyDown={onKeyDown}
+          aria-autocomplete={slash ? 'list' : undefined}
+          aria-controls={slash ? 'conversation-skill-menu' : undefined}
+          aria-expanded={slash ? true : undefined}
+          data-testid="conversation-input"
+        />
+        {!solo && props.typing && props.typing.length > 0 && (
+          <p className="conversation__typing" role="status" data-testid="conversation-typing">
+            {t('conversation.typing', { names: props.typing.join(t('conversation.listSeparator')), count: props.typing.length })}
+          </p>
+        )}
+        {asking && !solo && props.ai !== 'off' && <p className="conversation__notice">{t('conversation.aiNotice')}</p>}
+        {props.ai === 'off' && asking && <p className="conversation__notice">{t('conversation.aiOff')}</p>}
+        <div className="conversation__send">
+          <button
+            type="button"
+            className="conversation-button"
+            onClick={() => void send(true)}
+            disabled={sending || thinking || props.ai === 'off' || (!text.trim() && !skill)}
+            data-testid="conversation-ask"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+          >
+            {t('conversation.askAi')}
+          </button>
+          <button type="submit" className="conversation-button conversation-button--primary" disabled={sending || (!text.trim() && !skill)} data-testid="conversation-send">
+            {t('conversation.send')}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

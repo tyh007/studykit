@@ -5,7 +5,7 @@ import {
   type WorkspaceClient,
 } from './workspaceClient';
 
-export type DomainNamespace = 'study' | 'research' | 'canvas' | 'legacy';
+export type DomainNamespace = 'study' | 'research' | 'canvas' | 'legacy' | 'board';
 
 export interface DecodedDomainRecord {
   readonly entityType: string;

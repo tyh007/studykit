@@ -98,6 +98,8 @@ import {
 import { useResearchDepsOptional } from '../../features/research/researchContext';
 import type { Collaborator, Conflict } from '../../domain/collaboration';
 import { nowCollabIso } from '../../domain/collaboration';
+import { requestSync, setSyncTicker } from './sharedSync';
+import { useDesktopWorkspace } from './desktopWorkspaceContext';
 
 export interface CollaborationWiringProps {
   readonly children?: React.ReactNode;
@@ -381,12 +383,48 @@ export function CollaborationWiring(
   // backend's membership + project tables
   // carry the cross-user state.
 
+  const sharedSyncOn = active && gateway.id !== 'noop';
   const syncDeps: SyncServiceDeps = {
     gateway,
     collabRepository: collabApply,
     researchRepository: researchApply ?? undefined,
     localUserId: resolvedIdentity.userId,
   };
+  const syncDepsRef = React.useRef(syncDeps);
+  syncDepsRef.current = syncDeps;
+
+  // v0.6 W3: board, conversation and research records of shared projects.
+  // The engine loads on demand (it brings the board repository with it);
+  // every tick waits for it, so no shared record is pulled past unseen.
+  const desktop = useDesktopWorkspace();
+  const sharedRef = React.useRef<Promise<typeof import('./sharedSyncWiring')> | null>(null);
+  if (sharedSyncOn && !sharedRef.current) sharedRef.current = import('./sharedSyncWiring');
+  const withEntities = React.useCallback(async (): Promise<SyncServiceDeps> => {
+    const loaded = sharedRef.current ? await sharedRef.current : null;
+    return loaded ? { ...syncDepsRef.current, entities: loaded.entitySync } : syncDepsRef.current;
+  }, []);
+  React.useEffect(() => {
+    if (!sharedSyncOn || !sharedRef.current) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void sharedRef.current.then((m) => {
+      if (cancelled) return;
+      stop = m.startSharedSync({
+        gateway,
+        userId: resolvedIdentity.userId,
+        workspace: desktop.state,
+        research: sharedResearchRepo,
+        // The real-time channel needs a signed-in account (its token).
+        ...(flavour === 'sync' && gateway instanceof HttpCollabGateway ? { socketToken: getAuthToken } : {}),
+      });
+      setSyncTicker(async (projectId) => (m.entitySync.isShared(projectId) ? tickSync(await withEntities(), projectId) : null));
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+      setSyncTicker(null);
+    };
+  }, [sharedSyncOn, gateway, resolvedIdentity.userId, flavour, desktop.state, sharedResearchRepo, withEntities]);
 
   const syncProjectMembers = async (projectId: string): Promise<void> => {
     if (gateway.id === 'noop') return;
@@ -455,7 +493,10 @@ export function CollaborationWiring(
             ...input,
             owner_user_id: resolvedIdentity.userId,
           });
+          // What is already in the project goes up on the first sync (W3).
+          if (sharedRef.current) (await sharedRef.current).entitySync.setRole(input.id, 'owner');
           await syncProjectMembers(input.id);
+          requestSync(input.id, 0);
         },
     syncProjectMembers: gateway.id === 'noop' ? undefined : syncProjectMembers,
     inviteSharedMember: gateway.id === 'noop'
@@ -526,7 +567,7 @@ export function CollaborationWiring(
         // best-effort
       });
     },
-    tickSync: (projectId) => tickSync(syncDeps, projectId),
+    tickSync: async (projectId) => tickSync(await withEntities(), projectId),
     devSeamActive,
   };
 

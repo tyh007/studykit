@@ -13,6 +13,8 @@ export interface ThinkingCollab {
   readonly hasMembers: boolean;
   /** userId → display name. */
   readonly memberNames: Readonly<Record<string, string>>;
+  /** v0.6 W4: the user's role in the shared project; absent when not collaborating. */
+  readonly role?: string | null;
 }
 
 const SOLO: ThinkingCollab = { access: 'manage', hasMembers: false, memberNames: {} };

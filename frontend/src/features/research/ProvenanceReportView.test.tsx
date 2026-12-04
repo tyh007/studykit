@@ -51,4 +51,18 @@ describe('ProvenanceReportView', () => {
     fireEvent.click(within(first!).getByText(/Only students were tested/));
     expect(onOpenSource).toHaveBeenCalledWith({ workId: 'w-1', pageNumber: 11 });
   });
+  it('says who wrote each paragraph and who changed it last, when the project is shared (W4)', async () => {
+    const repo = new MemoryResearchRepository();
+    await repo.transact(async (tx) => tx.putProject(makeResearchProject({ id: P })));
+    const output = await createOutput(repo, { projectId: P, title: 'Essay' });
+    const section = await addSection(repo, { outputId: output.id, title: 'Intro' });
+    const st = await addStatement(repo, { sectionId: section.id, body: 'Written together.' });
+    await repo.transact(async (tx) => tx.putOutputStatement({ ...st, createdBy: 'u-li', updatedBy: 'u-me' }));
+    render(
+      <ResearchProvider value={{ repository: repo, openAlex: new OpenAlexSearchProvider({ fetchImpl: async () => new Response('{}') }) }}>
+        <ProvenanceReportView outputId={output.id} names={{ 'u-li': 'Li Wei', 'u-me': 'Me' }} onOpenOutput={() => undefined} onOpenSource={() => undefined} />
+      </ResearchProvider>,
+    );
+    expect(await screen.findByText('Written by Li Wei · last changed by Me')).toBeInTheDocument();
+  });
 });

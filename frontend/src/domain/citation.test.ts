@@ -4,6 +4,7 @@ import type { OutputStatement, StatementSupport } from './output';
 import {
   auditCitation,
   citeKeyForWork,
+  cslName,
   isStatementCitation,
   workToCslJson,
   type StatementCitation,
@@ -78,5 +79,29 @@ describe('citation domain', () => {
     expect(auditCitation({ citation, statement: null, work, evidence: [], supports: [] }).state).toBe('blocked');
     expect(auditCitation({ citation, statement, work: { ...work, integrity: 'retracted' }, evidence: [], supports: [] }).state).toBe('blocked');
     expect(auditCitation({ citation, statement, work, evidence: [evidence], supports: [{ ...support, relation: 'contradicts' }] }).state).toBe('blocked');
+  });
+});
+
+describe('CSL export of a Work', () => {
+  it('carries type, volume, issue, pages, publisher and place', () => {
+    expect(workToCslJson({ ...work, workType: 'journal-article', volume: '12', issue: '3', pages: '10-20' })).toMatchObject({
+      type: 'article-journal', volume: '12', issue: '3', page: '10-20',
+    });
+    const book = workToCslJson({ ...work, workType: 'book', venue: undefined, publisher: 'MIT Press', publisherPlace: 'Cambridge, MA' });
+    expect(book).toMatchObject({ type: 'book', publisher: 'MIT Press', 'publisher-place': 'Cambridge, MA' });
+    expect(book).not.toHaveProperty('container-title');
+    expect(workToCslJson({ ...work, workType: 'thesis' }).type).toBe('thesis');
+    // Without a known type a work stays a generic article, as before.
+    expect(workToCslJson(work).type).toBe('article');
+    expect(workToCslJson(work)).not.toHaveProperty('volume');
+  });
+
+  it('splits names the way providers give them', () => {
+    expect(cslName('Doe, Jane')).toEqual({ family: 'Doe', given: 'Jane' });
+    expect(cslName('Jane Doe')).toEqual({ family: 'Doe', given: 'Jane' });
+    expect(cslName('Jean-Luc van der Berg')).toEqual({ family: 'Berg', given: 'Jean-Luc van der' });
+    expect(cslName('王小明')).toEqual({ family: '王小明' });
+    expect(cslName('Plato')).toEqual({ family: 'Plato' });
+    expect(cslName('Institute of Medicine')).toEqual({ family: 'Institute of Medicine' });
   });
 });

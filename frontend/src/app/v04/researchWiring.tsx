@@ -39,6 +39,10 @@ import { isFeatureEnabled } from '../feature-flags';
 import { getSharedProviderRouter, subscribeSharedProviderRouter } from './aiKernelWiring';
 import { ResearchProvider, type ResearchContextValue } from '../../features/research/researchContext';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
+import { useCurrentUserId } from '../../lib/auth';
+import { withAuthorStamps } from '../../application/research/authorStamps';
+import { withWriteRecording } from '../../application/sync/researchRecording';
+import { reportResearchWrites } from '../../application/sync/writeHub';
 import { CrossrefOpenAlexCitationVerifier } from '../../application/output/citationVerification';
 
 export interface ResearchWiringProps {
@@ -57,10 +61,17 @@ export function ResearchWiring(props: ResearchWiringProps): React.ReactElement {
   // `Provider value` and force a re-render of the
   // children.
   const [, setVersion] = React.useState(0);
+  const userId = useCurrentUserId();
+  const userIdRef = React.useRef(userId);
+  userIdRef.current = userId;
   const depsRef = React.useRef<ResearchContextValue | null>(null);
   if (flagOn && depsRef.current === null) {
-    const repository =
-      desktopRepository ?? createDexieResearchRepository();
+    // v0.6 W2: every write records its author (plan §7.0).
+    // v0.6 W3: and is reported to shared-project sync (ADR-005 §6).
+    const repository = withAuthorStamps(
+      withWriteRecording(desktopRepository ?? createDexieResearchRepository(), reportResearchWrites),
+      () => userIdRef.current,
+    );
     // Dev-only dependency seam: the browser smoke
     // test injects deterministic fixtures via
     // `globalThis.__studykitDevSmoke`. The default

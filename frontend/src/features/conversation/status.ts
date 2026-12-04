@@ -1,0 +1,237 @@
+/**
+ * The discussion status (plan §4.6), worked out from the records: pure,
+ * so every member sees the same status for the same records.
+ *
+ *   settled        decisions a person confirmed — and only those
+ *   seems settled  guesses, each with the messages it came from: an AI
+ *                  draft decision nobody has acted on, or a message
+ *                  agreeing with the one before it. "Confirm" makes a
+ *                  decision; "not yet" stops the guess coming back
+ *   open questions questions asked in the conversation that nobody has
+ *                  answered, replied to or marked, and question cards
+ *                  on the board with nothing connected to them
+ *   to-dos         messages marked as a to-do, while their card is on
+ *                  the board, with whom each is given to (W3)
+ *   off topic      W3, in a group: the last few messages share no words
+ *                  with the focus (or the project question). A reminder,
+ *                  never a block: "park it on the board" or "not off
+ *                  topic" answers it, for everyone
+ *
+ * Every row carries the messages (and card) it came from, so it can
+ * always be followed back. W2 guesses with simple rules; a cheap model
+ * can replace `agreementGuesses` later without changing anything else.
+ */
+
+import { decisionRef, freeRef, type CanvasObjectRef } from '../../domain/canvas';
+import type { ConversationMessage, Decision, DraftCard, MessageMark } from '../../domain/conversation';
+import { readText } from '../../domain/text';
+import type { BoardState } from '../../repositories/board';
+
+export interface StatusRow {
+  /** Stable: also the subject of a verdict on a guess. */
+  readonly id: string;
+  readonly text: string;
+  readonly messageIds: readonly string[];
+  readonly card: CanvasObjectRef | null;
+}
+
+export interface SeemsSettled extends StatusRow {
+  /** Where the guess came from: an AI draft card, or agreement between messages. */
+  readonly source: { readonly type: 'draft'; readonly messageId: string; readonly draftId: string } | { readonly type: 'agreement' };
+}
+
+export interface TodoRow extends StatusRow {
+  /** The member it is given to (a user id). */
+  readonly assignee: string | null;
+}
+
+export interface OffTopic {
+  /** Also the subject of the verdict that answers it. */
+  readonly id: string;
+  /** What it seems to be about instead (the first message, clipped). */
+  readonly text: string;
+  readonly messageIds: readonly string[];
+  /** What it drifted from. */
+  readonly focus: string;
+}
+
+export interface DiscussionStatusData {
+  readonly focus: string | null;
+  readonly focusSetBy: string | null;
+  readonly settled: readonly StatusRow[];
+  readonly seemsSettled: readonly SeemsSettled[];
+  readonly openQuestions: readonly StatusRow[];
+  readonly todos: readonly TodoRow[];
+  readonly offTopic: OffTopic | null;
+}
+
+/** How many messages in a row, with nothing in common with the focus, make a reminder. */
+export const OFF_TOPIC_RUN = 3;
+
+const STOPWORDS = new Set(
+  'the and for are but not you all any can had her was one our out has have this that with from they will would there their what about which when your into than then them these some could also just like more been only over such very should because does did how why who its'.split(' '),
+);
+
+/**
+ * The words of a text, for "do these talk about the same thing": Latin
+ * words of three letters or more (without common ones), and pairs of
+ * neighbouring characters in Chinese (which has no spaces).
+ */
+export function topicTerms(text: string): Set<string> {
+  const terms = new Set<string>();
+  const lower = text.toLowerCase();
+  for (const w of lower.match(/[a-z][a-z0-9'-]{2,}/g) ?? []) {
+    const word = w.replace(/'s$/, '');
+    if (!STOPWORDS.has(word)) terms.add(word.length > 4 ? word.replace(/(ing|ed|es|s)$/, '') : word);
+  }
+  for (const run of lower.match(/[\u3400-\u9fff]+/g) ?? []) {
+    if (run.length === 1) terms.add(run);
+    for (let i = 0; i + 1 < run.length; i += 1) terms.add(run.slice(i, i + 2));
+  }
+  return terms;
+}
+
+function shares(a: Set<string>, b: Set<string>): boolean {
+  for (const t of a) if (b.has(t)) return true;
+  return false;
+}
+
+/**
+ * The last OFF_TOPIC_RUN messages from people (since the focus was set)
+ * all share no word with the focus. Messages asking the AI, very short
+ * ones ("ok") and ones already answered by a verdict do not count.
+ */
+export function offTopicGuess(state: BoardState, focus: string | null, judged: ReadonlySet<string>): OffTopic | null {
+  if (!focus) return null;
+  const focusTerms = topicTerms(focus);
+  if (focusTerms.size < 2) return null;
+  const since = state.conversation?.focusSetAt ?? '';
+  const recent = state.messages.filter((m) => {
+    if (m.createdBy.kind !== 'user' || m.createdAt < since) return false;
+    const body = readText(m.body);
+    return body.trim().length >= 6 && !/(^|\s)@ai\b/i.test(body);
+  });
+  // Once a reminder is answered, only what is said after its run counts.
+  let start = 0;
+  recent.forEach((m, i) => {
+    if (judged.has(`drift:${m.id}`)) start = Math.max(start, i + OFF_TOPIC_RUN);
+  });
+  const run = recent.slice(start).slice(-OFF_TOPIC_RUN);
+  if (run.length < OFF_TOPIC_RUN) return null;
+  if (run.some((m) => shares(topicTerms(readText(m.body)), focusTerms))) return null;
+  return { id: `drift:${run[0]!.id}`, text: clip(readText(run[0]!.body), 80), messageIds: run.map((m) => m.id), focus: clip(focus, 80) };
+}
+
+const AGREEMENT = /(^|[\s,.!，。！])(agreed|agree|sounds good|let'?s (go with|do) (that|it)|ok,? let'?s|同意|赞成|就这么定|就这样定|定了|可以，就|没问题，就)/i;
+const QUESTION = /[?？]\s*$/;
+
+export function isQuestion(text: string): boolean {
+  return QUESTION.test(text.trim());
+}
+
+function clip(text: string, limit = 160): string {
+  const one = text.replace(/\s+/g, ' ').trim();
+  return one.length > limit ? `${one.slice(0, limit - 1)}…` : one;
+}
+
+/** A message agreeing with the member message just before it. */
+export function agreementGuesses(messages: readonly ConversationMessage[]): SeemsSettled[] {
+  const out: SeemsSettled[] = [];
+  const people = messages.filter((m) => m.createdBy.kind === 'user');
+  for (let i = 1; i < people.length; i += 1) {
+    const message = people[i]!;
+    if (!AGREEMENT.test(readText(message.body))) continue;
+    const target = message.replyTo ? people.find((m) => m.id === message.replyTo) : people[i - 1];
+    if (!target || target.createdBy.userId === message.createdBy.userId || isQuestion(readText(target.body))) continue;
+    out.push({
+      id: `agree:${target.id}`,
+      text: clip(readText(target.body)),
+      messageIds: [target.id, message.id],
+      card: null,
+      source: { type: 'agreement' },
+    });
+  }
+  return out;
+}
+
+function decisionRow(d: Decision): StatusRow {
+  return {
+    id: d.id,
+    text: clip(readText(d.statement)),
+    messageIds: d.reasons.flatMap((r) => (r.type === 'message' ? [r.id] : [])),
+    card: decisionRef(d.id),
+  };
+}
+
+export function discussionStatus(state: BoardState, options: { readonly projectQuestion?: string; readonly group?: boolean } = {}): DiscussionStatusData {
+  const messages = state.messages;
+  const answered = new Set<string>();
+  for (const m of messages) {
+    if (m.replyTo) answered.add(m.replyTo);
+    if (m.ai?.answers && m.ai.status === 'complete') answered.add(m.ai.answers);
+  }
+  const marked = new Map<string, MessageMark[]>();
+  for (const mark of state.marks) marked.set(mark.messageId, [...(marked.get(mark.messageId) ?? []), mark]);
+  const judged = new Set(state.verdicts.map((v) => v.subject));
+  const decided = new Set(state.draftOutcomes.map((o) => `${o.messageId}:${o.draftId}`));
+  const decisionMessages = new Set(state.decisions.flatMap((d) => d.reasons.flatMap((r) => (r.type === 'message' ? [r.id] : []))));
+  const onBoard = new Set(state.items.map((i) => (i.ref.kind === 'knowledge' ? `${i.ref.objectKind}:${i.ref.id}` : `${i.ref.kind}:${i.ref.id}`)));
+
+  const settled = state.decisions.filter((d) => d.status === 'active').map(decisionRow);
+
+  const fromDrafts: SeemsSettled[] = messages.flatMap((m) =>
+    m.embeds.flatMap((e): SeemsSettled[] => {
+      if (e.type !== 'draft' || e.draft.kind !== 'decision') return [];
+      const draft: DraftCard = e.draft;
+      const id = `draft:${m.id}:${draft.draftId}`;
+      if (decided.has(`${m.id}:${draft.draftId}`) || judged.has(id)) return [];
+      return [{ id, text: clip(draft.text), messageIds: draft.sourceMessageIds, card: null, source: { type: 'draft', messageId: m.id, draftId: draft.draftId } }];
+    }),
+  );
+  const fromAgreement = agreementGuesses(messages).filter(
+    (g) => !judged.has(g.id) && !g.messageIds.some((id) => decisionMessages.has(id) || (marked.get(id) ?? []).some((mk) => mk.kind === 'decision')),
+  );
+
+  const chatQuestions: StatusRow[] = messages
+    .filter(
+      (m) =>
+        m.createdBy.kind === 'user' &&
+        isQuestion(readText(m.body)) &&
+        !/(^|\s)@ai\b/i.test(readText(m.body)) &&
+        !answered.has(m.id) &&
+        !marked.has(m.id) &&
+        !judged.has(`question:${m.id}`),
+    )
+    .map((m) => ({ id: `question:${m.id}`, text: clip(readText(m.body)), messageIds: [m.id], card: null }));
+  const linked = new Set(state.links.flatMap((l) => [l.from, l.to].map((r) => `${r.kind}:${r.id}`)));
+  const boardQuestions: StatusRow[] = state.freeCards
+    .filter((c) => (c.mark === 'question' || c.hintRole === 'question') && onBoard.has(`free:${c.id}`) && !linked.has(`free:${c.id}`))
+    .map((c) => ({ id: `card:${c.id}`, text: clip(readText(c.text)), messageIds: c.fromMessages ?? [], card: freeRef(c.id) }));
+
+  const todos: TodoRow[] = state.marks
+    .filter((m) => m.kind === 'todo' && m.result && !('type' in m.result) && onBoard.has(`${m.result.kind}:${m.result.id}`))
+    .map((m) => {
+      const card = m.result as CanvasObjectRef;
+      const free = card.kind === 'free' ? state.freeCards.find((c) => c.id === card.id) : undefined;
+      const message = messages.find((x) => x.id === m.messageId);
+      return {
+        id: m.id,
+        text: clip(free ? readText(free.text) : m.excerpt ?? (message ? readText(message.body) : '')),
+        messageIds: [m.messageId],
+        card,
+        assignee: free?.assignee ?? null,
+      };
+    });
+
+  const focusText = state.conversation?.focus ? readText(state.conversation.focus) : null;
+  return {
+    focus: focusText,
+    focusSetBy: state.conversation?.focusSetBy?.userId ?? null,
+    settled,
+    seemsSettled: [...fromDrafts, ...fromAgreement],
+    openQuestions: [...chatQuestions, ...boardQuestions],
+    todos,
+    // A reminder for a group; alone, drifting is thinking.
+    offTopic: options.group ? offTopicGuess(state, focusText ?? options.projectQuestion ?? null, judged) : null,
+  };
+}

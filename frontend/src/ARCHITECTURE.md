@@ -158,10 +158,11 @@ rewrite. The strategy is:
    `App.tsx` keeps reading Dexie directly until it is rewritten to
    read from the repository — that rewrite is a separate, additive
    packet (not WP-00).
-4. **Canvas.** (Updated in v0.5 P7b.) The old literature canvas is gone.
-   The xyflow engine parts the cognitive canvas uses (surface, text /
-   note / question nodes, relation types, styles) live in
-   `features/canvas/surface/`; `features/canvas/` is the only canvas.
+4. **Canvas.** (Updated in v0.6.) The old literature canvas went in
+   v0.5 P7b and the cognitive canvas (xyflow) in v0.6; the project
+   board (`features/board/`, its own drawing layer) replaces both. The
+   canvas store stays readable so old canvases can be brought onto the
+   board.
 5. **Unsubmitted user changes are off-limits.** The current
    `CanvasToolbar.tsx`, `literature-canvas.css`, and
    `useHorizontalScroller.ts` / `useHorizontalScroller.test.tsx`

@@ -47,7 +47,19 @@ async function authenticateToken(req, res, next) {
   }
 }
 
+/** The user a token belongs to, or null. Used by the collab socket's first message. */
+async function verifyToken(token) {
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const result = await db.query('SELECT id, email, display_name FROM users WHERE id = $1', [payload.userId]);
+    return result.rows[0] || null;
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
+  verifyToken,
   signToken,
   hashPassword,
   verifyPassword,

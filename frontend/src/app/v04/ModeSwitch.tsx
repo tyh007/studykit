@@ -21,13 +21,15 @@ import { useStore } from '../../store/useStore';
 import { makeAppLocation } from '../../domain/workspace';
 import { locationStore, useLocation } from './locationStore';
 import { useWorkspaceFlavour } from '../../application/workspaceFlavour';
+import { useT, type MessageKey } from '../../shared/i18n';
 
-const MODES: ReadonlyArray<{ id: 'study' | 'research'; label: string; sidebarMode: 'modules' | 'literature'; surface: 'study-home' | 'research-home' }> = [
-  { id: 'study', label: 'Study', sidebarMode: 'modules', surface: 'study-home' },
-  { id: 'research', label: 'Research', sidebarMode: 'literature', surface: 'research-home' },
+const MODES: ReadonlyArray<{ id: 'study' | 'research'; label: MessageKey; sidebarMode: 'modules' | 'literature'; surface: 'study-home' | 'research-home' }> = [
+  { id: 'study', label: 'mode.study', sidebarMode: 'modules', surface: 'study-home' },
+  { id: 'research', label: 'mode.research', sidebarMode: 'literature', surface: 'research-home' },
 ];
 
 export function ModeSwitch(): React.ReactElement {
+  const t = useT();
   const location = useLocation();
   const flavour = useWorkspaceFlavour();
   const selectModule = useStore((s) => s.selectModule);
@@ -50,7 +52,7 @@ export function ModeSwitch(): React.ReactElement {
   };
 
   return (
-    <div role="tablist" aria-label="Workspace mode" className="mode-switch" data-testid="mode-switch" data-flavour={flavour}>
+    <div role="tablist" aria-label={t('mode.label')} className="mode-switch" data-testid="mode-switch" data-flavour={flavour}>
       {MODES.map((m) => {
         const selected = m.id === location.mode;
         return (
@@ -64,7 +66,7 @@ export function ModeSwitch(): React.ReactElement {
             className={`mode-switch-tab${selected ? ' is-selected' : ''}`}
             data-testid={`mode-switch-${m.id}`}
           >
-            {m.label}
+            {t(m.label)}
           </button>
         );
       })}

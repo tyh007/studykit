@@ -51,6 +51,8 @@ export type DesktopWorkspaceState =
         readonly research: ResearchRepository;
         readonly canvas: CanvasRepository;
       };
+      /** The workspace's record store; features loaded later build their repositories on it. */
+      readonly domainStore: DesktopDomainRecordStore;
       readonly actionError?: string;
     }
   | {
@@ -239,6 +241,7 @@ export function DesktopWorkspaceProvider(
         repository,
         sourceAssets: createDesktopSourceAssetBridge(client),
         repositories,
+        domainStore,
       });
       void Promise.all([
         inspectLegacyData().catch(() => null),

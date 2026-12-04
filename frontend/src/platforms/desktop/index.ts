@@ -61,6 +61,10 @@ export {
   SqliteCanvasRepository,
   createSqliteCanvasRepository,
 } from './sqliteCanvasRepository';
+export {
+  createSqliteBoardRecordStore,
+  createSqliteBoardRepository,
+} from './sqliteBoardRecordStore';
 export { createDesktopLegacyPort } from './desktopLegacyPort';
 export {
   inspectLegacyData,

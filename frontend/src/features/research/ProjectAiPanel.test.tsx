@@ -93,7 +93,7 @@ describe('ProjectAiPanel', () => {
     const { router, chat } = makeRouter();
     mount(router);
     fireEvent.click(await screen.findByRole('button', { name: 'Don’t share Your argument' }));
-    expect(screen.getAllByTestId('ai-context-chip').map((c) => c.textContent)).toEqual(['Your question×']);
+    expect(screen.getAllByTestId('ai-context-chip').map((c) => c.textContent)).toEqual(['Your question']);
     await ask('Hi');
     await waitFor(() => expect(chat).toHaveBeenCalled());
     expect(chat.mock.calls[0]![0].messages[0]!.content).not.toContain('Sleep helps memory');

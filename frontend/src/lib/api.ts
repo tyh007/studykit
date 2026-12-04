@@ -1,4 +1,4 @@
-const API_BASE = (typeof window !== 'undefined' && (window as any).__ENV?.VITE_API_URL) ? `${(window as any).__ENV.VITE_API_URL}/api` : import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
+export const API_BASE = (typeof window !== 'undefined' && (window as any).__ENV?.VITE_API_URL) ? `${(window as any).__ENV.VITE_API_URL}/api` : import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 
 let authToken: string | null = null;
 
@@ -147,7 +147,6 @@ export const uploadsApi = {
 export interface SyncPushPayload {
   workspace_id: string;
   device_id: string;
-  last_seen_server_cursor?: string;
   operations: Array<{
     id: string;
     sequence_number: number;
@@ -159,9 +158,21 @@ export interface SyncPushPayload {
   }>;
 }
 
+export interface SyncPushResponse {
+  applied: number;
+  /** One entry per op the server looked at. */
+  results?: Array<{ operation_id: string; status: 'applied' | 'duplicate' | 'conflict' | 'rejected' | 'failed' }>;
+  conflicts: Array<{ operation_id: string; server_version?: number; client_version?: number }>;
+  rejected?: Array<{ operation_id: string | null; error: string }>;
+  failed?: Array<{ operation_id: string; error: string }>;
+}
+
 export interface SyncPullResponse {
   workspace_id: string;
+  /** `s:<server_seq>` of the last op returned; pass it back as `since`. */
   server_cursor: string;
+  /** More ops are waiting: pull again from `server_cursor`. */
+  has_more: boolean;
   operations: any[];
   conflicts: any[];
 }
@@ -174,7 +185,7 @@ export const syncApi = {
     }),
 
   push: (payload: SyncPushPayload) =>
-    request<{ applied: number; conflicts: any[]; server_cursor: string }>('/sync/push', {
+    request<SyncPushResponse>('/sync/push', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

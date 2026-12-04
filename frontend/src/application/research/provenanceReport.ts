@@ -70,6 +70,9 @@ export interface ReportSentence {
   readonly pointFromAi?: boolean;
   readonly backing: StatementAuditState;
   readonly excerpts: readonly ReportExcerpt[];
+  /** v0.6 W4: who wrote the paragraph and who last changed it (user ids), when recorded. */
+  readonly writtenBy?: string;
+  readonly lastEditedBy?: string;
 }
 
 export interface AiUse {
@@ -217,6 +220,8 @@ export function buildProvenanceReport(input: ReportInput): ProvenanceReport {
         ...(origin?.kind === 'argument' && origin.pointFromAi ? { pointFromAi: true } : {}),
         backing: audit.state,
         excerpts,
+        ...(st.createdBy ? { writtenBy: st.createdBy } : {}),
+        ...(st.updatedBy ? { lastEditedBy: st.updatedBy } : {}),
       });
     }
   }

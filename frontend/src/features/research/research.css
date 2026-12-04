@@ -162,6 +162,66 @@
   align-items: flex-end;
 }
 
+/* Work details editor (inside a library row) */
+.work-details {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--research-border);
+}
+
+.work-details__heading {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.work-details__hint {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--research-muted);
+  font-size: 0.85rem;
+}
+
+.work-details__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.625rem var(--research-gap);
+}
+
+.work-details__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--research-muted);
+}
+
+.work-details__field .research-input {
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--research-text);
+}
+
+.work-details__field textarea.research-input {
+  resize: vertical;
+}
+
+.work-details__field--wide {
+  grid-column: 1 / -1;
+}
+
+.work-details__problems {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--research-danger);
+  font-size: 0.85rem;
+}
+
+.work-details__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 /* Evidence Drawer (modal) */
 .evidence-draft-drawer {
   position: fixed;
@@ -362,7 +422,9 @@
   outline-offset: 1px;
 }
 .reader-excerpts {
-  width: 260px;
+  width: var(--reader-excerpts-width, 260px);
+  /* However wide it was made, the page keeps most of the room. */
+  max-width: 50%;
   flex-shrink: 0;
   padding: 0.5rem 0.75rem;
   border-left: 1px solid var(--color-border);

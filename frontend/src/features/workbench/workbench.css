@@ -21,6 +21,7 @@
 }
 
 .workbench-aside {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -70,15 +71,10 @@
   background: rgba(0, 0, 0, 0.25);
 }
 
-.workbench-splitter {
-  cursor: col-resize;
-  background: transparent;
-}
-
-.workbench-splitter:hover,
-.workbench-splitter:focus-visible {
-  background: var(--border-glass-strong, var(--border-glass));
-  outline: none;
+/* The side bar's separator sits in its own 4px grid column. */
+.workbench-splitter.pane-separator {
+  width: auto;
+  margin: 0;
 }
 
 .workbench-main {
@@ -181,6 +177,21 @@
   margin: 0;
   padding: 2rem;
   font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* A short note in place of an editor, with one action. */
+.workbench-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 36rem;
+  padding: 2rem;
+}
+
+.workbench-note p {
+  margin: 0;
   color: var(--text-muted);
 }
 

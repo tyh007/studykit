@@ -109,7 +109,10 @@ export type CollabOpKind =
   | 'idea-saved'
   | 'idea-removed'
   | 'disagreement-saved'
-  | 'disagreement-position-saved';
+  | 'disagreement-position-saved'
+  // v0.6 W3: every other shared record, by registry type (ADR-005 §6).
+  | 'entity-saved'
+  | 'entity-removed';
 
 export const COLLAB_OP_KINDS: readonly CollabOpKind[] = [
   'membership-bootstrap',
@@ -132,6 +135,8 @@ export const COLLAB_OP_KINDS: readonly CollabOpKind[] = [
   'idea-removed',
   'disagreement-saved',
   'disagreement-position-saved',
+  'entity-saved',
+  'entity-removed',
 ] as const;
 
 export interface CollabOp {
@@ -165,6 +170,11 @@ export interface CollabOp {
    *  concurrent local write. */
   readonly baseVersion?: number | string;
   readonly createdAt: string;
+  /** v0.6 W3, on pulled ops: the server's order, and who it says wrote it. */
+  readonly seq?: number;
+  readonly actorUserId?: string | null;
+  readonly entityType?: string | null;
+  readonly entityId?: string | null;
 }
 
 /**
@@ -208,6 +218,8 @@ export interface CollabOpPayloads {
   'idea-removed': { readonly id: string; readonly projectId: string; readonly brainstormId: string; readonly authorId: string };
   'disagreement-saved': Disagreement;
   'disagreement-position-saved': DisagreementPosition;
+  'entity-saved': { readonly type: string; readonly entity: { readonly id: string } & Record<string, unknown> };
+  'entity-removed': { readonly type: string; readonly id: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +236,29 @@ export interface PushResult {
    *  outbox for retry; the next drain
    *  re-attempts. */
   readonly rejected: readonly { readonly id: string; readonly reason: string }[];
+  /**
+   * v0.6 W3: saves kept aside because someone else changed the text since
+   * the writer last saw it. `current` is the version that stays.
+   */
+  readonly conflicts?: readonly { readonly id: string; readonly type: string; readonly entityId: string; readonly current: unknown; readonly rev: number; readonly lastActorUserId: string | null }[];
+  /** v0.6 W3: the server's sequence number for each stored entity op. */
+  readonly revs?: readonly { readonly id: string; readonly type: string; readonly entityId: string; readonly seq: number }[];
+}
+
+/** v0.6 W3: the project's chain head (ADR-005 §7). */
+export interface ChainHead {
+  readonly seq: number;
+  readonly hash: string;
+  readonly verifiedFrom: number | null;
+  readonly genesis: string;
+}
+
+/** v0.6 W3: the current state of every shared record, correct at `cursor`. */
+export interface EntitySnapshot {
+  readonly entities: readonly { readonly type: string; readonly id: string; readonly payload: string; readonly rev: number; readonly createdByUserId: string | null; readonly lastActorUserId: string | null }[];
+  readonly removed: readonly { readonly type: string; readonly id: string; readonly rev: number }[];
+  readonly cursor: string;
+  readonly head: ChainHead;
 }
 
 export interface PullResult {
@@ -231,6 +266,8 @@ export interface PullResult {
    *  each one; ops with `clientId === self` are
    *  filtered out before apply. */
   readonly ops: readonly CollabOp[];
+  /** v0.6 W3: the project's chain head after these ops. */
+  readonly head?: ChainHead;
   /** The new cursor. The client stores this as
    *  the per-project cursor; the next pull
    *  passes it back as `since`. */
@@ -250,7 +287,7 @@ export interface SharedProjectSummary {
 export interface ServerMembership {
   readonly project_id: string;
   readonly user_id: string;
-  readonly role: 'owner' | 'editor' | 'commenter' | 'viewer';
+  readonly role: 'owner' | 'editor' | 'commenter' | 'viewer' | 'supervisor';
   readonly display_name: string;
   readonly added_by: string;
   readonly added_at: string;
@@ -274,6 +311,8 @@ export interface CollabGateway {
      *  returned `cursor` back as `since`. */
     readonly limit?: number;
   }): Promise<PullResult>;
+  /** v0.6 W3: current state of every shared record (a device starting over). */
+  getEntities?(input: { readonly projectId: string }): Promise<EntitySnapshot>;
 }
 
 // ---------------------------------------------------------------------------
@@ -540,42 +579,10 @@ export class HttpCollabGateway implements CollabGateway {
       method: 'GET',
     });
   }
-}
 
-// ---------------------------------------------------------------------------
-// Cursor helper
-// ---------------------------------------------------------------------------
-
-/**
- * Build a deterministic cursor from the last
- * applied op. The server uses the same shape so
- * a client and a server can agree on "which ops
- * have I seen". The cursor is the most recent
- * op's `(createdAt, id)` tuple encoded as
- * `<ms>:<id>`; the server returns ops with
- * `(createdAt, id) > cursor` in lexicographic
- * order. The smoke server implements the same
- * comparator; the production server (future) will
- * use Postgres.
- */
-export function encodeCursor(op: { readonly createdAt: string; readonly id: string }): string {
-  return `${Date.parse(op.createdAt)}:${op.id}`;
-}
-
-/**
- * Parse a cursor back into the `createdAt` and
- * `id` of the most recently applied op. The
- * client uses this to log / surface the cursor in
- * the UI; the server compares `(createdAt, id)`.
- */
-export function decodeCursor(cursor: string): { readonly createdAtMs: number; readonly id: string } | null {
-  const idx = cursor.indexOf(':');
-  if (idx <= 0) return null;
-  const msRaw = cursor.slice(0, idx);
-  const id = cursor.slice(idx + 1);
-  const ms = Number(msRaw);
-  if (!Number.isFinite(ms) || ms < 0 || id.length === 0) return null;
-  return { createdAtMs: ms, id };
+  async getEntities(input: { projectId: string }): Promise<EntitySnapshot> {
+    return this.request<EntitySnapshot>(`/api/collab/projects/${encodeURIComponent(input.projectId)}/entities`, { method: 'GET' });
+  }
 }
 
 // ---------------------------------------------------------------------------

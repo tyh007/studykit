@@ -54,3 +54,15 @@
 .textLayer.selecting .endOfContent {
   top: 0;
 }
+
+/* pdf.js measures text in a canvas it appends to <body>. Without this rule
+   (from pdf_viewer.css) it is an inline box that makes the whole page a line
+   taller, so the app shell scrolls after the first PDF is read. */
+.hiddenCanvasElement {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  display: none;
+}

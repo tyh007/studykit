@@ -330,7 +330,9 @@ export interface ComposeDraftResult {
 function sentence(text: string): string {
   const t = text.trim();
   if (!t) return '';
-  return /[.!?。！？]$/.test(t) ? t : `${t}.`;
+  if (/[.!?。！？]$/.test(t)) return t;
+  // Chinese, Japanese or Korean text ends with a full-width stop.
+  return /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]$/.test(t) ? `${t}。` : `${t}.`;
 }
 
 function joinNotes(cites: readonly ArgumentCite[]): string {
@@ -341,15 +343,37 @@ function joinNotes(cites: readonly ArgumentCite[]): string {
     .join('; ');
 }
 
+/**
+ * The joining words of a composed draft. They are the draft's own words,
+ * not the interface's, so the caller picks them (v0.6 W4 passes the
+ * interface language's; the v0.5 write-up keeps English).
+ */
+export interface ComposePhrases {
+  readonly against: (notes: string) => string;
+  readonly againstBare: string;
+  readonly limits: (notes: string) => string;
+  readonly limitsBare: string;
+}
+
+export const ENGLISH_COMPOSE_PHRASES: ComposePhrases = {
+  against: (notes) => `However, not every source agrees: ${notes}`,
+  againstBare: 'However, not every source agrees.',
+  limits: (notes) => `This holds within limits: ${notes}`,
+  limitsBare: 'This holds only within the limits the sources describe.',
+};
+
 /** The paragraphs one point turns into, each with the excerpts it cites. */
-export function composePoint(point: ArgumentPoint): { body: string; cites: readonly ArgumentCite[]; relation: ClaimEvidenceRelation }[] {
+export function composePoint(
+  point: ArgumentPoint,
+  phrases: ComposePhrases = ENGLISH_COMPOSE_PHRASES,
+): { body: string; cites: readonly ArgumentCite[]; relation: ClaimEvidenceRelation }[] {
   const paragraphs: { body: string; cites: readonly ArgumentCite[]; relation: ClaimEvidenceRelation }[] = [
     { body: `${sentence(point.claim.title)} ${sentence(point.reasoning)}`.trim(), cites: point.evidence, relation: 'supports' },
   ];
   if (point.counter.length > 0) {
     const notes = joinNotes(point.counter);
     paragraphs.push({
-      body: notes ? `However, not every source agrees: ${sentence(notes)}` : 'However, not every source agrees.',
+      body: notes ? phrases.against(sentence(notes)) : phrases.againstBare,
       cites: point.counter,
       relation: 'contradicts',
     });
@@ -357,7 +381,7 @@ export function composePoint(point: ArgumentPoint): { body: string; cites: reado
   if (point.limits.length > 0) {
     const notes = joinNotes(point.limits);
     paragraphs.push({
-      body: notes ? `This holds within limits: ${sentence(notes)}` : 'This holds only within the limits the sources describe.',
+      body: notes ? phrases.limits(sentence(notes)) : phrases.limitsBare,
       cites: point.limits,
       relation: 'qualifies',
     });

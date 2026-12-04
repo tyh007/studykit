@@ -38,6 +38,15 @@
  *                   publish).
  *   - `viewer`    — read-only. Cannot post, cannot
  *                   create, cannot publish.
+ *   - `supervisor` — v0.6 W3 (ADR-005 §9, 导师 / 老师):
+ *                   reads shared work and contribution
+ *                   records, comments, posts in the
+ *                   conversation, shares skills. Never
+ *                   changes anyone's work.
+ *
+ * The board and conversation capabilities (v0.6) are
+ * taken from the sync registry, which the server also
+ * enforces, so the two cannot disagree.
  *
  * The matrix below is also used by the AI Interaction
  * Kernel: any AI action that wants to read collaboration
@@ -61,6 +70,7 @@ import type {
   Comment,
   PrivateScratch,
 } from '../../domain/collaboration';
+import { ROLE_SYNC_CAPABILITIES } from '../sync/registry';
 
 // ---------------------------------------------------------------------------
 // Role → capability matrix
@@ -79,7 +89,7 @@ import type {
  * not the owner of the target row. See
  * `canPerform` for the ownership check.
  */
-const ROLE_CAPABILITIES: Readonly<Record<CollaboratorRole, ReadonlySet<Capability>>> = Object.freeze({
+const V04_ROLE_CAPABILITIES: Readonly<Record<CollaboratorRole, ReadonlySet<Capability>>> = Object.freeze({
   owner: new Set<Capability>([
     'project.read',
     'project.invite',
@@ -191,7 +201,32 @@ const ROLE_CAPABILITIES: Readonly<Record<CollaboratorRole, ReadonlySet<Capabilit
     'output.read',
     'ai-thread.read',
   ]),
+  supervisor: new Set<Capability>([
+    'project.read',
+    'comment.read',
+    'comment.post',
+    'comment.update-own',
+    'comment.delete-own',
+    'mention.use',
+    'task.read',
+    'evidence.read',
+    'claim.read',
+    'design.read',
+    'output.read',
+    'ai.read-context',
+    'ai-thread.read',
+  ]),
 });
+
+/** v0.4 rows plus the role's sync capabilities from the registry. */
+const ROLE_CAPABILITIES: Readonly<Record<CollaboratorRole, ReadonlySet<Capability>>> = Object.freeze(
+  Object.fromEntries(
+    (Object.keys(V04_ROLE_CAPABILITIES) as CollaboratorRole[]).map((role) => [
+      role,
+      new Set<Capability>([...V04_ROLE_CAPABILITIES[role], ...ROLE_SYNC_CAPABILITIES[role]]),
+    ]),
+  ) as unknown as Record<CollaboratorRole, ReadonlySet<Capability>>,
+);
 
 // ---------------------------------------------------------------------------
 // Actor

@@ -161,7 +161,7 @@ export class MemoryCanvasRepository implements CanvasRepository {
             missing: true,
           });
         }
-      } else {
+      } else if (p.ref.kind === 'knowledge') {
         const k =
           this.knowledgeBodies.get(p.ref.id) ??
           (this.resolveKnowledge ? await this.resolveKnowledge(p.ref.id, p.ref.objectKind).catch(() => null) : null);

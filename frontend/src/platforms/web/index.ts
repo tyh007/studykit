@@ -22,5 +22,6 @@
 export { createWebPort, type WebPort } from './WebPort';
 export { createDexieStudyRepository, getStudyDb, __resetStudyDbForTests, type StudyDexieDB } from './dexieStudyRepository';
 export { createDexieResearchRepository, getResearchDb, __resetResearchDbForTests, type ResearchDexieDB } from './dexieResearchRepository';
+export { createDexieBoardRecordStore, createDexieBoardRepository } from './dexieBoardRecordStore';
 export { pdfAssetStore, __resetPdfAssetStoreForTests, type PdfAssetMeta } from './pdfAssetStore';
 export { createWebRuntimeCapabilities, detectWebPlatform } from './runtime.web';

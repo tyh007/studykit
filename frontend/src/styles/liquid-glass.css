@@ -769,6 +769,12 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Ink & Point: the one solid dot an icon may have. */
+.sk-icon svg .pt {
+  fill: var(--i-dot, currentColor);
+  stroke: none;
+}
+
 .sk-icon.sk-icon-sm { width: 16px; height: 16px; }
 .sk-icon.sk-icon-lg { width: 20px; height: 20px; }
 .sk-icon.sk-icon-xl { width: 24px; height: 24px; }
@@ -933,3 +939,19 @@
   font-size: 0.95rem;
   letter-spacing: -0.01em;
 }
+
+/* Icon gallery (development only, `?icons`) */
+.sk-icon-gallery { position: fixed; inset: 0; overflow: auto; padding: 24px max(24px, calc((100vw - 1200px) / 2)); color: var(--color-text, inherit); }
+.sk-icon-gallery__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.sk-icon-gallery__header h1 { font-size: 1.25rem; margin: 0; }
+.sk-icon-gallery__zoom { display: flex; align-items: center; gap: 24px; margin-bottom: 24px; }
+.sk-icon-gallery__canvas { position: relative; width: 240px; height: 240px; }
+.sk-icon-gallery__grid { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sk-icon-gallery__grid line { stroke: currentColor; stroke-opacity: 0.08; stroke-width: 0.04; }
+.sk-icon-gallery__safe { fill: none; stroke: var(--color-primary, #6C63FF); stroke-opacity: 0.35; stroke-width: 0.06; stroke-dasharray: 0.3 0.3; }
+.sk-icon.sk-icon-gallery__big { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sk-icon-gallery__list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.sk-icon-gallery__list button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; border-radius: 10px; border: 1px solid transparent; background: none; color: inherit; cursor: pointer; }
+.sk-icon-gallery__list button:hover, .sk-icon-gallery__list button[aria-pressed="true"] { border-color: color-mix(in srgb, currentColor 20%, transparent); }
+.sk-icon-gallery__sizes { display: flex; align-items: center; gap: 12px; }
+.sk-icon-gallery__name { font-size: 0.75rem; opacity: 0.75; }

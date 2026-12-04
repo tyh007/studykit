@@ -51,6 +51,11 @@ import { toPageRects, type PageRect } from './reader/highlightGeometry';
 import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
+import { PaneSeparator, usePaneLayout, type PaneSpec } from '../../shared/layout';
+import { useT } from '../../shared/i18n';
+
+/** The column of the page's excerpts beside the PDF (plan §3.5). */
+export const READER_EXCERPTS_PANE: PaneSpec = { id: 'reader.excerpts', defaultWidth: 260, min: 180, max: 520, collapsible: true };
 import { useResearchDeps } from './researchContext';
 import {
   captureExcerpt,
@@ -78,28 +83,11 @@ import {
   type ResearchSourceLocator,
   type Work,
 } from '../../domain/research';
+import { CloseIcon } from '../../components/ui/Icons';
 
-/** Longest excerpt kept from a selection. Longer selections are cut, and the user is told. */
-const MAX_EXCERPT_CHARS = 2000;
+import { MAX_EXCERPT_CHARS, buildPageLocator } from './reader/pageLocator';
 
-export function buildPageLocator(
-  workId: string,
-  assetId: string | undefined,
-  pageNumber: number,
-  excerpt: string,
-  rects?: readonly PageRect[],
-): ResearchSourceLocator {
-  return {
-    kind: 'paper-page',
-    workId,
-    ...(assetId ? { assetId } : {}),
-    pageNumber,
-    quoteHash: hashQuote(excerpt),
-    // Where on the page, as fractions of it, so the excerpt can be drawn back.
-    ...(rects && rects.length > 0 ? { rects } : {}),
-    capturedAt: new Date().toISOString(),
-  };
-}
+export { buildPageLocator } from './reader/pageLocator';
 
 /** The project's points (Claims), kept live. */
 function useProjectPoints(projectId: string): readonly Claim[] {
@@ -132,6 +120,8 @@ export interface ResearchReaderProps {
 }
 
 export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
+  const t = useT();
+  const [excerptsLayout, setExcerptsLayout] = usePaneLayout(READER_EXCERPTS_PANE);
   const deps = useResearchDeps();
   const [work, setWork] = React.useState<Work | null>(null);
   const [page, setPage] = React.useState(() =>
@@ -431,7 +421,9 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
           {error}
         </p>
       ) : null}
-      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+      <div
+        style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative', '--reader-excerpts-width': `${excerptsLayout.width}px` } as React.CSSProperties}
+      >
         <div ref={pdfAreaRef} data-testid="research-reader-pdf-area" style={{ flex: 1, minWidth: 0, padding: '0 1rem' }}>
           {sourceResult && sourceResult.kind === 'ok' ? (
             <PdfViewer
@@ -473,6 +465,18 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
             rendered={renderedPage}
             openId={openExcerpt}
             onOpen={setOpenExcerpt}
+            collapsed={excerptsLayout.collapsed}
+            before={
+              <PaneSeparator
+                spec={READER_EXCERPTS_PANE}
+                layout={excerptsLayout}
+                onLayout={setExcerptsLayout}
+                paneSide="right"
+                name={t('pane.readerExcerpts')}
+                {...(excerptsLayout.collapsed ? { className: 'pane-separator--edge-right' } : { controls: 'reader-page-excerpts' })}
+                testId="reader-excerpts-separator"
+              />
+            }
           />
         ) : null}
         {captured ? (
@@ -590,7 +594,7 @@ function SelectionActionBar(props: {
         data-testid="selection-action-dismiss"
         aria-label="Dismiss"
       >
-        ×
+        <CloseIcon size="sm" />
       </Button>
     </div>
   );

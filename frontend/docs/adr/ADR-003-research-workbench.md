@@ -1,7 +1,7 @@
 # ADR-003 — Research Workbench and project AI threads
 
 Date: 2026-11-25
-Status: Proposed (v0.5 P0). Product decisions confirmed in `studykit_v0.5_research_workbench_refactor_cn.md` §8. Product principles (verification ledger, structure-first thinking, zero-barrier onboarding) in `studykit_v0.5_product_strategy_cn.md`.
+Status: Proposed (v0.5 P0). **2026-12-02: the workbench shell (§1–§3, §6 panel layout) is to be superseded by the whiteboard + conversation layout (`studykit_v0.6_whiteboard_plan_cn.md`, confirmed 2026-12-02; see ADR-005-board-conversation-and-shared-sync.md). The AI thread data model (§4) and sharing rules (§5) stay and are extended into the project conversation (members + AI).** Product decisions confirmed in `studykit_v0.5_research_workbench_refactor_cn.md` §8. Product principles (verification ledger, structure-first thinking, zero-barrier onboarding) in `studykit_v0.5_product_strategy_cn.md`.
 
 ## Context
 

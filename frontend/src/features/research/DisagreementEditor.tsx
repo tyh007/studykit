@@ -27,6 +27,7 @@ import type { Disagreement, DisagreementPosition } from '../../domain/brainstorm
 import { memberName, useThinkingCollab } from './thinkingCollab';
 import type { Claim, Evidence } from '../../domain/research';
 import { Button } from '../../shared/ui/Button';
+import { CloseIcon } from '../../components/ui/Icons';
 
 export interface DisagreementEditorProps {
   readonly disagreementId: string;
@@ -340,7 +341,7 @@ function PositionCard(props: {
                   </span>
                   {props.canBack ? (
                     <button type="button" className="thinking-icon" aria-label="Remove excerpt" onClick={() => void props.onDetach(id)}>
-                      ×
+                      <CloseIcon size="sm" />
                     </button>
                   ) : null}
                 </li>
@@ -361,7 +362,7 @@ function PositionCard(props: {
                 </button>
                 {props.canBack ? (
                   <button type="button" className="thinking-icon" aria-label="Remove excerpt" onClick={() => void props.onDetach(id)}>
-                    ×
+                    <CloseIcon size="sm" />
                   </button>
                 ) : null}
               </li>

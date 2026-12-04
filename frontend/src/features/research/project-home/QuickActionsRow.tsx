@@ -8,7 +8,7 @@ export interface QuickActionsRowProps {
   readonly onOpenLibrary: () => void;
   readonly onOpenEvidence: () => void;
   readonly onOpenDesign: () => void;
-  readonly onOpenCanvas: () => void;
+  readonly onOpenBoard?: () => void;
   readonly onCreateOutput: () => void;
 }
 
@@ -37,7 +37,7 @@ export function QuickActionsRow(props: QuickActionsRowProps): React.ReactElement
           <Button variant="ghost" size="sm" onClick={props.onOpenLibrary} data-testid="project-home-action-library">Sources</Button>
           <Button variant="ghost" size="sm" onClick={props.onOpenDiscovery} data-testid="project-home-action-discovery">Search literature</Button>
           <Button variant="ghost" size="sm" onClick={props.onOpenEvidence} data-testid="project-home-action-evidence">Capture evidence</Button>
-          <Button variant="ghost" size="sm" onClick={props.onOpenCanvas}>Idea on canvas</Button>
+          {props.onOpenBoard ? <Button variant="ghost" size="sm" onClick={props.onOpenBoard} data-testid="project-home-action-board">Idea on the board</Button> : null}
           <Button variant="ghost" size="sm" onClick={props.onOpenDesign} data-testid="project-home-action-design">Develop research design</Button>
           <Button variant="ghost" size="sm" onClick={props.onCreateOutput}>Develop an output</Button>
         </div>

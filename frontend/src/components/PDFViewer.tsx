@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback, forwardRef } from 'rea
 import * as pdfjsLib from 'pdfjs-dist';
 import type { SourceDocument, SourcePage } from '../types';
 import { useStore } from '../store/useStore';
+import { ZoomInIcon, ZoomOutIcon } from './ui/Icons';
 
 // Set worker path
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -135,9 +136,9 @@ export default function PDFViewer({
           </button>
         </div>
         <div className="spacer" />
-        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom - 25)} disabled={zoom <= 25}>−</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom - 25)} disabled={zoom <= 25} aria-label="Zoom out" title="Zoom out"><ZoomOutIcon size="sm" /></button>
         <span className="text-xs text-muted" style={{ minWidth: '2.5rem', textAlign: 'center' }}>{zoom}%</span>
-        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom + 25)} disabled={zoom >= 200}>+</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom + 25)} disabled={zoom >= 200} aria-label="Zoom in" title="Zoom in"><ZoomInIcon size="sm" /></button>
       </div>
       <div className="slide-canvas-container" ref={canvasContainerRef}>
         {loading && <p className="text-sm text-muted">Loading PDF...</p>}

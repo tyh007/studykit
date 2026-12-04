@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { QuerySpec } from '../../domain/research';
-import { buildSearchClause } from './openAlexProvider';
+import { buildSearchClause, mergeWorks } from './openAlexProvider';
+import { makeWork } from '../../domain/__fixtures__/domain-fixtures';
 
 function spec(overrides: Partial<QuerySpec> = {}): QuerySpec {
   return {
@@ -40,5 +41,25 @@ describe('buildSearchClause', () => {
 
   it('returns an empty clause for an empty question and no concepts', () => {
     expect(buildSearchClause(spec({ question: '   ' }))).toBe('');
+  });
+});
+
+describe('mergeWorks publication details', () => {
+  it('keeps what the Work has (and its source) and fills the gaps from the import', () => {
+    const at = '2026-12-04T00:00:00.000Z';
+    const existing = makeWork({
+      pages: '11-21',
+      metadataProvenance: { ...makeWork().metadataProvenance, pages: { providerId: 'user', at } },
+    });
+    const incoming = makeWork({
+      workType: 'journal-article',
+      volume: '12',
+      pages: '10-20',
+      metadataProvenance: { ...makeWork().metadataProvenance, workType: { providerId: 'openalex', at }, volume: { providerId: 'openalex', at }, pages: { providerId: 'openalex', at } },
+    });
+    const { work } = mergeWorks(existing, incoming);
+    expect(work).toMatchObject({ pages: '11-21', volume: '12', workType: 'journal-article' });
+    expect(work.metadataProvenance.pages?.providerId).toBe('user');
+    expect(work.metadataProvenance.volume?.providerId).toBe('openalex');
   });
 });

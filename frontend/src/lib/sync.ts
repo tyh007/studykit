@@ -7,6 +7,21 @@ let pushTimer: ReturnType<typeof setInterval> | null = null;
 let deviceRegistered = false;
 let currentWorkspaceId: string | null = null;
 
+// The pull cursor is the server's `s:<server_seq>`, one per
+// workspace. It only ever comes from a pull response: the
+// device's own sequence numbers say nothing about what other
+// devices have pushed.
+const CURSOR_PREFIX = 'studykit_sync_cursor:';
+const MAX_PULL_PAGES = 50;
+
+function getPullCursor(workspaceId: string): string {
+  return localStorage.getItem(CURSOR_PREFIX + workspaceId) || '0';
+}
+
+function setPullCursor(workspaceId: string, cursor: string): void {
+  localStorage.setItem(CURSOR_PREFIX + workspaceId, cursor);
+}
+
 /**
  * Set the sync status indicator.
  * Used by NoteEditor and other components to show save state.
@@ -40,8 +55,39 @@ async function registerDevice(): Promise<boolean> {
   }
 }
 
+type PushStatus = 'applied' | 'duplicate' | 'conflict' | 'rejected' | 'failed';
+
+/** Ops still to send: not yet accepted, and not set aside. */
+function isPending(op: SyncOperation): boolean {
+  return !op.applied_at && !op.sync_state;
+}
+
+/**
+ * Ops the server would not take as sent (a version conflict
+ * or a malformed op). They stay on this device, never
+ * re-sent automatically, until someone resolves them.
+ */
+export async function listUnsyncedOperations(workspaceId: string): Promise<SyncOperation[]> {
+  return db.syncOperations
+    .where('workspace_id')
+    .equals(workspaceId)
+    .filter((op) => !op.applied_at && !!op.sync_state)
+    .toArray();
+}
+
+function describeConflict(c: { server_version?: number; client_version?: number } | undefined): string {
+  if (!c || c.server_version === undefined) return 'conflict';
+  return `server has version ${c.server_version}; this change was made on version ${c.client_version ?? '?'}`;
+}
+
 /**
  * Push pending sync operations to the server.
+ *
+ * Only ops the server reports as stored are marked
+ * `applied_at`. A conflict or rejection is kept with the
+ * reason (`sync_state`, `sync_error`); a server error or an
+ * op the server never answered for stays pending and is
+ * sent again next round.
  */
 async function pushOperations(): Promise<void> {
   const store = useStore.getState();
@@ -56,18 +102,17 @@ async function pushOperations(): Promise<void> {
     const pendingOps = await db.syncOperations
       .where('workspace_id')
       .equals(workspaceId)
-      .filter((op: any) => !op.applied_at)
+      .filter(isPending)
       .toArray();
 
-    if (pendingOps.length === 0) return;
-
-    // Get last known server cursor from localStorage
-    const lastCursor = localStorage.getItem('studykit_sync_cursor') || '0';
+    if (pendingOps.length === 0) {
+      if ((await listUnsyncedOperations(workspaceId)).length > 0) store.setSyncStatus('error');
+      return;
+    }
 
     const result = await syncApi.push({
       workspace_id: workspaceId,
       device_id: deviceId,
-      last_seen_server_cursor: lastCursor,
       operations: pendingOps.map((op: any) => ({
         id: op.id,
         sequence_number: op.sequence_number,
@@ -79,22 +124,43 @@ async function pushOperations(): Promise<void> {
       })),
     });
 
-    // Mark pushed operations as applied
+    const sent = new Set(pendingOps.map((op) => op.id));
+    const status = new Map<string, PushStatus>();
+    for (const r of result.results ?? []) {
+      if (r && sent.has(r.operation_id)) status.set(r.operation_id, r.status);
+    }
+    const conflictById = new Map((result.conflicts ?? []).map((c: any) => [c.operation_id, c]));
+    const rejectedById = new Map((result.rejected ?? []).map((r: any) => [r.operation_id, r]));
+
+    const now = new Date().toISOString();
+    let retry = 0;
     for (const op of pendingOps) {
-      await db.syncOperations.update(op.id, { applied_at: new Date().toISOString() });
+      switch (status.get(op.id)) {
+        case 'applied':
+        case 'duplicate':
+          await db.syncOperations.update(op.id, { applied_at: now, sync_state: undefined, sync_error: undefined });
+          break;
+        case 'conflict':
+          await db.syncOperations.update(op.id, { sync_state: 'conflict', sync_error: describeConflict(conflictById.get(op.id)) });
+          break;
+        case 'rejected':
+          await db.syncOperations.update(op.id, { sync_state: 'rejected', sync_error: rejectedById.get(op.id)?.error ?? 'rejected' });
+          break;
+        default:
+          // 'failed' or no answer: leave it pending.
+          retry += 1;
+      }
     }
 
-    // Update server cursor
-    if (result.server_cursor) {
-      localStorage.setItem('studykit_sync_cursor', result.server_cursor);
-    }
+    // No cursor update here: the pull cursor only moves when
+    // this device has actually received the ops before it.
 
-    // Handle conflicts
-    if (result.conflicts && result.conflicts.length > 0) {
-      console.warn('Sync conflicts detected:', result.conflicts);
+    const kept = await listUnsyncedOperations(workspaceId);
+    if (kept.length > 0) {
+      console.warn('Sync: changes the server did not accept are kept on this device:', kept.map((op) => op.id));
       store.setSyncStatus('error');
     } else {
-      store.setSyncStatus('synced');
+      store.setSyncStatus(retry > 0 ? 'pending' : 'synced');
     }
   } catch (err) {
     console.warn('Sync push failed:', (err as Error)?.message);
@@ -113,42 +179,44 @@ async function pullOperations(): Promise<void> {
   if (!workspaceId || !token || !deviceRegistered) return;
 
   try {
-    const lastCursor = localStorage.getItem('studykit_sync_cursor') || '0';
-
-    const result = await syncApi.pull(workspaceId, lastCursor);
-
-    // Update server cursor
-    if (result.server_cursor && result.server_cursor !== lastCursor) {
-      localStorage.setItem('studykit_sync_cursor', result.server_cursor);
-    }
-
-    // Apply remote operations to local Dexie
-    for (const op of result.operations) {
-      await applyRemoteOperation(op);
-    }
-
-    // Record pulled operations locally to avoid re-pulling
-    for (const op of result.operations) {
-      const exists = await db.syncOperations.get(op.id);
-      if (!exists) {
-        await db.syncOperations.add({
-          id: op.id,
-          workspace_id: op.workspace_id,
-          device_id: op.device_id,
-          sequence_number: op.sequence_number,
-          target_table: op.target_table,
-          target_id: op.target_id,
-          operation_type: op.operation_type,
-          patch_json: op.patch_json,
-          base_version: op.base_version,
-          created_at: op.created_at,
-          applied_at: op.applied_at,
-        } as any);
-      }
+    for (let page = 0; page < MAX_PULL_PAGES; page += 1) {
+      const result = await syncApi.pull(workspaceId, getPullCursor(workspaceId));
+      await applyPulledPage(result.operations);
+      // Saved only after the page is applied, so a failure
+      // part-way re-pulls the page instead of skipping it.
+      if (result.server_cursor) setPullCursor(workspaceId, result.server_cursor);
+      if (!result.has_more) break;
     }
   } catch (err) {
     // Silent fail for pull — it's not critical
     console.debug('Sync pull skipped (offline or not ready)');
+  }
+}
+
+async function applyPulledPage(operations: any[]): Promise<void> {
+  // Apply remote operations to local Dexie
+  for (const op of operations) {
+    await applyRemoteOperation(op);
+  }
+
+  // Record pulled operations locally to avoid re-pulling
+  for (const op of operations) {
+    const exists = await db.syncOperations.get(op.id);
+    if (!exists) {
+      await db.syncOperations.add({
+        id: op.id,
+        workspace_id: op.workspace_id,
+        device_id: op.device_id,
+        sequence_number: op.sequence_number,
+        target_table: op.target_table,
+        target_id: op.target_id,
+        operation_type: op.operation_type,
+        patch_json: op.patch_json,
+        base_version: op.base_version,
+        created_at: op.created_at,
+        applied_at: op.applied_at,
+      } as any);
+    }
   }
 }
 
@@ -309,5 +377,13 @@ export async function triggerSync(workspaceId: string): Promise<void> {
     await pullOperations();
   }
 
-  store.setSyncStatus('synced');
+  // Keep what the push found (error / offline / still sending).
+  if (useStore.getState().syncStatus === 'pending' && deviceRegistered) {
+    const stillPending = await db.syncOperations
+      .where('workspace_id')
+      .equals(workspaceId)
+      .filter(isPending)
+      .count();
+    if (stillPending === 0) store.setSyncStatus('synced');
+  }
 }

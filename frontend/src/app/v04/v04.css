@@ -44,7 +44,7 @@
 }
 
 .v04-entry-error {
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.85rem;
 }
 
@@ -292,7 +292,7 @@
 
 .v04-workspace-sidebar-action [role='alert'] {
   margin: 0.5rem 0 0;
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.75rem;
 }
 
@@ -420,7 +420,7 @@
   justify-content: flex-end;
 }
 .v04-inline-form [role='alert'] {
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.75rem;
   margin: 0;
 }
@@ -489,7 +489,7 @@
   font: inherit;
 }
 .v04-course-home-start-error {
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.85rem;
   margin: 0.5rem 0 0 0;
 }
@@ -548,6 +548,11 @@
   .v04-workspace-layout {
     grid-template-columns: 10.5rem minmax(0, 1fr);
   }
+
+  /* The workbench has no navigation column at any width. */
+  .v04-workspace-layout--workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Embedded `<StudyKitAppContent mode="embedded">` no longer
@@ -591,7 +596,7 @@
 
 .v04-header-error {
   max-width: 18rem;
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.75rem;
 }
 
@@ -661,4 +666,42 @@
   border: 1px solid var(--color-border);
   border-radius: 0.65rem;
   background: var(--color-surface);
+}
+
+/* Interface language (v0.6 §3.5): a quiet native select that sits
+ * beside the theme switch and matches the ghost icon buttons. */
+.sk-language-select {
+  appearance: none;
+  font: inherit;
+  font-size: 0.8rem;
+  height: 28px;
+  max-width: 11rem;
+  padding: 0 1.4rem 0 0.55rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) right 0.62rem top 50% / 4px 4px no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentColor 50%) right 0.38rem top 50% / 4px 4px no-repeat,
+    transparent;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.sk-language-select:hover {
+  background-color: var(--glass-liquid-2);
+  color: var(--text-primary);
+}
+.sk-language-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.v04-entry-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+@media (max-width: 1080px) {
+  .v04-header .sk-language-select {
+    max-width: 8.75rem;
+  }
 }

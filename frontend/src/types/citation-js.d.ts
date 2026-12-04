@@ -8,6 +8,7 @@ declare module '@citation-js/core' {
       get(name: string): {
         styles?: { add(name: string, xml: string): void };
         templates?: { add(name: string, xml: string): void };
+        locales?: { add(name: string, xml: string): void; has(name: string): boolean; get(name: string): string };
       };
     };
   };

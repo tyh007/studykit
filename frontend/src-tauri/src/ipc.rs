@@ -338,6 +338,28 @@ fn validate_domain_pair(
             entity_type,
             "view" | "free_node" | "placement" | "relation" | "lineage"
         ),
+        // v0.6 board (ADR-005 §4): one small record per card, so a large
+        // board never approaches the per-record size limit. The
+        // conversation, decisions, skills and memory (plan §7.2, §7.7)
+        // share the namespace so one transaction can write a message's
+        // mark and its card together.
+        "board" => matches!(
+            entity_type,
+            "board"
+                | "item"
+                | "free_card"
+                | "group"
+                | "link"
+                | "snapshot"
+                | "conversation"
+                | "message"
+                | "mark"
+                | "draft_outcome"
+                | "verdict"
+                | "decision"
+                | "skill"
+                | "memory"
+        ),
         "legacy" => matches!(
             entity_type,
             "module"
@@ -752,6 +774,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn board_allowlist_accepts_board_types_only_in_board_namespace() {
+        for entity_type in [
+            "board",
+            "item",
+            "free_card",
+            "group",
+            "link",
+            "snapshot",
+            "conversation",
+            "message",
+            "mark",
+            "draft_outcome",
+            "verdict",
+            "decision",
+            "skill",
+            "memory",
+        ] {
+            assert!(
+                validate_domain_pair("board", entity_type).is_ok(),
+                "expected board/{entity_type} to be allowed",
+            );
+            for namespace in ["study", "research", "canvas", "legacy"] {
+                // `research/link` is the research relation (supports /
+                // contradicts / qualifies), a different record that
+                // happens to share the name.
+                if namespace == "research" && entity_type == "link" {
+                    continue;
+                }
+                assert!(
+                    validate_domain_pair(namespace, entity_type).is_err(),
+                    "expected {namespace}/{entity_type} to be rejected",
+                );
+            }
+        }
+        assert!(validate_domain_pair("board", "claim").is_err());
+        assert!(validate_domain_pair("board", "").is_err());
     }
 
     #[test]

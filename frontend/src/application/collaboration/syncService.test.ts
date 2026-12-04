@@ -46,7 +46,10 @@ import { MemoryResearchRepository } from '../research/researchRepository';
 import type { Comment, Collaborator, Conflict } from '../../domain/collaboration';
 import { createProject } from '../research/researchUseCases';
 import { createTask } from '../research/researchDesignUseCases';
-import { __resetCursorsForTests, getCursor, setCursor } from './syncService';
+import { __resetCursorsForTests, enqueueOp, getCursor, setCursor } from './syncService';
+import { EntitySync } from '../sync/entitySync';
+import type { EntitySnapshot } from '../../lib/collab-api';
+import { makeClaim } from '../../domain/__fixtures__/domain-fixtures';
 
 // ---------------------------------------------------------------------------
 // In-process gateway: stores ops in memory; no
@@ -79,18 +82,16 @@ class MemoryCollabGateway implements CollabGateway {
     return { accepted: acc, rejected: [] };
   }
 
+  // Mirrors the server: ops are numbered in the order they
+  // arrive and the cursor is `s:<seq>`, never a timestamp.
   async pullOps(input: { clientId: string; projectId: string; since: string | null; limit?: number }): Promise<PullResult> {
-    const sinceMs = input.since ? Number(input.since.split(':')[0]) : 0;
-    const filtered = this.ops
-      .filter((op) => op.projectId === input.projectId)
-      .filter((op) => Date.parse(op.createdAt) > sinceMs)
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-    const limit = input.limit ?? 200;
-    const slice = filtered.slice(0, limit);
-    const cursor = slice.length > 0
-      ? `${Date.parse(slice[slice.length - 1]!.createdAt)}:${slice[slice.length - 1]!.id}`
-      : (input.since ?? '');
-    return { ops: slice, cursor };
+    const sinceSeq = input.since?.startsWith('s:') ? Number(input.since.slice(2)) : 0;
+    const numbered = this.ops
+      .map((op, i) => ({ op, seq: i + 1 }))
+      .filter(({ op, seq }) => op.projectId === input.projectId && seq > sinceSeq);
+    const slice = numbered.slice(0, input.limit ?? 200);
+    const last = slice[slice.length - 1];
+    return { ops: slice.map(({ op }) => op), cursor: `s:${last ? last.seq : sinceSeq}` };
   }
 }
 
@@ -309,6 +310,45 @@ describe('syncService — outbox → gateway → inbox', () => {
     expect(cursor).not.toBeNull();
   });
 
+  it('an op made offline earlier but pushed later is still applied (cursor comes from the server)', async () => {
+    const gateway = new MemoryCollabGateway();
+    const collab = new MemoryCollaborationRepository();
+    const research = new MemoryResearchRepository();
+    await createProject(research, {
+      name: 'Sync test project',
+      kind: 'empirical',
+      container: { workspaceId: null, mode: 'research', kind: 'project', id: PROJECT },
+      idFactory: () => PROJECT,
+    });
+    const deps = buildSyncDeps({ gateway, collab, research, localUserId: LOCAL_USER });
+    const comment = (id: string, at: string): CollabOp => ({
+      id: `op_${id}`,
+      clientId: 'cli_u-remote',
+      projectId: PROJECT,
+      kind: 'comment-posted',
+      payload: JSON.stringify({
+        id, projectId: PROJECT, targetKind: 'project', targetId: PROJECT,
+        threadId: id, parentId: null, authorId: 'u-remote', authorDisplayName: 'Remote',
+        authorType: 'user', body: id, mentions: [], resolvedAt: null, resolvedBy: null,
+        version: 1, createdAt: at, updatedAt: at,
+      } satisfies Comment),
+      createdAt: at,
+    });
+
+    // The laptop's 10:30 op reaches the server first.
+    gateway.ops.push(comment('cmt_laptop', '2026-12-02T10:30:00.000Z'));
+    await pullAndApply(deps, PROJECT);
+    expect(getCursor(PROJECT)).toBe('s:1');
+
+    // A phone that was offline since 10:00 pushes afterwards.
+    gateway.ops.push(comment('cmt_phone', '2026-12-02T10:00:00.000Z'));
+    const pulled = await pullAndApply(deps, PROJECT);
+    expect(pulled.applied).toBe(1);
+    const ids = (await collab.listComments({ projectId: PROJECT })).map((c) => c.id);
+    expect(ids).toContain('cmt_phone');
+    expect(getCursor(PROJECT)).toBe('s:2');
+  });
+
   it('re-running tick is a no-op when the outbox is empty and the cursor is current', async () => {
     const gateway = new MemoryCollabGateway();
     const collab = new MemoryCollaborationRepository();
@@ -507,5 +547,62 @@ describe('syncService — setCursor / getCursor', () => {
   it('setCursor then getCursor round-trips', () => {
     setCursor('p_x', '1700000000000:op_a');
     expect(getCursor('p_x')).toBe('1700000000000:op_a');
+  });
+});
+
+describe('syncService — v0.6 W3 shared records', () => {
+  function entityGateway() {
+    const gateway = new MemoryCollabGateway() as MemoryCollabGateway & {
+      getEntities: (input: { projectId: string }) => Promise<EntitySnapshot>;
+    };
+    gateway.getEntities = async () => ({
+      entities: [{ type: 'research/claim', id: 'cl-old', payload: JSON.stringify(makeClaim({ id: 'cl-old', projectId: PROJECT })), rev: 1, createdByUserId: 'u-x', lastActorUserId: 'u-x' }],
+      removed: [],
+      cursor: 's:1',
+      head: { seq: 1, hash: 'h', verifiedFrom: 1, genesis: 'g' },
+    });
+    return gateway;
+  }
+
+  it('starting over: loads the current state, skips history already in it, applies what came after', async () => {
+    const gateway = entityGateway();
+    const research = new MemoryResearchRepository();
+    const entities = new EntitySync();
+    entities.setTargets({ research });
+    const deps = { ...buildSyncDeps({ gateway, collab: new MemoryCollaborationRepository(), research, localUserId: LOCAL_USER }), entities };
+    const op = (id: string, claimId: string, title: string) => ({
+      id,
+      clientId: 'cli_remote',
+      projectId: PROJECT,
+      kind: 'entity-saved' as const,
+      payload: JSON.stringify({ type: 'research/claim', entity: makeClaim({ id: claimId, projectId: PROJECT, title }) }),
+      createdAt: '2026-12-04T10:00:00.000Z',
+    });
+    // seq 1 is in the snapshot (an older title); seq 2 is new.
+    gateway.ops.push(op('o1', 'cl-old', 'stale title'), op('o2', 'cl-new', 'new point'));
+    const pullOps = gateway.pullOps.bind(gateway);
+    gateway.pullOps = async (input) => {
+      const r = await pullOps(input);
+      return { ...r, ops: r.ops.map((o) => ({ ...o, seq: gateway.ops.indexOf(o) + 1 })) };
+    };
+    await pullAndApply(deps, PROJECT);
+    expect((await research.getClaim('cl-old'))?.title).toBe(makeClaim().title);
+    expect((await research.getClaim('cl-new'))?.title).toBe('new point');
+  });
+
+  it('a shared-record write the server refuses by rule is settled, not retried forever', async () => {
+    const gateway = new MemoryCollabGateway();
+    const deps = { ...buildSyncDeps({ gateway, collab: new MemoryCollaborationRepository(), research: new MemoryResearchRepository(), localUserId: LOCAL_USER }), entities: new EntitySync() };
+    await enqueueOp({ projectId: PROJECT, kind: 'entity-saved', payload: { type: 'board/free_card', entity: { id: 'fc1' } } });
+    await enqueueCommentPosted(PROJECT, { id: 'cmt_r', projectId: PROJECT } as Comment);
+    gateway.pushOps = async (input) => ({ accepted: [], rejected: input.ops.map((o) => ({ id: o.id, reason: 'role viewer cannot add board/free_card' })) });
+    await drainOutbox(deps, PROJECT);
+    const rows = await db.collabOutbox.where('projectId').equals(PROJECT).toArray();
+    const entity = rows.find((r) => r.kind === 'entity-saved')!;
+    const comment = rows.find((r) => r.kind === 'comment-posted')!;
+    expect(entity.syncedAt).not.toBeNull();
+    expect(entity.lastError).toMatch(/viewer/);
+    // An old kind keeps its retry behaviour.
+    expect(comment.syncedAt).toBeNull();
   });
 });

@@ -31,9 +31,12 @@ import { zoteroApi } from '../../lib/literature-api';
 import {
   canonicaliseDoi,
   makeWorkIdFromIdentifiers,
+  MAX_PUBLICATION_FIELD_LENGTH,
   nowIso,
+  workTypeFromCsl,
   type Work,
   type WorkAsset,
+  type WorkPublicationField,
 } from '../../domain/research';
 import type { ResearchRepository } from './researchRepository';
 
@@ -109,9 +112,26 @@ function makeId(idFactory: (() => string) | undefined, prefix: string): string {
  * payload is loose (any of DOI, ISBN, title, etc.);
  * we look up the strongest identifier we can find.
  */
+interface ZoteroWorkFields {
+  readonly title: string;
+  readonly authors: string[];
+  readonly year?: number;
+  readonly venue?: string;
+  readonly doi: string | null;
+  readonly abstract?: string;
+  /** Type and publication details, from the item's CSL data. */
+  readonly details: Pick<Work, 'workType' | WorkPublicationField>;
+}
+
+function cslText(csl: Record<string, unknown>, key: string): string | undefined {
+  const value = csl[key];
+  const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+  return text && text.length <= MAX_PUBLICATION_FIELD_LENGTH ? text : undefined;
+}
+
 function citationToWorkFields(
   item: Record<string, unknown>,
-): { title: string; authors: string[]; year?: number; venue?: string; doi: string | null; abstract?: string } | null {
+): ZoteroWorkFields | null {
   const title = typeof item.title === 'string' ? item.title.trim() : '';
   if (title.length === 0) return null;
   const authors = Array.isArray(item.creators_json)
@@ -125,10 +145,27 @@ function citationToWorkFields(
         .filter((s) => s.length > 0)
     : [];
   const year = typeof item.issued_year === 'number' ? item.issued_year : undefined;
-  const venue = typeof item.publisher === 'string' ? item.publisher.trim() : undefined;
+  const csl = typeof item.csl_json === 'object' && item.csl_json !== null ? (item.csl_json as Record<string, unknown>) : {};
+  const hasCsl = Object.keys(csl).length > 0;
+  const workType = workTypeFromCsl(cslText(csl, 'type')) ?? workTypeFromCsl(typeof item.item_type === 'string' ? item.item_type : undefined);
+  const publisher = cslText(csl, 'publisher') ?? (typeof item.publisher === 'string' && item.publisher.trim() ? item.publisher.trim() : undefined);
+  // The venue is the journal or the book a chapter is in. Without CSL data only the
+  // publisher is known, which older imports used as the venue; keep doing that then.
+  const venue = cslText(csl, 'container-title') ?? (hasCsl ? undefined : publisher);
+  const details: { -readonly [K in 'workType' | WorkPublicationField]?: Work[K] } = {};
+  if (workType) details.workType = workType;
+  const volume = cslText(csl, 'volume');
+  const issue = cslText(csl, 'issue');
+  const pages = cslText(csl, 'page');
+  const place = cslText(csl, 'publisher-place');
+  if (volume) details.volume = volume;
+  if (issue) details.issue = issue;
+  if (pages) details.pages = pages;
+  if (publisher && (hasCsl || workType)) details.publisher = publisher;
+  if (place) details.publisherPlace = place;
   const doi = canonicaliseDoi(typeof item.doi === 'string' ? item.doi : null) ?? null;
   const abstract = typeof item.abstract === 'string' ? item.abstract : undefined;
-  return { title, authors, ...(year !== undefined ? { year } : {}), ...(venue ? { venue } : {}), doi, ...(abstract ? { abstract } : {}) };
+  return { title, authors, ...(year !== undefined ? { year } : {}), ...(venue ? { venue } : {}), doi, ...(abstract ? { abstract } : {}), details };
 }
 
 export async function importFromZotero(
@@ -184,6 +221,8 @@ export async function importFromZotero(
       existing += 1;
       const alreadyOnProject = existingWork.projectIds.includes(input.projectId);
       work = {
+        // Details the Work lacks are filled from Zotero; what it has stays.
+        ...fields.details,
         ...existingWork,
         projectIds: alreadyOnProject
           ? existingWork.projectIds
@@ -200,7 +239,9 @@ export async function importFromZotero(
         ...(fields.year !== undefined ? { year: fields.year } : {}),
         ...(fields.venue ? { venue: fields.venue } : {}),
         ...(fields.abstract ? { abstract: fields.abstract } : {}),
+        ...fields.details,
         metadataProvenance: {
+          ...Object.fromEntries(Object.keys(fields.details).map((k) => [k, { providerId: 'zotero', at: nowIso() }])),
           title: { providerId: 'zotero', at: nowIso() },
           authors: { providerId: 'zotero', at: nowIso() },
           ...(fields.year !== undefined ? { year: { providerId: 'zotero', at: nowIso() } } : {}),

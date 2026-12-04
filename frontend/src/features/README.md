@@ -6,13 +6,16 @@ UI for one product surface. Future packets will add:
 - `features/study/` — Course / Lecture / Review.
 - `features/research/` — Project / Library / Evidence / Output.
 - `features/reader/` — Shared source reader used by both modes.
-- `features/canvas/` — Cognitive canvas adapter (WP-06).
+- `features/board/` — The project board (v0.6).
+- `features/conversation/` — The conversation beside the board (v0.6).
 - `features/review/` — Active recall queue.
 - `features/ai/` — Intent Capsule, Action Registry, Draft Layer
   (WP-03).
 
-Since v0.5 P7b the old literature canvas is gone; the engine parts the
-cognitive canvas needs live in `features/canvas/surface/`.
+Since v0.5 P7b the old literature canvas is gone, and since v0.6 the
+cognitive canvas (React Flow) is gone too: old canvases are brought
+onto the board by `application/board/migrateToBoard`, which still reads
+the canvas store (`repositories/canvas`).
 
 ## Import rules
 
@@ -23,8 +26,7 @@ choice or to a specific platform runtime.
 - `features/*` MAY import from `domain/*`, `repositories/*`,
   `application/*`, `shared/*`.
 - `features/*` MAY import from legacy `components/*` **only from
-  the dedicated legacy-adapter slice** (e.g. `features/canvas/`
-  when WP-06 lands). The rest of `features/*` MUST NOT reach into
+  the dedicated legacy-adapter slice** (none at present). The rest of `features/*` MUST NOT reach into
   `components/` directly.
 - `features/*` MUST NOT import from `platforms/`. The composition
   root (`app/`) binds a platform adapter; a feature never picks

@@ -105,6 +105,10 @@ import {
   exportCitationsRis,
   formatCitationsWithCsl,
   type CitationStyle,
+  type CitationLanguage,
+  CITATION_LANGUAGES,
+  CITATION_LANGUAGE_NAMES,
+  DEFAULT_CITATION_LANGUAGE,
   type FormattedCitations,
 } from '../../application/output/citationFormatting';
 import {
@@ -117,6 +121,7 @@ import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
 import { Input } from '../../shared/ui/Input';
 import { OutputAiDraftPanel } from './output/OutputAiDraftPanel';
+import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon } from '../../components/ui/Icons';
 
 // ---------------------------------------------------------------------------
 // Public surface
@@ -151,6 +156,8 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
   const [saveState, setSaveState] = React.useState<'idle' | 'pending' | 'error'>('idle');
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [citationStyle, setCitationStyle] = React.useState<CitationStyle>('apa');
+  // The manuscript's language for citations; independent of the interface language.
+  const [citationLanguage, setCitationLanguage] = React.useState<CitationLanguage>(DEFAULT_CITATION_LANGUAGE);
   const [formattedCitations, setFormattedCitations] = React.useState<FormattedCitations | null>(null);
 
   // Live subscription: refresh on every commit.
@@ -322,7 +329,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           onClick={() => props.onBackToProject(props.projectId)}
           aria-label="Back to project"
         >
-          ← Project
+          <BackIcon size="sm" /> Project
         </Button>
         {/* The title takes the free width; the buttons wrap below it in a narrow window
             instead of squeezing the title onto several lines (v0.5 alpha walkthrough). */}
@@ -358,10 +365,33 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
         </Button>
         <Button variant="ghost" size="sm" onClick={() => void downloadExport('bibtex')} data-testid="output-export-bibtex">BibTeX</Button>
         <Button variant="ghost" size="sm" onClick={() => void downloadExport('ris')} data-testid="output-export-ris">RIS</Button>
-        <select value={citationStyle} onChange={(event) => setCitationStyle(event.target.value as CitationStyle)} aria-label="Citation style">
+        <select
+          value={citationStyle}
+          onChange={(event) => {
+            const next = event.target.value as CitationStyle;
+            setCitationStyle(next);
+            // GB/T 7714 is written in Chinese; the language can still be changed afterwards.
+            if (next === 'gb-t-7714-author-date') setCitationLanguage('zh-CN');
+          }}
+          aria-label="Citation style"
+          data-testid="output-citation-style"
+        >
           <option value="apa">APA 7</option>
           <option value="mla">MLA 9</option>
           <option value="chicago-author-date">Chicago author-date</option>
+          <option value="gb-t-7714-author-date" lang="zh-CN">GB/T 7714—2015（著者-出版年）</option>
+        </select>
+        <select
+          value={citationLanguage}
+          onChange={(event) => setCitationLanguage(event.target.value as CitationLanguage)}
+          aria-label="Citation language"
+          data-testid="output-citation-language"
+        >
+          {CITATION_LANGUAGES.map((lang) => (
+            <option key={lang} value={lang} lang={lang}>
+              {CITATION_LANGUAGE_NAMES[lang]}
+            </option>
+          ))}
         </select>
         <Button
           variant="ghost"
@@ -369,7 +399,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           data-testid="output-preview-bibliography"
           onClick={() => {
             setSaveState('pending');
-            void formatCitationsWithCsl(exportOutputCslJson({ citations, works }), citationStyle)
+            void formatCitationsWithCsl(exportOutputCslJson({ citations, works }), citationStyle, citationLanguage)
               .then((result) => {
                 setFormattedCitations(result);
                 setSaveState('idle');
@@ -619,7 +649,7 @@ function SectionsPanel(props: {
                 void props.onReorderSection(ordered.map((x) => x.id));
               }}
             >
-              ↑
+              <ArrowUpIcon size="sm" />
             </Button>
             <Button
               variant="ghost"
@@ -633,7 +663,7 @@ function SectionsPanel(props: {
                 void props.onReorderSection(ordered.map((x) => x.id));
               }}
             >
-              ↓
+              <ArrowDownIcon size="sm" />
             </Button>
             <span style={{ flex: 1 }}>{s.title}</span>
             <Button
@@ -642,7 +672,7 @@ function SectionsPanel(props: {
               aria-label={`Delete ${s.title}`}
               onClick={() => void props.onDeleteSection(s.id)}
             >
-              ×
+              <CloseIcon size="sm" />
             </Button>
           </li>
         ))}
@@ -987,7 +1017,7 @@ function StatementControls(props: {
         onClick={props.onMoveUp}
         data-testid="output-statement-move-up"
       >
-        ↑
+        <ArrowUpIcon size="sm" />
       </Button>
       <Button
         variant="ghost"
@@ -997,7 +1027,7 @@ function StatementControls(props: {
         onClick={props.onMoveDown}
         data-testid="output-statement-move-down"
       >
-        ↓
+        <ArrowDownIcon size="sm" />
       </Button>
       <Button
         variant="ghost"
@@ -1142,7 +1172,7 @@ function SupportsRow(props: {
                   {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
                 </button>
                 <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
-                  ×
+                  <CloseIcon size="sm" />
                 </Button>
               </Pill>
             );
@@ -1161,7 +1191,7 @@ function SupportsRow(props: {
                 {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
               </button>
               <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
-                ×
+                <CloseIcon size="sm" />
               </Button>
             </Pill>
           );
@@ -1232,7 +1262,7 @@ function CitationsRow(props: {
                 @{citation.citeKey} · {work?.title ?? 'Missing Work'} · {audit.state}
               </button>
               <Button variant="ghost" size="sm" aria-label="Remove citation" onClick={() => void props.onRemove(citation.id)}>
-                ×
+                <CloseIcon size="sm" />
               </Button>
               {props.onVerify && work ? (
                 <Button

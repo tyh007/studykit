@@ -15,8 +15,6 @@ import '../../features/research/research.css';
 import { isFeatureEnabled } from '../feature-flags';
 import { locationStore, useLocation } from './locationStore';
 import { makeAppLocation } from '../../domain/workspace';
-import type { CanvasObjectRef } from '../../domain/canvas';
-import { useCanvasRuntime } from './canvasWiringContext';
 import { useResearchDeps } from '../../features/research/researchContext';
 import { Workbench, type EditorDefinition } from '../../features/workbench/Workbench';
 import { useWorkbenchState, type WorkbenchController } from '../../features/workbench/useWorkbenchState';
@@ -35,12 +33,20 @@ import { thinkingAccess } from '../../application/research/thinkingSync';
 import { ThinkingCollabProvider, type ThinkingCollab } from '../../features/research/thinkingCollab';
 import { openDisagreement, startBrainstorm } from '../../application/research/brainstorm';
 import type { Disagreement } from '../../domain/brainstorm';
+import { BackIcon } from '../../components/ui/Icons';
+import { useT } from '../../shared/i18n';
+import { BoardEditor } from './BoardEditor';
+import { isBoardEnabled } from './boardWiring';
+import { BrainstormOnBoard } from './BrainstormOnBoard';
+import { CONVERSATION_NARROW_QUERY, ConversationToggle } from './ConversationToggle';
 
 const ProjectHome = React.lazy(() => import('../../features/research/ProjectHome').then((m) => ({ default: m.ProjectHome })));
 const Sources = React.lazy(() => import('../../features/research/Sources').then((m) => ({ default: m.Sources })));
 const Discovery = React.lazy(() => import('../../features/research/Discovery').then((m) => ({ default: m.Discovery })));
 const ResearchReader = React.lazy(() => import('../../features/research/ResearchReader').then((m) => ({ default: m.ResearchReader })));
 const EvidenceWorkspace = React.lazy(() => import('../../features/research/EvidenceWorkspace').then((m) => ({ default: m.EvidenceWorkspace })));
+// v0.6: where the board is on, the right side is the project's conversation (plan §4).
+const ConversationAside = React.lazy(() => import('./ConversationAside'));
 const ProjectAiPanel = React.lazy(() => import('../../features/research/ProjectAiPanel').then((m) => ({ default: m.ProjectAiPanel })));
 const BrainstormEditor = React.lazy(() => import('../../features/research/BrainstormEditor').then((m) => ({ default: m.BrainstormEditor })));
 const DisagreementEditor = React.lazy(() => import('../../features/research/DisagreementEditor').then((m) => ({ default: m.DisagreementEditor })));
@@ -55,7 +61,6 @@ const ArgumentEditor = React.lazy(() => import('../../features/research/Argument
 const OutputWorkspace = React.lazy(() => import('../../features/research/OutputWorkspace').then((m) => ({ default: m.OutputWorkspace })));
 const DesignWorkspace = React.lazy(() => import('../../features/research/DesignWorkspace').then((m) => ({ default: m.DesignWorkspace })));
 const TaskDetail = React.lazy(() => import('../../features/research/TaskDetail').then((m) => ({ default: m.TaskDetail })));
-const CognitiveCanvasView = React.lazy(() => import('../../features/canvas/CognitiveCanvasView').then((m) => ({ default: m.CognitiveCanvasView })));
 
 interface ProjectIndex {
   readonly loaded: boolean;
@@ -150,7 +155,6 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
   // one-shot requests, not something to restore after a reload.
   const controller = useWorkbenchState(projectId, { transientParams: TRANSIENT_PARAMS });
   const index = useProjectIndex(projectId);
-  const canvasRuntime = useCanvasRuntime();
   const { state } = controller;
 
   // URL ⇄ tabs. The URL always names the active editor
@@ -200,7 +204,6 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
 
   const open = React.useCallback(
     (input: EditorInput) => {
-      if (input.kind === 'canvas') controller.reveal('canvas');
       if (input.kind === 'design') controller.reveal('design');
       if (input.kind === 'task') controller.reveal('tasks');
       controller.open(input);
@@ -218,7 +221,13 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
       open({ kind: 'brainstorm', id: b.id }),
     );
   }, [repository, projectId, open]);
-  const editors = useResearchEditors(projectId, open, canvasRuntime, evidenceRef, userIdRef);
+  const editors = useResearchEditors(projectId, open, evidenceRef, userIdRef);
+  // A tab saved before an editor was removed (the old canvas) has nothing
+  // to show: close it rather than leave an empty tab.
+  React.useEffect(() => {
+    const stale = controller.state.tabs.findIndex((tab) => !editors[tab.input.kind]);
+    if (stale >= 0) controller.close(stale);
+  }, [controller, editors]);
   const ledger = React.useMemo(
     () => buildLedger({ claims: index.claims, evidence: index.evidence, links: index.links }),
     [index.claims, index.evidence, index.links],
@@ -234,19 +243,27 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
   const access = thinkingAccess(aiSync.role);
   useThinkingSync({ projectId, userId, access, ...(aiSync.thinking ? { port: aiSync.thinking } : {}) });
   const thinkingCollab = React.useMemo<ThinkingCollab>(
-    () => ({ access, hasMembers: aiSync.hasMembers, memberNames: aiSync.memberNames }),
-    [access, aiSync.hasMembers, aiSync.memberNames],
+    () => ({ access, hasMembers: aiSync.hasMembers, memberNames: aiSync.memberNames, role: aiSync.role }),
+    [access, aiSync.hasMembers, aiSync.memberNames, aiSync.role],
   );
   const setAiOpen = controller.setAiOpen;
+  const conversationOn = isBoardEnabled();
   React.useEffect(
     () =>
       setCapsuleOverride(() => {
         setAiOpen(true);
-        window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-testid="ai-input"]')?.focus(), 0);
+        window.setTimeout(
+          () => document.querySelector<HTMLTextAreaElement>('[data-testid="conversation-input"], [data-testid="ai-input"]')?.focus(),
+          0,
+        );
         return true;
       }),
     [setAiOpen],
   );
+  // Below 960 px the conversation starts closed, behind its button (plan §6).
+  React.useEffect(() => {
+    if (conversationOn && typeof window.matchMedia === 'function' && window.matchMedia(CONVERSATION_NARROW_QUERY).matches) setAiOpen(false);
+  }, [conversationOn, setAiOpen]);
   const aiContext = React.useMemo(
     () =>
       state.aiOpen
@@ -266,6 +283,7 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
     [state.aiOpen, index, current?.kind, current?.id],
   );
 
+  const t = useT();
   const titleFor = (input: EditorInput): string => {
     switch (input.kind) {
       case 'overview':
@@ -296,8 +314,8 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
         return 'Research design';
       case 'task':
         return index.tasks.find((t) => t.id === input.id)?.title ?? 'Task';
-      case 'canvas':
-        return 'Canvas';
+      case 'board':
+        return t('board.label');
       default:
         return input.kind;
     }
@@ -310,7 +328,25 @@ export function ResearchWorkbench(props: ResearchWorkbenchProps): React.ReactEle
       editors={editors}
       titleFor={titleFor}
       explorerLabel="Project explorer"
-      aside={{
+      {...(conversationOn && !state.aiOpen
+        ? { tabBarEnd: <ConversationToggle projectId={projectId} onOpen={() => setAiOpen(true)} myName={aiSync.memberNames[userId] ?? null} /> }
+        : {})}
+      aside={conversationOn ? {
+        label: t(aiSync.hasMembers ? 'conversation.title' : 'conversation.titleSolo'),
+        content: (
+          <React.Suspense fallback={<p className="workbench-loading sk-delayed-fallback" role="status">{t('conversation.loading')}</p>}>
+            <ConversationAside
+              projectId={projectId}
+              {...(index.question ? { projectQuestion: index.question } : {})}
+              names={aiSync.memberNames}
+              hasMembers={aiSync.hasMembers}
+              role={aiSync.role}
+              onClose={() => setAiOpen(false)}
+              onOpenBoard={() => open({ kind: 'board', id: projectId })}
+            />
+          </React.Suspense>
+        ),
+      } : {
         label: 'Project AI',
         content: (
           <React.Suspense fallback={<p className="workbench-loading sk-delayed-fallback" role="status">Loading…</p>}>
@@ -396,6 +432,7 @@ interface ExplorerProps {
 
 function ResearchExplorer(props: ExplorerProps): React.ReactElement {
   const { projectId, index, controller } = props;
+  const t = useT();
   const active = activeInput(controller.state);
   const isActive = (kind: string, id: string): boolean => active?.kind === kind && active.id === id;
 
@@ -417,6 +454,7 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
   );
 
   const points = index.excerptCount + index.pointCount;
+  const boardOn = isBoardEnabled();
 
   return (
     <nav className="workbench-explorer" data-testid="workbench-explorer">
@@ -427,7 +465,7 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
           onClick={() => locationStore.push(makeAppLocation({ mode: 'research', surface: 'research-home' }))}
           data-testid="workbench-all-projects"
         >
-          ← All projects
+          <BackIcon size="sm" /> All projects
         </button>
         <p className="workbench-explorer-title" data-testid="workbench-project-name">
           {index.name || '…'}
@@ -436,6 +474,7 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
 
       <ul className="workbench-explorer-list">
         {item({ kind: 'overview', id: projectId }, 'Overview', 'workbench-explorer-overview')}
+        {isBoardEnabled() && item({ kind: 'board', id: projectId }, t('board.label'), 'workbench-explorer-board')}
       </ul>
 
       <section className="workbench-explorer-group" aria-labelledby="workbench-group-sources">
@@ -487,9 +526,8 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
         </section>
       )}
 
-      {(isRevealed(controller.state, 'canvas') ||
-        isRevealed(controller.state, 'design') ||
-        index.brainstorms.length > 0 ||
+      {(isRevealed(controller.state, 'design') ||
+        (!boardOn && index.brainstorms.length > 0) ||
         index.disagreements.length > 0 ||
         props.showAgenda ||
         props.showAgents ||
@@ -498,20 +536,24 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
         <section className="workbench-explorer-group" aria-labelledby="workbench-group-thinking">
           <div className="workbench-explorer-group-header">
             <h2 id="workbench-group-thinking">Thinking</h2>
-            <button
-              type="button"
-              className="workbench-explorer-add"
-              onClick={props.onNewBrainstorm}
-              aria-label="New brainstorm"
-              data-testid="workbench-explorer-new-brainstorm"
-            >
-              + Brainstorm
-            </button>
+            {/* With the board on, ideas are cards on the board and old
+                brainstorms have been brought onto it (plan §7.3). */}
+            {boardOn ? null : (
+              <button
+                type="button"
+                className="workbench-explorer-add"
+                onClick={props.onNewBrainstorm}
+                aria-label="New brainstorm"
+                data-testid="workbench-explorer-new-brainstorm"
+              >
+                + Brainstorm
+              </button>
+            )}
           </div>
           <ul className="workbench-explorer-list" data-testid="workbench-explorer-thinking">
             {props.showAgenda && item({ kind: 'agenda', id: projectId }, 'Meeting agenda', 'workbench-explorer-agenda')}
             {props.showAgents && item({ kind: 'agents', id: projectId }, 'AI agents', 'workbench-explorer-agents')}
-            {index.brainstorms.map((b) => item({ kind: 'brainstorm', id: b.id }, b.title, 'workbench-explorer-brainstorm'))}
+            {boardOn ? null : index.brainstorms.map((b) => item({ kind: 'brainstorm', id: b.id }, b.title, 'workbench-explorer-brainstorm'))}
             {index.disagreements.map((d) =>
               item(
                 { kind: 'disagreement', id: d.id },
@@ -519,8 +561,6 @@ function ResearchExplorer(props: ExplorerProps): React.ReactElement {
                 'workbench-explorer-disagreement',
               ),
             )}
-            {isRevealed(controller.state, 'canvas') &&
-              item({ kind: 'canvas', id: `canvas-${projectId}` }, 'Canvas', 'workbench-explorer-canvas')}
             {isRevealed(controller.state, 'design') &&
               item({ kind: 'design', id: projectId }, 'Research design', 'workbench-explorer-design')}
           </ul>
@@ -637,7 +677,6 @@ function LedgerPanel(props: {
 function useResearchEditors(
   projectId: string,
   open: (input: EditorInput) => void,
-  canvasRuntime: ReturnType<typeof useCanvasRuntime>,
   evidenceRef: React.MutableRefObject<readonly Evidence[]>,
   userIdRef: React.MutableRefObject<string>,
 ): Readonly<Record<string, EditorDefinition>> {
@@ -651,6 +690,11 @@ function useResearchEditors(
       open({ kind: 'work', id: workId, ...(pageNumber ? { params: { page: String(pageNumber) } } : {}) });
     const p5 = { get userId() { return userIdRef.current; } };
     const newBrainstorm = (): void => {
+      // With the board on, ideas are written as cards on the board.
+      if (isBoardEnabled()) {
+        open({ kind: 'board', id: projectId });
+        return;
+      }
       void startBrainstorm(repository, { projectId, prompt: '' }, { userId: p5.userId }).then((b) =>
         open({ kind: 'brainstorm', id: b.id }),
       );
@@ -677,7 +721,7 @@ function useResearchEditors(
             onOpenDiscovery={() => open({ kind: 'search', id: projectId })}
             onOpenLibrary={library}
             onOpenEvidence={evidence}
-            onOpenCanvas={() => open({ kind: 'canvas', id: `canvas-${projectId}` })}
+            {...(isBoardEnabled() ? { onOpenBoard: () => open({ kind: 'board', id: projectId }) } : {})}
             onOpenReader={({ workId }) => work(workId)}
             onOpenDesign={({ questionId }) =>
               open({ kind: 'design', id: projectId, ...(questionId ? { params: { question: questionId } } : {}) })
@@ -719,13 +763,6 @@ function useResearchEditors(
             onBackToProject={overview}
             onOpenLibrary={library}
             onOpenWork={({ workId }) => work(workId)}
-            cognitiveCanvasAvailable={Boolean(canvasRuntime)}
-            onOpenCanvas={({ evidenceIds, claimIds }) => {
-              const params: Record<string, string> = {};
-              if (evidenceIds.length > 0) params.evidence = evidenceIds.join(',');
-              if (claimIds.length > 0) params.claim = claimIds.join(',');
-              open({ kind: 'canvas', id: `canvas-${projectId}`, ...(Object.keys(params).length > 0 ? { params } : {}) });
-            }}
           />
         ),
       },
@@ -766,13 +803,22 @@ function useResearchEditors(
         ),
       },
       brainstorm: {
-        render: (input) => (
-          <BrainstormEditor
-            brainstormId={input.id}
-            userId={p5.userId}
-            onOpenArgument={() => open({ kind: 'argument', id: projectId })}
-          />
-        ),
+        render: (input) => {
+          const editor = (
+            <BrainstormEditor
+              brainstormId={input.id}
+              userId={p5.userId}
+              onOpenArgument={() => open({ kind: 'argument', id: projectId })}
+            />
+          );
+          return isBoardEnabled() ? (
+            <BrainstormOnBoard brainstormId={input.id} onOpenBoard={() => open({ kind: 'board', id: projectId })}>
+              {editor}
+            </BrainstormOnBoard>
+          ) : (
+            editor
+          );
+        },
       },
       agents: {
         render: () => (
@@ -828,36 +874,20 @@ function useResearchEditors(
           />
         ),
       },
-      canvas: {
-        render: (input) => {
-          if (!isFeatureEnabled('v04Canvas') || !canvasRuntime) {
-            return (
-              <p className="workbench-loading" role="status" data-testid="cognitive-canvas-unavailable">
-                The canvas isn’t available in this workspace.
-              </p>
-            );
-          }
-          const refs: CanvasObjectRef[] = [
-            ...(input.params?.evidence ?? '')
-              .split(',')
-              .filter(Boolean)
-              .map((id) => ({ kind: 'knowledge' as const, id, objectKind: 'evidence' as const })),
-            ...(input.params?.claim ?? '')
-              .split(',')
-              .filter(Boolean)
-              .map((id) => ({ kind: 'knowledge' as const, id, objectKind: 'claim' as const })),
-          ];
-          return (
-            <CognitiveCanvasView
-              viewId={input.id}
-              useCases={canvasRuntime.useCases}
-              repository={canvasRuntime.repository}
-              initialRefs={refs}
-            />
-          );
-        },
+      board: {
+        render: () => (
+          <BoardEditor
+            projectId={projectId}
+            onOpenSource={(workId, page) =>
+              open({ kind: 'work', id: workId, ...(page !== undefined ? { params: { page: String(page) } } : {}) })
+            }
+            onAddSources={() => open({ kind: 'library', id: projectId, params: { add: '1' } })}
+            onOpenArgument={(pointId) => open({ kind: 'argument', id: projectId, ...(pointId ? { params: { point: pointId } } : {}) })}
+            onOpenOutput={(outputId) => open({ kind: 'output', id: outputId })}
+          />
+        ),
       },
     };
     return editors;
-  }, [projectId, open, canvasRuntime, repository]);
+  }, [projectId, open, repository]);
 }

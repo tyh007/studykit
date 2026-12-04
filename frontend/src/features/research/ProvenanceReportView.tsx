@@ -16,6 +16,11 @@ export interface ProvenanceReportViewProps {
   readonly outputId: string;
   readonly onOpenOutput: () => void;
   readonly onOpenSource: (input: { workId: string; pageNumber?: number }) => void;
+  /**
+   * v0.6 W4: members' names by user id. When given, each paragraph says
+   * who wrote it and, if someone else changed it later, who.
+   */
+  readonly names?: Readonly<Record<string, string>>;
 }
 
 function download(name: string, content: string, type: string): void {
@@ -145,6 +150,14 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
                 {s.source === 'ai-edited' && s.aiWordsKept !== undefined ? ` · ${Math.round(s.aiWordsKept * 100)}% of the AI’s words kept` : ''}
                 {s.pointFromAi ? ' · point first suggested by the AI' : ''}
               </p>
+              {props.names && (s.writtenBy || s.lastEditedBy) ? (
+                <p className="provenance-meta" data-testid="provenance-sentence-people">
+                  {s.writtenBy ? `Written by ${props.names[s.writtenBy] ?? 'a member'}` : ''}
+                  {s.lastEditedBy && s.lastEditedBy !== s.writtenBy
+                    ? `${s.writtenBy ? ' · ' : ''}last changed by ${props.names[s.lastEditedBy] ?? 'a member'}`
+                    : ''}
+                </p>
+              ) : null}
               {s.excerpts.length > 0 ? (
                 <ul className="provenance-excerpts">
                   {s.excerpts.map((e) => (

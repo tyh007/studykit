@@ -36,6 +36,7 @@
  */
 
 import { PDFProcessor } from '../../lib/literature/pdf-processor';
+import { loadPdfjs } from '../../lib/literature/loadPdfjs';
 import { pdfAssetStore, type PdfAssetMeta } from '../../platforms/web/pdfAssetStore';
 import { hashQuote, nowIso, type Work, type WorkAsset } from '../../domain/research';
 import { makeWorkIdFromIdentifiers } from '../../domain/research';
@@ -108,11 +109,7 @@ async function safePageCount(file: File): Promise<number | undefined> {
   // import.
   try {
     if (typeof window === 'undefined') return undefined;
-    const pdfjs = await import('pdfjs-dist');
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      'pdfjs-dist/build/pdf.worker.min.mjs',
-      import.meta.url,
-    ).toString();
+    const pdfjs = await loadPdfjs();
     const buf = await file.arrayBuffer();
     const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
     const n = doc.numPages;

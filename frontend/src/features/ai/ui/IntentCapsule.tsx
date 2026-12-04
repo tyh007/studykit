@@ -106,6 +106,7 @@ import {
 import type { Capability } from '../../../application/dataApi';
 import type { AppLocation } from '../../../domain/workspace';
 import './intent-capsule.css';
+import { PinIcon } from '../../../components/ui/Icons';
 
 // ---------------------------------------------------------------------------
 // Static metadata
@@ -515,7 +516,7 @@ function ContextChips(props: ContextChipsProps): React.ReactElement {
     );
   }
   for (const id of packet.pinnedContextIds) {
-    chips.push(<Pill key={`p-${id}`} tone="success">📌 {id}</Pill>);
+    chips.push(<Pill key={`p-${id}`} tone="success"><PinIcon size="sm" /> {id}</Pill>);
   }
   if (packet.selectedText) {
     const text = packet.selectedText;

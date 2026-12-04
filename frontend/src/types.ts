@@ -247,7 +247,12 @@ export interface SyncOperation {
   patch_json: any;
   base_version?: number;
   created_at: string;
+  /** Set once the server has stored the op. */
   applied_at?: string;
+  /** The server would not take the op as sent; it is kept here, not re-sent. */
+  sync_state?: 'conflict' | 'rejected';
+  /** Why, in words, for whoever resolves it. */
+  sync_error?: string;
 }
 
 // ===== Literature (Integrated from PsycScholar) =====

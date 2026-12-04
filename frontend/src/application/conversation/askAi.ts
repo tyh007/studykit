@@ -1,0 +1,214 @@
+/**
+ * StudyKit v0.6 — asking the AI in the conversation (plan §4.4, §5A.1)
+ *
+ *   - The AI speaks only when asked: a member's message that says @AI,
+ *     uses a `/` skill, or asks to tidy up.
+ *   - Its context is the cards the message refers to plus the recent
+ *     conversation; with no cards, the cards visible on the board. The
+ *     answer records what it looked at, the skill and the memories used.
+ *   - Suggestions come back as draft cards inside the answer. Nothing
+ *     reaches the board until a person chooses "put it on the board".
+ *   - Tidying ("@AI 整理一下", `/tidy`) asks for decisions, open
+ *     questions, to-dos, disagreements and new ideas as drafts, each
+ *     naming the messages it came from.
+ */
+
+import {
+  DRAFT_KINDS,
+  MAX_DRAFTS_TEXT,
+  type AnswerContextItem,
+  type ConversationMessage,
+  type DraftCard,
+  type DraftKind,
+  type MemoryItem,
+} from '../../domain/conversation';
+import type { EntityContainer } from '../../domain/entityMeta';
+import type { SkillChoice } from '../../domain/skills';
+import { readText } from '../../domain/text';
+import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
+import { normaliseProviderError } from '../../features/ai/kernel/providerRouter';
+import { postAnswer, type ConversationDeps } from './conversationUseCases';
+
+/** A card the answer may use, with exactly the text sent. */
+export interface AskContextCard {
+  readonly kind: 'card' | 'quote';
+  readonly id: string;
+  readonly label: string;
+  readonly text: string;
+}
+
+export interface AskAiInput {
+  readonly question: ConversationMessage;
+  /** The conversation before the question, oldest first. */
+  readonly history: readonly ConversationMessage[];
+  readonly cards: readonly AskContextCard[];
+  /** True when `cards` are the board's visible cards rather than ones referred to. */
+  readonly cardsFromBoard?: boolean;
+  readonly skill?: SkillChoice | null;
+  readonly tidy?: boolean;
+  /** Confirmed memories the AI may rely on. Drafts and retired ones are ignored. */
+  readonly memories?: readonly MemoryItem[];
+  /** userId → display name, for the transcript the model reads. */
+  readonly names?: Readonly<Record<string, string>>;
+  readonly projectQuestion?: string;
+}
+
+const HISTORY_LIMIT = 30;
+const CARD_TEXT_LIMIT = 2_000;
+
+const BASE_SYSTEM = [
+  'You are the AI in a research group’s conversation, next to their shared board. You are a thinking partner, not a ghostwriter.',
+  'Answer briefly: at most four short sentences, one small step, then one question back.',
+  'Use only the cards and messages given; when you go beyond them, say so plainly.',
+  'Messages are tagged like [m3]. Refer to them by tag when it helps.',
+  'If, and only if, something you say belongs on the board, end with a block exactly like:',
+  '```cards',
+  '{"cards": [{"kind": "idea", "text": "one sentence", "from": ["m3"]}]}',
+  '```',
+  `kind is one of: ${DRAFT_KINDS.join(', ')}. At most four cards. Otherwise add nothing.`,
+].join('\n');
+
+const TIDY = [
+  'Tidy up the conversation so far. Do not answer anything new.',
+  'Give one short sentence of summary, then the cards: the decisions people seem to have reached (kind "decision"),',
+  'questions still open ("question"), things someone said they would do ("todo", with "owner" if a name was given),',
+  'disagreements ("disagreement"), and new ideas ("idea"). Each card names the messages it came from in "from".',
+  'Up to eight cards. Never present a decision nobody agreed to.',
+].join(' ');
+
+function clamp(text: string, limit: number): string {
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}
+
+function authorName(message: ConversationMessage, names: Readonly<Record<string, string>>): string {
+  if (message.createdBy.kind === 'ai') return 'AI';
+  return names[message.createdBy.userId] ?? 'Member';
+}
+
+export function transcript(
+  messages: readonly ConversationMessage[],
+  names: Readonly<Record<string, string>> = {},
+): { lines: string[]; tags: Map<string, string> } {
+  const tags = new Map<string, string>();
+  const lines = messages.map((m, i) => {
+    const tag = `m${i + 1}`;
+    tags.set(tag, m.id);
+    return `[${tag}] ${authorName(m, names)}: ${readText(m.body)}`;
+  });
+  return { lines, tags };
+}
+
+/** What the model is sent. Pure, for tests. */
+export function buildAskMessages(input: AskAiInput): { messages: { role: 'system' | 'user'; content: string }[]; tags: Map<string, string> } {
+  const names = input.names ?? {};
+  const history = input.history.slice(-HISTORY_LIMIT);
+  const { lines, tags } = transcript([...history, input.question], names);
+  const memories = (input.memories ?? []).filter((m) => m.status === 'active');
+  const system = [
+    BASE_SYSTEM,
+    input.skill ? `Skill to use:\n${input.skill.instructions}` : '',
+    input.tidy ? TIDY : '',
+    input.projectQuestion ? `The project asks: ${input.projectQuestion}` : '',
+    memories.length > 0 ? `Things this group asked you to remember:\n${memories.map((m) => `- ${readText(m.content)}`).join('\n')}` : '',
+    input.cards.length > 0
+      ? `${input.cardsFromBoard ? 'Cards visible on the board' : 'Cards referred to'}:\n${input.cards
+          .map((c) => `## ${c.label}\n${clamp(c.text, CARD_TEXT_LIMIT)}`)
+          .join('\n')}`
+      : 'No cards were referred to.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: `Conversation:\n${lines.join('\n')}\n\nAnswer the last message ([m${lines.length}]).` },
+    ],
+    tags,
+  };
+}
+
+const CARDS_BLOCK = /```(?:cards|json)\s*([\s\S]*?)```\s*$/;
+
+/** Split a reply into text and draft cards. A malformed block is dropped and ignored. */
+export function parseAnswer(
+  content: string,
+  tags: ReadonlyMap<string, string>,
+  fallbackSource: string,
+): { body: string; drafts: Omit<DraftCard, 'draftId'>[] } {
+  const trimmed = content.trim();
+  const match = CARDS_BLOCK.exec(trimmed);
+  if (!match) return { body: trimmed, drafts: [] };
+  const body = trimmed.slice(0, match.index).trim();
+  let raw: unknown[] = [];
+  try {
+    const parsed = JSON.parse(match[1] ?? '') as { cards?: unknown };
+    if (Array.isArray(parsed.cards)) raw = parsed.cards;
+  } catch {
+    raw = [];
+  }
+  const drafts = raw.flatMap((c): Omit<DraftCard, 'draftId'>[] => {
+    const card = (c ?? {}) as Record<string, unknown>;
+    const text = typeof card.text === 'string' ? card.text.trim() : '';
+    if (!text || !(DRAFT_KINDS as readonly unknown[]).includes(card.kind)) return [];
+    const from = Array.isArray(card.from)
+      ? card.from.flatMap((t) => (typeof t === 'string' && tags.has(t.replace(/^\[|\]$/g, '')) ? [tags.get(t.replace(/^\[|\]$/g, ''))!] : []))
+      : [];
+    const owner = typeof card.owner === 'string' && card.owner.trim() ? { owner: card.owner.trim().slice(0, 80) } : {};
+    return [{ kind: card.kind as DraftKind, text: clamp(text, MAX_DRAFTS_TEXT), sourceMessageIds: from.length > 0 ? [...new Set(from)] : [fallbackSource], ...owner }];
+  });
+  return { body, drafts: drafts.slice(0, 8) };
+}
+
+/**
+ * Ask the AI to answer `input.question`, which is already posted. The
+ * answer is written whatever happens: a failure is a `failed` answer
+ * the person can retry, so the question is never left hanging silently.
+ */
+export async function askAi(
+  deps: ConversationDeps,
+  router: ProviderRouter,
+  container: EntityContainer,
+  input: AskAiInput,
+): Promise<ConversationMessage> {
+  const { messages, tags } = buildAskMessages(input);
+  const context: AnswerContextItem[] = [
+    ...input.cards.map((c): AnswerContextItem => ({ kind: input.cardsFromBoard ? 'board' : c.kind, id: c.id, label: c.label })),
+    { kind: 'message', id: null, label: `${Math.min(input.history.length, HISTORY_LIMIT) + 1}` },
+  ];
+  const memoryIds = (input.memories ?? []).filter((m) => m.status === 'active').map((m) => m.id);
+  const common = {
+    answers: input.question.id,
+    context,
+    skillId: input.skill?.id ?? null,
+    memoryIds,
+  };
+  try {
+    const response = await router.chat({ messages });
+    const parsed = parseAnswer(response.content, tags, input.question.id);
+    return await postAnswer(deps, container, {
+      ...common,
+      body: parsed.body || '…',
+      drafts: parsed.drafts,
+      provider: response.provider || 'ai',
+      model: response.model || 'unknown',
+    });
+  } catch (error) {
+    return postAnswer(deps, container, {
+      ...common,
+      body: normaliseProviderError(error).message,
+      provider: 'ai',
+      model: 'unknown',
+      status: 'failed',
+    });
+  }
+}
+
+/** Does this message ask the AI? (`@AI` anywhere, case-insensitive, or a skill / tidy.) */
+export function asksAi(body: string): boolean {
+  return /(^|\s)@ai\b/i.test(body);
+}
+
+/** "@AI 整理一下", "@AI tidy up", or `/tidy`. */
+export function asksToTidy(body: string): boolean {
+  return /(^|\s)\/tidy\b/i.test(body) || (asksAi(body) && /整理|tidy|summari[sz]e/i.test(body));
+}

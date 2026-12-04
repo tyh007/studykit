@@ -20,12 +20,10 @@ import { useLocation, locationStore } from './locationStore';
 import { makeAppLocation } from '../../domain/workspace';
 import type { ContainerRef } from '../../domain/workspace';
 import { useStore } from '../../store/useStore';
-import { useCanvasRuntime } from './canvasWiringContext';
 
 const StudyHome = React.lazy(() => import('../../features/study/StudyHome').then((module) => ({ default: module.StudyHome })));
 const CourseHome = React.lazy(() => import('../../features/study/CourseHome').then((module) => ({ default: module.CourseHome })));
 const ReviewWorkspace = React.lazy(() => import('../../features/study/ReviewWorkspace').then((module) => ({ default: module.ReviewWorkspace })));
-const CognitiveCanvasView = React.lazy(() => import('../../features/canvas/CognitiveCanvasView').then((module) => ({ default: module.CognitiveCanvasView })));
 
 function openLecture(courseId: string, lectureId: string, questionId?: string): void {
   // Lecture Focus is the only remaining v0.3 leaf. Keep its narrow
@@ -54,7 +52,6 @@ function openLecture(courseId: string, lectureId: string, questionId?: string): 
 export function StudyRouter(): React.ReactElement | null {
   const flagOn = isFeatureEnabled('v04Study');
   const location = useLocation();
-  const canvasRuntime = useCanvasRuntime();
   if (!flagOn) return null;
   if (location.mode !== 'study') return null;
 
@@ -85,7 +82,8 @@ export function StudyRouter(): React.ReactElement | null {
   }
 
   // course (container required) — Course Home.
-  if (location.surface === 'course' && location.container) {
+  // The old Study canvas was removed in v0.6; old links open the course.
+  if ((location.surface === 'course' || location.surface === 'study-canvas') && location.container) {
     return (
       <CourseHome
         courseId={location.container.id}
@@ -126,19 +124,6 @@ export function StudyRouter(): React.ReactElement | null {
     );
   }
 
-  if (location.surface === 'study-canvas' && location.container) {
-    if (!isFeatureEnabled('v04Canvas')) return null;
-    if (!canvasRuntime) {
-      return <p role="status" data-testid="cognitive-canvas-unavailable">Cognitive canvas is unavailable in this workspace.</p>;
-    }
-    return (
-      <CognitiveCanvasView
-        viewId={location.surfaceId ?? `canvas-${location.container.id}`}
-        useCases={canvasRuntime.useCases}
-        repository={canvasRuntime.repository}
-      />
-    );
-  }
 
   return null;
 }

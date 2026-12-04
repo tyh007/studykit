@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import './pdf-text-layer.css';
 import { getAuthToken } from '../../../application/dataApi';
 import { bindTextLayerSelection } from './textLayerSelection';
+import { ZoomInIcon, ZoomOutIcon } from '../../../components/ui/Icons';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -50,6 +51,10 @@ interface LiteraturePDFViewerProps {
   annotationOverlay?: React.ReactNode;
   /** Called each time a page and its selectable text have rendered. */
   onPageRendered?: (page: { readonly pageEl: HTMLElement; readonly textLayer: HTMLElement; readonly pageIndex: number }) => void;
+  /** Draw the page and zoom controls. Off when the host draws its own (the board's card reader). */
+  showToolbar?: boolean;
+  /** Shown while the file loads; defaults to the legacy English text. */
+  loadingLabel?: string;
 }
 
 export default function LiteraturePDFViewer({
@@ -62,6 +67,8 @@ export default function LiteraturePDFViewer({
   onZoomChange,
   annotationOverlay,
   onPageRendered,
+  showToolbar = true,
+  loadingLabel = 'Loading PDF...',
 }: LiteraturePDFViewerProps) {
   const pageRef = useRef<HTMLDivElement>(null);
   const onRenderedRef = useRef(onPageRendered);
@@ -114,15 +121,27 @@ export default function LiteraturePDFViewer({
     return () => { cancelled = true; };
   }, [source, onTotalPagesChange]);
 
-  // Render current page
+  // A page past the end (a stale link, a shorter replacement file): show the last one instead.
+  const outOfRange = pdfDoc !== null && currentPageIndex >= pdfDoc.numPages;
   useEffect(() => {
-    if (!pdfDoc || !canvasRef.current) return;
+    if (outOfRange) onPageChange(Math.max(0, pdfDoc.numPages - 1));
+  }, [outOfRange, pdfDoc, onPageChange]);
+
+  // Render current page. One render at a time: pdf.js refuses a second render on a canvas
+  // still in use, which fast page turns would otherwise cause.
+  const renderChain = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (!pdfDoc || !canvasRef.current || outOfRange) return;
 
     let cancelled = false;
     let textLayer: pdfjsLib.TextLayer | null = null;
+    let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
     let unbindSelection: (() => void) | null = null;
+    const previous = renderChain.current;
     const renderPage = async () => {
       try {
+        await previous;
+        if (cancelled) return;
         const page = await pdfDoc.getPage(currentPageIndex + 1);
         if (cancelled) return;
 
@@ -136,10 +155,11 @@ export default function LiteraturePDFViewer({
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        await page.render({
+        renderTask = page.render({
           canvasContext: ctx,
           viewport,
-        }).promise;
+        });
+        await renderTask!.promise;
         if (cancelled) return;
 
         const layerDiv = textLayerRef.current;
@@ -159,17 +179,19 @@ export default function LiteraturePDFViewer({
           onRenderedRef.current?.({ pageEl: pageRef.current, textLayer: textLayerRef.current, pageIndex: currentPageIndex });
         }
       } catch (err) {
-        console.error('Page render error:', err);
+        if (!cancelled) console.error('Page render error:', err);
       }
     };
 
-    renderPage();
+    const done = renderPage();
+    renderChain.current = done;
     return () => {
       cancelled = true;
+      renderTask?.cancel();
       textLayer?.cancel();
       unbindSelection?.();
     };
-  }, [pdfDoc, currentPageIndex, zoom]);
+  }, [pdfDoc, currentPageIndex, zoom, outOfRange]);
 
   const handlePrev = useCallback(() => {
     if (currentPageIndex > 0) onPageChange(currentPageIndex - 1);
@@ -189,7 +211,7 @@ export default function LiteraturePDFViewer({
 
   return (
     <>
-      <div style={{
+      {showToolbar && <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '0.25rem 0', borderBottom: '1px solid var(--color-border)', marginBottom: '0.5rem',
       }}>
@@ -205,11 +227,11 @@ export default function LiteraturePDFViewer({
           </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.max(25, zoom - 25))} disabled={zoom <= 25}>−</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.max(25, zoom - 25))} disabled={zoom <= 25} aria-label="Zoom out" title="Zoom out"><ZoomOutIcon size="sm" /></button>
           <span style={{ fontSize: '0.75rem', minWidth: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>{zoom}%</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.min(200, zoom + 25))} disabled={zoom >= 200}>+</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.min(200, zoom + 25))} disabled={zoom >= 200} aria-label="Zoom in" title="Zoom in"><ZoomInIcon size="sm" /></button>
         </div>
-      </div>
+      </div>}
       <div style={{
         // Auto margins (not justify-content) centre the page, so a page
         // wider than the box scrolls instead of being cut off on the left.
@@ -219,7 +241,7 @@ export default function LiteraturePDFViewer({
       }}>
         {loading && (
           <div style={{ padding: '3rem', margin: '0 auto', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-            Loading PDF...
+            {loadingLabel}
           </div>
         )}
         <div ref={pageRef} data-testid="pdf-page" style={{ position: 'relative', display: loading ? 'none' : 'block', margin: '0 auto' }}>

@@ -57,6 +57,7 @@ import {
   TaskFromDecisionForm,
 } from './design-workspace';
 import './researchDesign.css';
+import { BackIcon } from '../../components/ui/Icons';
 
 export interface DesignWorkspaceProps {
   readonly projectId: string;
@@ -201,7 +202,7 @@ function DesignEmpty(props: {
         onClick={props.onBack}
         data-testid="design-back-to-project"
       >
-        ← Project
+        <BackIcon size="sm" /> Project
       </Button>
       <h1 style={{ marginTop: '1rem' }}>Design workspace</h1>
       <p className="rd-muted">
@@ -361,7 +362,7 @@ function DesignBody(props: {
           onClick={props.onBack}
           data-testid="design-back-to-project"
         >
-          ← Project
+          <BackIcon size="sm" /> Project
         </Button>
         <h1 className="rd-h2">{props.spec.name}</h1>
         <Pill data-testid="design-spec-kind">{props.spec.kind}</Pill>

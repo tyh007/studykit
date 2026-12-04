@@ -1,0 +1,73 @@
+/* Resizable panes (plan §3.5). Theme tokens only. */
+
+.pane-separator {
+  position: relative;
+  flex: 0 0 auto;
+  width: 6px;
+  margin: 0 -3px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+/* The visible line: thin, brighter while hovered, focused or dragged. */
+.pane-separator::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.pane-separator:hover::after,
+.pane-separator.is-dragging::after,
+.pane-separator:focus-visible::after {
+  background: var(--color-primary);
+}
+
+/* Collapsed: a thin strip at the edge that can be dragged back out. */
+.pane-separator.is-collapsed {
+  width: 8px;
+  margin: 0;
+}
+
+.pane-separator.is-collapsed::after {
+  width: 3px;
+  background: color-mix(in srgb, var(--color-text-muted) 30%, transparent);
+}
+
+.pane-separator.is-collapsed:hover::after,
+.pane-separator.is-collapsed:focus-visible::after,
+.pane-separator.is-collapsed.is-dragging::after {
+  background: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-separator::after {
+    transition: none;
+  }
+}
+
+/* Placed over an edge instead of taking a place in the layout: a collapsed
+   pane's strip, or a bar laid on a pane's inner edge (placed by the owner). */
+.pane-separator--edge-left,
+.pane-separator--edge-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  margin: 0;
+}
+
+.pane-separator--edge-left {
+  left: 0;
+}
+
+.pane-separator--edge-right {
+  right: 0;
+}

@@ -1,6 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist'
-
-// Worker is already configured by PDFViewer.tsx — no need to set GlobalWorkerOptions here
+import { loadPdfjs } from './loadPdfjs'
 
 export interface PDFMetadata {
   title?: string
@@ -45,6 +43,7 @@ export class PDFProcessor {
 
   static async extractPDFContent(file: File): Promise<ExtractedPDFContent> {
     const arrayBuffer = await file.arrayBuffer()
+    const pdfjsLib = await loadPdfjs()
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
 
     const metadata = await this.extractMetadata(pdf)

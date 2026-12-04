@@ -38,6 +38,7 @@ import type {
   AiThread,
 } from '../../domain/aiThread';
 import { Button } from '../../shared/ui/Button';
+import { AddIcon, CloseIcon } from '../../components/ui/Icons';
 
 export interface ProjectAiPanelProps {
   readonly projectId: string;
@@ -230,11 +231,11 @@ export function ProjectAiPanel(props: ProjectAiPanelProps): React.ReactElement {
         </select>
         {active ? (
           <button type="button" className="ai-icon" aria-label="New conversation" title="New conversation" onClick={() => setActiveId(null)} data-testid="ai-new-thread">
-            +
+            <AddIcon size="sm" />
           </button>
         ) : null}
         <button type="button" className="ai-icon" aria-label="Close AI panel" onClick={props.onClose} data-testid="ai-close">
-          ×
+          <CloseIcon size="sm" />
         </button>
       </header>
       {active ? (
@@ -324,7 +325,7 @@ export function ProjectAiPanel(props: ProjectAiPanelProps): React.ReactElement {
                   aria-label={`Don’t share ${c.label}`}
                   onClick={() => setRemoved((prev) => new Set(prev).add(contextKey(c)))}
                 >
-                  ×
+                  <CloseIcon size="sm" />
                 </button>
               </li>
             ))}

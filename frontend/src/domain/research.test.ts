@@ -30,6 +30,9 @@ import {
   canonicaliseDoi,
   canonicaliseOpenAlex,
   canonicaliseOpenAlexWork,
+  pageRange,
+  workTypeFromCsl,
+  workTypeFromOpenAlex,
   canonicalisePmid,
   canonicaliseSemanticScholar,
   compareWorkMetadata,
@@ -631,5 +634,55 @@ describe('Enum guards accept only valid values', () => {
     expect(isProviderError({ providerId: 'x', message: 'oops' })).toBe(true);
     expect(isProviderError({ providerId: 'x', message: 1 })).toBe(false);
     expect(isProviderError({ providerId: '', message: 'x' })).toBe(false);
+  });
+});
+
+describe('Work type and publication details', () => {
+  it('reads OpenAlex type, biblio and publisher into the Work', () => {
+    const work = canonicaliseOpenAlexWork({
+      at: '2026-12-04T00:00:00.000Z',
+      shape: {
+        title: 'Sleep and memory',
+        type: 'article',
+        primary_location: { source: { display_name: 'Nature Sleep', type: 'journal', host_organization_name: 'Springer Nature' } },
+        biblio: { volume: '12', issue: '3', first_page: '10', last_page: '20' },
+      },
+    })!;
+    expect(work).toMatchObject({ workType: 'journal-article', volume: '12', issue: '3', pages: '10-20', publisher: 'Springer Nature' });
+    expect(work.metadataProvenance.pages).toEqual({ providerId: 'openalex', at: '2026-12-04T00:00:00.000Z' });
+    expect(isWork(roundTrip(work))).toBe(true);
+  });
+
+  it('maps OpenAlex types by where the work appeared, and does not guess', () => {
+    expect(workTypeFromOpenAlex('article', 'journal')).toBe('journal-article');
+    expect(workTypeFromOpenAlex('article', 'conference')).toBe('conference-paper');
+    expect(workTypeFromOpenAlex('article', 'repository')).toBe('preprint');
+    expect(workTypeFromOpenAlex('article', undefined)).toBeUndefined();
+    expect(workTypeFromOpenAlex('review', undefined)).toBe('journal-article');
+    expect(workTypeFromOpenAlex('dissertation', undefined)).toBe('thesis');
+    expect(workTypeFromOpenAlex('book-chapter', 'book series')).toBe('book-chapter');
+    expect(workTypeFromOpenAlex('paratext', undefined)).toBeUndefined();
+  });
+
+  it('maps CSL and Zotero type names alike', () => {
+    expect(workTypeFromCsl('article-journal')).toBe('journal-article');
+    expect(workTypeFromCsl('journalArticle')).toBe('journal-article');
+    expect(workTypeFromCsl('bookSection')).toBe('book-chapter');
+    expect(workTypeFromCsl('paper-conference')).toBe('conference-paper');
+    expect(workTypeFromCsl('song')).toBeUndefined();
+  });
+
+  it('joins first and last page', () => {
+    expect(pageRange('10', '20')).toBe('10-20');
+    expect(pageRange('10', '10')).toBe('10');
+    expect(pageRange(null, ' e123 ')).toBe('e123');
+    expect(pageRange(undefined, null)).toBeUndefined();
+  });
+
+  it('rejects invalid details', () => {
+    const base = canonicaliseOpenAlexWork({ shape: { title: 'T' } })!;
+    expect(isWork({ ...base, workType: 'novel' })).toBe(false);
+    expect(isWork({ ...base, volume: 12 })).toBe(false);
+    expect(isWork({ ...base, pages: 'x'.repeat(301) })).toBe(false);
   });
 });

@@ -9,6 +9,8 @@ export default defineConfig({
       '/api': {
         target: process.env.VITE_API_URL || 'http://localhost:3001',
         changeOrigin: true,
+        // v0.6 W3: the collab socket (/api/collab/ws).
+        ws: true,
       },
       '/uploads': {
         target: process.env.VITE_API_URL || 'http://localhost:3001',

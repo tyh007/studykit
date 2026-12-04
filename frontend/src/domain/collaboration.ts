@@ -102,19 +102,24 @@ export function isCollaborationScope(value: unknown): value is CollaborationScop
  * the Zotero Groups / OSF contributor permissions the
  * v0.4 spec calls out (studykit_v0.4_research_mode_ai_native_spec_cn.md
  * §5.10): Owner, Editor, Commenter, Viewer.
+ *
+ * v0.6 W3 (ADR-005 §9) adds Supervisor (导师 / 老师): reads shared work
+ * and contribution records, posts in the conversation, comments, but
+ * never changes anyone's work and never sees private records.
  */
-export type CollaboratorRole = 'owner' | 'editor' | 'commenter' | 'viewer';
+export type CollaboratorRole = 'owner' | 'editor' | 'commenter' | 'viewer' | 'supervisor';
 
 export const COLLABORATOR_ROLES: readonly CollaboratorRole[] = [
   'owner',
   'editor',
   'commenter',
   'viewer',
+  'supervisor',
 ] as const;
 
 export function isCollaboratorRole(value: unknown): value is CollaboratorRole {
   return (
-    value === 'owner' || value === 'editor' || value === 'commenter' || value === 'viewer'
+    value === 'owner' || value === 'editor' || value === 'commenter' || value === 'viewer' || value === 'supervisor'
   );
 }
 
@@ -127,9 +132,10 @@ export function isCollaboratorRole(value: unknown): value is CollaboratorRole {
  * Collaborators list to sort rows.
  */
 export const COLLABORATOR_ROLE_RANK: Readonly<Record<CollaboratorRole, number>> = Object.freeze({
-  owner: 4,
-  editor: 3,
-  commenter: 2,
+  owner: 5,
+  editor: 4,
+  commenter: 3,
+  supervisor: 2,
   viewer: 1,
 });
 
@@ -984,7 +990,17 @@ export type Capability =
   // change your own ideas and views; manage = disagreements, settling,
   // grouping anyone's ideas.
   | 'thinking.contribute'
-  | 'thinking.manage';
+  | 'thinking.manage'
+  // v0.6 W3 (ADR-005 §9): the board and conversation, shared by sync. The
+  // same names as `application/sync/registry.ts`, which the server reads.
+  | 'board.contribute'
+  | 'board.edit'
+  | 'conversation.post'
+  | 'decision.make'
+  | 'memory.team.confirm'
+  | 'skill.share'
+  | 'contribution.read'
+  | 'lock.text';
 
 export const CAPABILITIES: readonly Capability[] = [
   'project.read',
@@ -1028,6 +1044,14 @@ export const CAPABILITIES: readonly Capability[] = [
   'ai-thread.post',
   'thinking.contribute',
   'thinking.manage',
+  'board.contribute',
+  'board.edit',
+  'conversation.post',
+  'decision.make',
+  'memory.team.confirm',
+  'skill.share',
+  'contribution.read',
+  'lock.text',
 ] as const;
 
 export function isCapability(value: unknown): value is Capability {

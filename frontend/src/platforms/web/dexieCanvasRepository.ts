@@ -499,6 +499,7 @@ class CanvasDexieDB {
         }
         continue;
       }
+      if (p.ref.kind !== 'knowledge') continue; // decisions live only on the v0.6 board
       const resolved = await resolveKnowledge(p.ref.id, p.ref.objectKind);
       const body = resolved?.body ?? '';
       const missing = !resolved || resolved.missing;
@@ -588,6 +589,7 @@ class DexieCanvasRepository implements CanvasRepository {
         }
         continue;
       }
+      if (p.ref.kind !== 'knowledge') continue; // decisions live only on the v0.6 board
       const resolved = await resolveKnowledge(p.ref.id, p.ref.objectKind);
       nodes.set(refKey(p.ref), {
         ref: p.ref,

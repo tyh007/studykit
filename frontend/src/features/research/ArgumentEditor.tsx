@@ -29,6 +29,7 @@ import {
 import type { Evidence } from "../../domain/research";
 import type { Disagreement } from "../../domain/brainstorm";
 import { Button } from "../../shared/ui/Button";
+import { ArrowDownIcon, ArrowUpIcon, CloseIcon } from '../../components/ui/Icons';
 
 const ResearchReader = React.lazy(() =>
   import("./ResearchReader").then((m) => ({ default: m.ResearchReader })),
@@ -315,7 +316,7 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
                 aria-label="Close source"
                 onClick={() => setPeek(null)}
               >
-                ×
+                <CloseIcon size="sm" />
               </button>
             </div>
             <p className="argument-peek-hint">
@@ -436,7 +437,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
                     void run(() => removeCite(repository, c.linkId))
                   }
                 >
-                  ×
+                  <CloseIcon size="sm" />
                 </button>
               </li>
             ))}
@@ -556,7 +557,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
               )
             }
           >
-            ↑
+            <ArrowUpIcon size="sm" />
           </button>
           <button
             type="button"
@@ -569,7 +570,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
               )
             }
           >
-            ↓
+            <ArrowDownIcon size="sm" />
           </button>
         </div>
       </div>

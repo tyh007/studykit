@@ -78,7 +78,8 @@ export interface ProjectHomeProps {
   readonly onOpenDiscovery: (projectId: string) => void;
   readonly onOpenLibrary: (projectId: string) => void;
   readonly onOpenEvidence: (projectId: string) => void;
-  readonly onOpenCanvas: (projectId: string) => void;
+  /** Open the project board (v0.6); without it there is no board entry. */
+  readonly onOpenBoard?: () => void;
   readonly onOpenReader: (input: { projectId: string; workId: string }) => void;
   /**
    * Open the design workspace, optionally anchored to
@@ -675,7 +676,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
         onOpenLibrary={() => props.onOpenLibrary(project.id)}
         onOpenEvidence={() => props.onOpenEvidence(project.id)}
         onOpenDesign={() => props.onOpenDesign({ projectId: project.id })}
-        onOpenCanvas={() => props.onOpenCanvas(project.id)}
+        {...(props.onOpenBoard ? { onOpenBoard: props.onOpenBoard } : {})}
         onCreateOutput={() => {
           void createOutput(deps.repository, { projectId: project.id, title: 'Untitled output' }).then((created) => {
             props.onOpenOutput({ projectId: project.id, outputId: created.id });

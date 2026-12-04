@@ -1,7 +1,8 @@
 # StudyKit v0.5 — Research Workbench 重构方案
 
 日期：2026-11-25
-状态：**产品决策已确认（见第 8 节）；P0 ADR 已起草：`frontend/docs/adr/ADR-003-research-workbench.md`；阶段顺序已按 `studykit_v0.5_product_strategy_cn.md` 修订**
+状态：**交互框架已被取代（2026-12-02，已确认）**：VS Code 式工作台外壳（活动栏、资源管理器、标签页、底部面板、右侧 AI 面板）由 `studykit_v0.6_whiteboard_plan_cn.md` 的“左边白板 + 右边对话”取代；本文的数据层、AI 内核、核实与来源规则仍然有效。
+原状态：**产品决策已确认（见第 8 节）；P0 ADR 已起草：`frontend/docs/adr/ADR-003-research-workbench.md`；阶段顺序已按 `studykit_v0.5_product_strategy_cn.md` 修订**
 
 ## 1. 问题
 

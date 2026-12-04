@@ -16,6 +16,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import type { DesignSectionKind } from '../../../domain/researchDesign';
+import { ChevronDownIcon, ChevronRightIcon } from '../../../components/ui/Icons';
 
 export interface DesignSectionCardProps {
   readonly kind: DesignSectionKind;
@@ -45,7 +46,7 @@ export function DesignSectionCard(props: DesignSectionCardProps): React.ReactEle
           data-testid={`design-section-toggle-${props.kind}`}
           aria-label={visible ? 'Collapse section' : 'Expand section'}
         >
-          {visible ? '▾' : '▸'}
+          {visible ? <ChevronDownIcon size="sm" /> : <ChevronRightIcon size="sm" />}
         </Button>
         <h2 className="rd-h3" style={{ margin: 0, fontSize: '1rem' }}>{props.label}</h2>
         {props.hasDecision && <Pill data-testid={`design-section-decision-${props.kind}`}>decision</Pill>}

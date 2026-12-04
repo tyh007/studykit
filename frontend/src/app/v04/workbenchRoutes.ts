@@ -30,10 +30,10 @@ export type ResearchEditorKind =
   | 'agents'
   | 'design'
   | 'task'
-  | 'canvas';
+  | 'board';
 
 const RESEARCH_EDITOR_KINDS: ReadonlySet<string> = new Set<ResearchEditorKind>([
-  'overview', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'brainstorm', 'disagreement', 'agenda', 'agents', 'design', 'task', 'canvas',
+  'overview', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'brainstorm', 'disagreement', 'agenda', 'agents', 'design', 'task', 'board',
 ]);
 
 /** Project-scoped Research surfaces the workbench replaces. */
@@ -117,16 +117,9 @@ export function editorInputForLocation(location: AppLocation): EditorInput | nul
       };
     case 'task-detail':
       return location.surfaceId ? { kind: 'task', id: location.surfaceId } : { kind: 'overview', id: projectId };
-    case 'cognitive-canvas': {
-      const canvasParams: Record<string, string> = {};
-      if (params.evidence) canvasParams.evidence = params.evidence;
-      if (params.claim) canvasParams.claim = params.claim;
-      return {
-        kind: 'canvas',
-        id: location.surfaceId ?? `canvas-${projectId}`,
-        ...(Object.keys(canvasParams).length > 0 ? { params: canvasParams } : {}),
-      };
-    }
+    case 'cognitive-canvas':
+      // The old canvas was brought onto the board (v0.6); old links open the board.
+      return isFeatureEnabled('v06Board') ? { kind: 'board', id: projectId } : { kind: 'overview', id: projectId };
     default:
       return null;
   }

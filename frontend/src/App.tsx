@@ -743,7 +743,7 @@ export function LectureView({
             aria-pressed={currentLayout === 'slide_top_notes_below'}
             style={currentLayout === 'slide_top_notes_below' ? { color: 'var(--color-primary)', fontWeight: 600 } : {}}
           >
-            {currentLayout === 'slide_left_notes_right' ? '⬆ Stacked' : '⬅ Side-by-side'}
+            {currentLayout === 'slide_left_notes_right' ? 'Stacked' : 'Side-by-side'}
           </button>
           )}
           <button

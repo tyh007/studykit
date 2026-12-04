@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { backfillChains } = require('./lib/chain-backfill');
 
 async function initDatabase() {
   const pool = new Pool({
@@ -40,6 +41,9 @@ async function initDatabase() {
     await pool.end();
   }
 }
+
+const SYNC_SEQ_MARKER = '-- ===== SYNC OPERATIONS SERVER SEQUENCE =====';
+const SHARED_SYNC_MARKER = '-- ===== SHARED ENTITY SYNC (v0.6 W3) =====';
 
 // Incremental migrations for existing databases
 async function migrateDatabase(pool) {
@@ -257,7 +261,8 @@ async function migrateDatabase(pool) {
     const marker = '-- ===== COLLAB TABLES (WP-08 Round 3) =====';
     const idx = schema.indexOf(marker);
     if (idx < 0) throw new Error('collab schema section not found in schema.sql');
-    const section = schema.slice(idx);
+    const end = schema.indexOf(SYNC_SEQ_MARKER, idx);
+    const section = end < 0 ? schema.slice(idx) : schema.slice(idx, end);
     // The section only contains additive
     // CREATE TABLE/INDEX IF NOT EXISTS statements.
     // Never drop collaboration tables during app
@@ -271,6 +276,31 @@ async function migrateDatabase(pool) {
     console.log('✅ WP-08 Round 3 collab tables applied');
   } catch (collabErr) {
     console.warn('⚠️  WP-08 collab migration warning (non-fatal):', collabErr.message);
+  }
+
+  // Device sync: server-assigned order for sync_operations.
+  // Runs after the collab section, which has to stop at this marker.
+  try {
+    const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    const idx = schema.indexOf(SYNC_SEQ_MARKER);
+    if (idx < 0) throw new Error('sync sequence section not found in schema.sql');
+    const end = schema.indexOf(SHARED_SYNC_MARKER, idx);
+    await pool.query(schema.slice(idx + SYNC_SEQ_MARKER.length, end < 0 ? undefined : end));
+    console.log('✅ Sync operation server sequence applied');
+  } catch (syncErr) {
+    console.warn('⚠️  Sync sequence migration warning (non-fatal):', syncErr.message);
+  }
+
+  // v0.6 W3: recorded actors, the hash chain, current state, supervisor role.
+  try {
+    const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    const idx = schema.indexOf(SHARED_SYNC_MARKER);
+    if (idx < 0) throw new Error('shared entity sync section not found in schema.sql');
+    await pool.query(schema.slice(idx + SHARED_SYNC_MARKER.length));
+    const chained = await backfillChains(pool);
+    console.log(`✅ Shared entity sync applied${chained ? ` (${chained} earlier ops chained)` : ''}`);
+  } catch (sharedErr) {
+    console.warn('⚠️  Shared entity sync migration warning (non-fatal):', sharedErr.message);
   }
 }
 

@@ -173,7 +173,7 @@
 
 .v04-ai-capsule-draft-error {
   margin: 0;
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.78rem;
 }
 
@@ -185,7 +185,7 @@
 
 .v04-ai-capsule-error {
   margin: 0;
-  color: var(--color-error, #b00020);
+  color: var(--color-danger);
   font-size: 0.78rem;
 }
 

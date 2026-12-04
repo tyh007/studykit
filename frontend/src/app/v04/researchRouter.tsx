@@ -15,23 +15,9 @@
  * router library — the location is a discriminated
  * union, and the surface tree is shallow.
  *
- * WP-06 Round 6 P0-2 + P0-3:
- *   - The cognitive-canvas branch reads from
- *     `useCanvasRuntime()` (the *single* source of
- *     truth for the cognitive canvas's use cases
- *     and repository). The router NEVER calls
- *     `createDexieCanvasRepository()` itself —
- *     doing so would create a parallel Dexie
- *     instance and silently lose live updates.
- *   - The `useCanvasRuntime()` call is unconditional
- *     (always at the top of the function, before any
- *     early return) so the Rules of Hooks are
- *     preserved across route transitions. The
- *     previous version called `useCanvasUseCases()`
- *     inside a conditional branch, which produced a
- *     "different number of hooks" warning when the
- *     user navigated from the evidence surface to
- *     the cognitive canvas.
+ * The old canvas (WP-06) was removed in v0.6: its views were brought
+ * onto the project board. The canvas store is still read here, once,
+ * by the v0.3 literature import on Research Home.
  */
 
 import React from 'react';
@@ -42,7 +28,6 @@ import { isFeatureEnabled } from '../feature-flags';
 import { useLocation, locationStore } from './locationStore';
 import { makeAppLocation, type ContainerRef } from '../../domain/workspace';
 import { useCanvasRuntime } from './canvasWiringContext';
-import type { CanvasObjectRef } from '../../domain/canvas';
 import { isWorkbenchLocation } from './workbenchRoutes';
 
 const ResearchHome = React.lazy(() => import('../../features/research/ResearchHome').then((module) => ({ default: module.ResearchHome })));
@@ -55,7 +40,6 @@ const ResearchReader = React.lazy(() => import('../../features/research/Research
 const DesignWorkspace = React.lazy(() => import('../../features/research/DesignWorkspace').then((module) => ({ default: module.DesignWorkspace })));
 const TaskDetail = React.lazy(() => import('../../features/research/TaskDetail').then((module) => ({ default: module.TaskDetail })));
 const OutputWorkspace = React.lazy(() => import('../../features/research/OutputWorkspace').then((module) => ({ default: module.OutputWorkspace })));
-const CognitiveCanvasView = React.lazy(() => import('../../features/canvas/CognitiveCanvasView').then((module) => ({ default: module.CognitiveCanvasView })));
 // v0.5 (ADR-003): project-scoped surfaces render inside one workbench when
 // `v05Workbench` is on.
 const ResearchWorkbench = React.lazy(() => import('./ResearchWorkbench').then((module) => ({ default: module.ResearchWorkbench })));
@@ -70,11 +54,7 @@ export function ResearchRouter(): React.ReactElement | null {
   // ============================================================
   const flagOn = isFeatureEnabled('v04Research');
   const location = useLocation();
-  // P0-3: this hook is called *unconditionally* at
-  // the top of the function. The previous shape
-  // called `useCanvasUseCases()` inside the
-  // `cognitive-canvas` branch only, which is a
-  // Rules of Hooks violation when the route changes.
+  // Called before any early return (Rules of Hooks).
   const canvasRuntime = useCanvasRuntime();
 
   if (!flagOn) return null;
@@ -141,10 +121,6 @@ export function ResearchRouter(): React.ReactElement | null {
           locationStore.push(
             makeAppLocation({ mode: 'research', surface: 'evidence', container }),
           );
-        }}
-        onOpenCanvas={(projectId) => {
-          const container: ContainerRef = { workspaceId: null, mode: 'research', kind: 'project', id: projectId };
-          locationStore.push(makeAppLocation({ mode: 'research', surface: 'cognitive-canvas', container }));
         }}
         onOpenReader={(input) => {
           const container: ContainerRef = {
@@ -457,30 +433,6 @@ export function ResearchRouter(): React.ReactElement | null {
             }),
           );
         }}
-        cognitiveCanvasAvailable={Boolean(canvasRuntime)}
-        onOpenCanvas={({ projectId, evidenceIds, claimIds }) => {
-          const viewId = `canvas-${projectId}`;
-          const container: ContainerRef = {
-            workspaceId: null,
-            mode: 'research',
-            kind: 'project',
-            id: projectId,
-          };
-          // Persist the selection as URL-safe params
-          // (the `AppLocation` `params` field is string-only).
-          const params: Record<string, string> = {};
-          if (evidenceIds.length > 0) params.evidence = evidenceIds.join(',');
-          if (claimIds.length > 0) params.claim = claimIds.join(',');
-          locationStore.push(
-            makeAppLocation({
-              mode: 'research',
-              surface: 'cognitive-canvas',
-              container,
-              surfaceId: viewId,
-              params,
-            }),
-          );
-        }}
       />
     );
   }
@@ -555,46 +507,6 @@ export function ResearchRouter(): React.ReactElement | null {
     );
   }
 
-  if (location.surface === 'cognitive-canvas' && location.container) {
-    // WP-06 Cognitive Canvas. Mounted only when
-    // `v04Canvas` is on. The `CanvasUseCasesProvider`
-    // (mounted in `V04Shell`) builds the *single*
-    // `CanvasRuntime { useCases, repository }` value
-    // object; this router reads it via the
-    // `useCanvasRuntime()` hook — and NEVER calls
-    // `createDexieCanvasRepository()` itself.
-    if (!isFeatureEnabled('v04Canvas')) {
-      return null;
-    }
-    if (!canvasRuntime) {
-      return (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="cognitive-canvas-unavailable"
-          style={{ padding: '1rem' }}
-        >
-          Cognitive canvas is unavailable: the research + study repositories are not wired in this shell.
-        </div>
-      );
-    }
-    const viewId = location.surfaceId ?? `canvas-${location.container.id}`;
-    const projectId = location.container.id;
-    const evidenceIds = (location.params?.evidence ?? '').split(',').filter(Boolean);
-    const claimIds = (location.params?.claim ?? '').split(',').filter(Boolean);
-    const initialRefs: CanvasObjectRef[] = [
-      ...evidenceIds.map((id) => ({ kind: 'knowledge' as const, id, objectKind: 'evidence' as const })),
-      ...claimIds.map((id) => ({ kind: 'knowledge' as const, id, objectKind: 'claim' as const })),
-    ];
-    return (
-      <CognitiveCanvasView
-        viewId={viewId}
-        useCases={canvasRuntime.useCases}
-        repository={canvasRuntime.repository}
-        initialRefs={initialRefs}
-      />
-    );
-  }
 
   return null;
 }

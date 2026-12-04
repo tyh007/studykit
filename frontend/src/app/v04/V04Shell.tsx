@@ -27,6 +27,8 @@ import React from 'react';
 import { useAuth } from '../../lib/auth';
 import { useStore } from '../../store/useStore';
 import { ThemeSwitcher } from '../ThemeSwitcher';
+import { LanguageSwitcher } from '../LanguageSwitcher';
+import { useT } from '../../shared/i18n';
 import { LogoMarkWithWordmark } from '../../components/ui/Logo';
 import { ModeSwitch } from './ModeSwitch';
 import { workspaceFlavour, useWorkspaceFlavour } from '../../application/workspaceFlavour';
@@ -74,8 +76,11 @@ export interface V04EntryProps {
 
 export function V04Entry(props: V04EntryProps): React.ReactElement {
   const { login, register, renderLegacyAuth } = props;
+  const t = useT();
   const desktopWorkspace = useDesktopWorkspace();
-  const [workspaceName, setWorkspaceName] = React.useState('My StudyKit Workspace');
+  // The default name becomes the user's own content, so it is written
+  // in the language they are using when the workspace is created.
+  const [workspaceName, setWorkspaceName] = React.useState(() => t('entry.native.defaultName'));
   const handleOpenLocal = (): void => {
     workspaceFlavour.openLocal();
     locationStore.replace(
@@ -96,14 +101,15 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
         <div className="v04-entry-card glass-dialog">
           <header className="v04-entry-header">
             <LogoMarkWithWordmark size="md" />
-            <ThemeSwitcher size="compact" />
+            <div className="v04-entry-header-controls">
+              <LanguageSwitcher />
+              <ThemeSwitcher size="compact" />
+            </div>
           </header>
-          <h1>Choose a workspace</h1>
-          <p className="v04-entry-lede">
-            Create a new StudyKit workspace folder or open one you already use.
-          </p>
+          <h1>{t('entry.title')}</h1>
+          <p className="v04-entry-lede">{t('entry.native.lede')}</p>
           <label className="v04-native-workspace-name" htmlFor="native-workspace-name">
-            Workspace name
+            {t('entry.native.nameLabel')}
             <input
               id="native-workspace-name"
               value={workspaceName}
@@ -123,8 +129,8 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
               data-testid="v04-entry-create-native"
             >
               {state.kind === 'choosing' && state.operation === 'create'
-                ? 'Choosing folder…'
-                : 'Create workspace'}
+                ? t('entry.native.choosingFolder')
+                : t('entry.native.create')}
             </button>
             <button
               type="button"
@@ -134,13 +140,13 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
               data-testid="v04-entry-open-native"
             >
               {state.kind === 'choosing' && state.operation === 'open'
-                ? 'Choosing folder…'
-                : 'Open existing'}
+                ? t('entry.native.choosingFolder')
+                : t('entry.native.openExisting')}
             </button>
           </div>
           {state.kind === 'restoring' ? (
             <p role="status" className="v04-entry-status">
-              Restoring your last workspace…
+              {t('entry.native.restoring')}
             </p>
           ) : null}
           {error ? (
@@ -152,17 +158,13 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
                   className="btn btn-ghost btn-sm"
                   onClick={() => void desktopWorkspace.retryRestore()}
                 >
-                  Try restore again
+                  {t('entry.native.retryRestore')}
                 </button>
               ) : null}
             </div>
           ) : null}
-          <p className="v04-native-alpha-note">
-            New Study, Research, and Canvas work is stored in the selected
-            workspace. Existing browser-era library data stays untouched until
-            you run the reviewed migration.
-          </p>
-          <WorkspaceFacts storage="A folder you choose on this device" />
+          <p className="v04-native-alpha-note">{t('entry.native.alphaNote')}</p>
+          <WorkspaceFacts storage={t('entry.native.storage')} />
         </div>
       </div>
     );
@@ -172,14 +174,13 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
       <div className="v04-entry-card glass-dialog">
         <header className="v04-entry-header">
           <LogoMarkWithWordmark size="md" />
-          <ThemeSwitcher size="compact" />
+          <div className="v04-entry-header-controls">
+            <LanguageSwitcher />
+            <ThemeSwitcher size="compact" />
+          </div>
         </header>
-        <h1>Choose a workspace</h1>
-        <p className="v04-entry-lede">
-          You can start working immediately in a local workspace. A sync
-          workspace is optional and lets you share Research projects with
-          collaborators.
-        </p>
+        <h1>{t('entry.title')}</h1>
+        <p className="v04-entry-lede">{t('entry.web.lede')}</p>
         <div className="v04-entry-actions">
           <button
             type="button"
@@ -187,12 +188,12 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
             onClick={handleOpenLocal}
             data-testid="v04-entry-open-local"
           >
-            Open local workspace
+            {t('entry.web.openLocal')}
           </button>
         </div>
-        <WorkspaceFacts storage="This browser on this device; sync is optional" />
+        <WorkspaceFacts storage={t('entry.web.storage')} />
         <details className="v04-entry-legacy">
-          <summary>Sign in to sync workspace</summary>
+          <summary>{t('entry.web.signInSummary')}</summary>
           <WorkspaceEntryAuthForm login={login} register={register} />
           {renderLegacyAuth ? renderLegacyAuth() : null}
         </details>
@@ -202,13 +203,14 @@ export function V04Entry(props: V04EntryProps): React.ReactElement {
 }
 
 function WorkspaceFacts({ storage }: { storage: string }): React.ReactElement {
+  const t = useT();
   return (
     <section className="v04-workspace-facts" aria-labelledby="workspace-facts-title">
-      <h2 id="workspace-facts-title">Your workspace, your control</h2>
+      <h2 id="workspace-facts-title">{t('entry.facts.title')}</h2>
       <dl>
-        <div><dt>Stored in</dt><dd>{storage}</dd></div>
-        <div><dt>AI scope</dt><dd>Optional; the assistant shows the active scope and provider</dd></div>
-        <div><dt>AI changes</dt><dd>Suggestions stay drafts until you accept them</dd></div>
+        <div><dt>{t('entry.facts.storedIn')}</dt><dd>{storage}</dd></div>
+        <div><dt>{t('entry.facts.aiScope')}</dt><dd>{t('entry.facts.aiScopeValue')}</dd></div>
+        <div><dt>{t('entry.facts.aiChanges')}</dt><dd>{t('entry.facts.aiChangesValue')}</dd></div>
       </dl>
     </section>
   );
@@ -216,6 +218,7 @@ function WorkspaceFacts({ storage }: { storage: string }): React.ReactElement {
 
 function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
   const { login, register } = props;
+  const t = useT();
   const [isLogin, setIsLogin] = React.useState(true);
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -241,11 +244,11 @@ function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
   return (
     <form onSubmit={handleSubmit} data-testid="v04-entry-auth-form">
       <label>
-        Email
+        {t('auth.email')}
         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
       <label>
-        Password
+        {t('auth.password')}
         <input
           type="password"
           required
@@ -255,7 +258,7 @@ function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
       </label>
       {!isLogin && (
         <label>
-          Display name (optional)
+          {t('auth.displayName')}
           <input
             type="text"
             value={displayName}
@@ -269,7 +272,7 @@ function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
         </p>
       )}
       <button type="submit" className="btn btn-primary" disabled={busy}>
-        {isLogin ? 'Sign in' : 'Create account'}
+        {isLogin ? t('auth.signIn') : t('auth.createAccount')}
       </button>
       <button
         type="button"
@@ -277,7 +280,7 @@ function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
         onClick={() => setIsLogin(!isLogin)}
         disabled={busy}
       >
-        {isLogin ? 'Need an account?' : 'Have an account?'}
+        {isLogin ? t('auth.needAccount') : t('auth.haveAccount')}
       </button>
     </form>
   );
@@ -297,6 +300,7 @@ export interface V04ShellProps {
 }
 
 export function V04Shell(props: V04ShellProps): React.ReactElement {
+  const t = useT();
   const [captureOpen, setCaptureOpen] = React.useState(false);
   const flavour = useWorkspaceFlavour();
   const desktopWorkspace = useDesktopWorkspace();
@@ -309,13 +313,24 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
   const auth = useAuth();
   const location = useLocation();
   const syncStatus = useStore((s) => s.syncStatus);
+  const saveStatusText = t(
+    syncStatus === 'synced'
+      ? 'shell.save.synced'
+      : syncStatus === 'pending'
+        ? 'shell.save.pending'
+        : syncStatus === 'error'
+          ? 'shell.save.error'
+          : flavour === 'local'
+            ? 'shell.save.localOnly'
+            : 'shell.save.offline',
+  );
   // v0.5: the Research workbench brings its own project explorer.
   const workbenchActive = isWorkbenchLocation(location);
 
   return (
     <div className="app-layout v04-shell" data-testid="v04-shell" data-mode={location.mode} data-flavour={flavour}>
       <a href="#main-content" className="skip-to-content">
-        Skip to content
+        {t('shell.skipToContent')}
       </a>
       <header className="app-header glass-header v04-header" data-testid="v04-header">
         <div className="logo">
@@ -328,32 +343,25 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             className={`v04-flavour-pill flavour-${flavour}`}
             data-testid="v04-flavour-pill"
             title={desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready'
-              ? `Stored in ${desktopWorkspace.state.summary.root}`
+              ? t('shell.storedIn', { path: desktopWorkspace.state.summary.root })
               : undefined}
           >
             {desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready'
-              ? `${desktopWorkspace.state.summary.manifest.displayName} · Native`
+              ? t('shell.flavour.native', { name: desktopWorkspace.state.summary.manifest.displayName })
               : flavour === 'local'
-                ? 'Local'
-                : 'Sync'}
+                ? t('shell.flavour.local')
+                : t('shell.flavour.sync')}
           </span>
           <span
             className="sync-indicator"
             role="status"
-            aria-label={`Save status: ${syncStatus}`}
+            aria-label={t('shell.save.label', { status: saveStatusText })}
             data-testid="v04-sync-status"
           >
             <span className={`dot ${syncStatus}`} />
-            {syncStatus === 'synced'
-              ? 'Saved'
-              : syncStatus === 'pending'
-                ? 'Saving…'
-                : syncStatus === 'error'
-                  ? 'Error'
-                  : flavour === 'local'
-                    ? 'Local only'
-                    : 'Offline'}
+            {saveStatusText}
           </span>
+          <LanguageSwitcher />
           <ThemeSwitcher size="compact" />
           <HeaderAddMenu />
           {desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready' ? (
@@ -362,12 +370,12 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
               className="btn btn-ghost btn-sm"
               title={
                 desktopWorkspace.system.shortcut?.available
-                  ? `Quick Capture · ${desktopWorkspace.system.shortcut.shortcut}`
-                  : desktopWorkspace.system.shortcut?.error ?? 'Quick Capture'
+                  ? t('shell.captureTitleWithShortcut', { shortcut: desktopWorkspace.system.shortcut.shortcut })
+                  : desktopWorkspace.system.shortcut?.error ?? t('shell.captureTitle')
               }
               onClick={() => setCaptureOpen(true)}
             >
-              Capture
+              {t('shell.capture')}
             </button>
           ) : null}
           <HeaderAskButton container={location.container ?? null} />
@@ -380,7 +388,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
               onClick={() => void desktopWorkspace.switchWorkspace()}
               data-testid="v04-switch-workspace"
             >
-              Switch workspace
+              {t('shell.switchWorkspace')}
             </button>
             </>
           ) : flavour === 'sync' && auth.user ? (
@@ -397,7 +405,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
                 }}
                 data-testid="v04-signout"
               >
-                Sign out
+                {t('shell.signOut')}
               </button>
             </>
           ) : (
@@ -410,7 +418,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
               }}
               data-testid="v04-switch-workspace"
             >
-              Switch workspace
+              {t('shell.switchWorkspace')}
             </button>
           )}
           {desktopWorkspace.state.kind === 'ready' &&
@@ -426,13 +434,13 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
         desktopWorkspace.system.legacy &&
         desktopWorkspace.system.legacy.count > 0 &&
         !desktopWorkspace.system.migration ? (
-          <section className="v04-migration-banner" aria-label="Existing data found">
+          <section className="v04-migration-banner" aria-label={t('shell.migration.label')}>
             <div>
-              <strong>Bring your existing StudyKit work into this workspace?</strong>
-              <span>{desktopWorkspace.system.legacy.count} local records found. A verified backup is created first, and the import can be rolled back.</span>
+              <strong>{t('shell.migration.title')}</strong>
+              <span>{t('shell.migration.body', { count: desktopWorkspace.system.legacy.count })}</span>
             </div>
             <button className="btn btn-primary btn-sm" onClick={() => void desktopWorkspace.migrateLegacyData()}>
-              Review and import
+              {t('shell.migration.action')}
             </button>
           </section>
         ) : null}
@@ -445,7 +453,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
                 <div className={`v04-workspace-layout${workbenchActive ? ' v04-workspace-layout--workbench' : ''}`}>
                   {workbenchActive ? null : <WorkspaceSidebar />}
                   <div className="v04-active-surface" data-testid="v04-active-surface">
-                    <React.Suspense fallback={<p className="v04-route-loading sk-delayed-fallback" role="status">Loading…</p>}>
+                    <React.Suspense fallback={<p className="v04-route-loading sk-delayed-fallback" role="status">{t('shell.loading')}</p>}>
                       <StudyRouter />
                       <ResearchRouter />
                     </React.Suspense>

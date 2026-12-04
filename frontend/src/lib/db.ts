@@ -171,6 +171,10 @@ export class StudyKitDB extends Dexie {
   researchIdeas!: EntityTable<Idea, 'id'>;
   researchDisagreements!: EntityTable<Disagreement, 'id'>;
   researchDisagreementPositions!: EntityTable<DisagreementPosition, 'id'>;
+  // v0.6 board (ADR-005 §4): one generic table for every board record
+  // type; rows are read per container. Only the board repository's
+  // record store touches it.
+  boardRecords!: EntityTable<BoardRecordRow, 'key'>;
 
   constructor() {
     super('StudyKit');
@@ -445,12 +449,27 @@ export class StudyKitDB extends Dexie {
       researchDisagreementPositions: 'id, projectId, disagreementId',
     });
 
+    // v0.6 board (ADR-005 §4). `key` is `<type>:<id>`; ids are unique
+    // per type across containers. Rows are read by container.
+    this.version(14).stores({
+      boardRecords: 'key, containerKey',
+    });
+
     // Defensive: Dexie `EntityTable<FreeNode, 'id'>` typing
     // requires a single-string primary key. The `id` field
     // is already the primary key on the FreeNode interface,
     // so we don't add anything here. (The annotation lives
     // here so the v6 declaration above is self-documenting.)
   }
+}
+
+/** A stored board record (see `platforms/web/dexieBoardRecordStore.ts`). */
+export interface BoardRecordRow {
+  readonly key: string;
+  readonly containerKey: string;
+  readonly type: string;
+  readonly id: string;
+  readonly value: unknown;
 }
 
 export const db = new StudyKitDB();

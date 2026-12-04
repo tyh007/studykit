@@ -15,13 +15,14 @@ import { useTheme } from '../shared/theme';
 import { IconButton } from '../shared/ui/IconButton';
 import { Icon } from '../components/ui/Icons';
 import type { ThemePreference } from '../shared/theme';
+import { useT, type MessageKey } from '../shared/i18n';
 
 const ORDER: ThemePreference[] = ['system', 'light', 'dark'];
 
-const LABELS: Record<ThemePreference, { label: string; icon: 'system' | 'sun' | 'moon' }> = {
-  system: { label: 'Theme: System (follow OS)', icon: 'system' },
-  light: { label: 'Theme: Light', icon: 'sun' },
-  dark: { label: 'Theme: Dark', icon: 'moon' },
+const LABELS: Record<ThemePreference, { label: MessageKey; icon: 'system' | 'sun' | 'moon' }> = {
+  system: { label: 'theme.system', icon: 'system' },
+  light: { label: 'theme.light', icon: 'sun' },
+  dark: { label: 'theme.dark', icon: 'moon' },
 };
 
 export interface ThemeSwitcherProps {
@@ -31,7 +32,9 @@ export interface ThemeSwitcherProps {
 
 export function ThemeSwitcher({ size = 'default', className }: ThemeSwitcherProps) {
   const { preference, setPreference } = useTheme();
+  const t = useT();
   const meta = LABELS[preference];
+  const label = t(meta.label);
 
   const cycle = () => {
     const idx = ORDER.indexOf(preference);
@@ -45,8 +48,8 @@ export function ThemeSwitcher({ size = 'default', className }: ThemeSwitcherProp
       size={size}
       variant="ghost"
       onClick={cycle}
-      aria-label={`${meta.label} — click to switch`}
-      title={meta.label}
+      aria-label={t('theme.switchHint', { label })}
+      title={label}
       data-theme-switcher="true"
       data-theme-preference={preference}
       className={className}

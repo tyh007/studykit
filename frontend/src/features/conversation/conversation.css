@@ -1,0 +1,775 @@
+/* The conversation beside the board (plan §4). */
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--color-text);
+  font-size: 0.875rem;
+}
+
+.conversation.is-dropping {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -6px;
+}
+
+.conversation__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+}
+
+.conversation__title {
+  flex: 1;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.conversation__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.conversation__icon:hover,
+.conversation__icon:focus-visible {
+  background: var(--color-surface-hover, rgba(127, 127, 127, 0.12));
+  color: var(--color-text);
+}
+
+.conversation__filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-text);
+}
+
+.conversation__filter span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation__filter button,
+.conversation-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.conversation-link:hover,
+.conversation-link:focus-visible {
+  text-decoration: underline;
+}
+
+.conversation__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 12px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.conversation__empty {
+  margin: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.conversation__problem {
+  margin: 6px 12px;
+  color: var(--color-danger);
+}
+
+.conversation-message {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--color-surface);
+  line-height: 1.5;
+}
+
+.conversation-message.is-mine {
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+}
+
+.conversation-message.is-ai {
+  border-color: var(--color-border);
+  background: transparent;
+}
+
+.conversation-message.is-thinking {
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.conversation-message.is-flash {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 25%, transparent);
+  transition: box-shadow 0.3s;
+}
+
+.conversation-message:focus {
+  outline: none;
+}
+
+.conversation-message__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.conversation-message__author {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.conversation-message__reply-to {
+  display: block;
+  max-width: 100%;
+  margin: 2px 0;
+  padding: 0 0 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-left: 2px solid var(--color-border);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.conversation-message__context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 2px 0 4px;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.conversation-message__skill {
+  color: var(--color-primary);
+}
+
+.conversation-message__body {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conversation-message.is-failed .conversation-message__body {
+  color: var(--color-danger);
+}
+
+.conversation-message__embeds,
+.conversation__attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.conversation-message__quote {
+  margin: 4px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.conversation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.conversation-chip {
+  cursor: pointer;
+}
+
+button.conversation-chip:hover {
+  border-color: var(--color-primary);
+}
+
+.conversation-chip--skill {
+  border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
+  color: var(--color-primary);
+}
+
+.conversation-chip--about {
+  margin-top: 2px;
+}
+
+.conversation-chip button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.conversation-message__mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.conversation-message__mark--decision > span:first-child {
+  color: var(--color-success);
+}
+
+.conversation-message__mark--question > span:first-child {
+  color: var(--color-warning);
+}
+
+/* Shown on hover or keyboard focus, so the list stays calm. */
+.conversation-message__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 0;
+  margin-top: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.conversation-message:hover .conversation-message__tools,
+.conversation-message:focus-within .conversation-message__tools {
+  max-height: none;
+  margin-top: 6px;
+  opacity: 1;
+}
+
+.conversation-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.conversation-tool:hover,
+.conversation-tool:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.conversation-tool--decision span {
+  color: var(--color-success);
+}
+
+.conversation-tool--question span {
+  color: var(--color-warning);
+}
+
+.conversation-drafts {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-draft {
+  padding: 8px 10px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.conversation-draft.is-placed {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-success) 50%, var(--color-border));
+}
+
+.conversation-draft.is-dismissed {
+  opacity: 0.6;
+}
+
+.conversation-draft__kind {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.conversation-draft__text {
+  margin: 2px 0;
+}
+
+.conversation-draft__meta {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.conversation-draft__actions,
+.conversation-draft__done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+}
+
+.conversation-button {
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.conversation-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.conversation-button--primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary, #fff);
+}
+
+.conversation__composer {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.conversation__replying {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.conversation__input {
+  width: 100%;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.conversation__input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.conversation__notice {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.conversation__send {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* The `/` list, above the message box. */
+.conversation-skills {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% - 4px);
+  z-index: 5;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--surface-elevated, var(--color-surface));
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.conversation-skills__title {
+  margin: 2px 6px 4px;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.conversation-skills ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-skills__group {
+  margin: 6px 6px 2px;
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.conversation-skills__item {
+  display: grid;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.conversation-skills__item.is-active {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.conversation-skills__name kbd {
+  color: var(--color-text-secondary);
+  font-family: inherit;
+}
+
+.conversation-skills__summary {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.conversation-skills__none {
+  padding: 6px 8px;
+  color: var(--color-text-secondary);
+}
+
+/* "Where we are" (plan §4.6) */
+.status {
+  margin: 0 12px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.status__toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status__title {
+  font-weight: 600;
+}
+
+.status__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status__body {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  padding: 0 10px 10px;
+  overflow-y: auto;
+}
+
+.status__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.status__count {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-secondary) 14%, transparent);
+  font-weight: 500;
+}
+
+.status__focus-text {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.status__focus-text:hover,
+.status__focus-text:focus-visible {
+  border-color: var(--color-border);
+}
+
+.status__by {
+  margin-left: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.status__focus-form {
+  display: flex;
+  gap: 6px;
+}
+
+.status__focus-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+}
+
+.status__hint {
+  margin: 0 0 4px;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.status__list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 0.8rem;
+}
+
+.status__row--guess {
+  padding: 6px 8px;
+  border: 1px dashed var(--color-border);
+  border-radius: 6px;
+}
+
+.status__text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.status__text--link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status__text--link:hover,
+.status__text--link:focus-visible {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.status__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.status__empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.status__group--settled .status__label::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+/* The header button when the conversation is closed (below 960 px it starts closed). */
+.conversation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.conversation-toggle__count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-on-primary, #fff);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-message__tools,
+  .conversation-message.is-flash {
+    transition: none;
+  }
+}
+
+/* v0.6 W3: a shared conversation — who is here, who is typing, what is for me. */
+
+.conversation__people {
+  display: flex;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation__people + .conversation__icon {
+  margin-left: 6px;
+}
+
+.conversation__person {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -4px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+  color: var(--color-text);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.conversation__person.is-idle {
+  opacity: 0.5;
+}
+
+.conversation__typing {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+.conversation-message.is-mention {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.status__drift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--color-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+}
+
+.status__drift-text {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.status__assign {
+  max-width: 9rem;
+  margin-left: 6px;
+  padding: 1px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.72rem;
+}
+
+.conversation-toggle__count--notice {
+  font-weight: 700;
+}

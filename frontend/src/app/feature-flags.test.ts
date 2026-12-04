@@ -35,6 +35,7 @@ describe('feature flag contract', () => {
       'v04Shell',
       'v04Study',
       'v05Workbench',
+      'v06Board',
     ]);
   });
 
@@ -144,6 +145,7 @@ describe('feature flag contract', () => {
       { id: 'v04Collaboration', value: false, source: 'default' },
       { id: 'v04CollabGateway', value: false, source: 'default' },
       { id: 'v05Workbench', value: false, source: 'default' },
+      { id: 'v06Board', value: false, source: 'default' },
     ]);
     // Flip one via storage.
     setFeatureFlagOverride('v04Assistant', true);
