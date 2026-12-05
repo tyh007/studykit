@@ -1011,10 +1011,16 @@ function BoardSurface({
 
   const startZone = React.useCallback(async () => {
     const c = viewCentre();
+    // Fit the area in what is on screen (with room for its label), so it
+    // never starts under the sources drawer or off the edge.
+    const s = sizeRef.current;
+    const zoom = viewportRef.current.zoom || 1;
+    const w = Math.round(Math.max(320, Math.min(ALONE_ZONE_SIZE.w, (s.width - 96) / zoom)));
+    const h = Math.round(Math.max(240, Math.min(ALONE_ZONE_SIZE.h, (s.height - 128) / zoom)));
     const group = await run(
       startAloneZone(deps, container, {
         name: t('board.alone.name'),
-        bounds: { x: Math.round(c.x - ALONE_ZONE_SIZE.w / 2), y: Math.round(c.y - ALONE_ZONE_SIZE.h / 2), ...ALONE_ZONE_SIZE },
+        bounds: { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h },
       }),
     );
     if (group) setAnnouncement(t('board.alone.started'));
@@ -1424,7 +1430,11 @@ function BoardSurface({
   };
 
   const onDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
+    // Pressing a card captures the pointer on the board (for dragging), so
+    // the browser sends the double-click to the board itself. What is under
+    // the pointer is what was double-clicked.
+    const under = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    const target = (under instanceof HTMLElement && e.currentTarget.contains(under) ? under : e.target) as HTMLElement;
     if (isTyping(target) || target.closest('[data-board-ui]') || target.closest('[data-link-id]')) return;
     if (target.closest('[data-card-reader]')) return;
     const gripGroup = target.closest('[data-group-grip]') ? target.closest<HTMLElement>('[data-group-id]')?.dataset.groupId : undefined;

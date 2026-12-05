@@ -41,6 +41,11 @@ export function useAiSync(projectId: string, userId: string): AiSyncState {
     };
     refresh();
     const off = collab.repository.subscribe(refresh);
+    // A member who was invited only learns who else is in the project from
+    // the server; opening the project fetches the list (the write lands
+    // through the subscription above). A project that isn't shared fails
+    // quietly.
+    void collab.syncProjectMembers?.(projectId).catch(() => undefined);
     return () => {
       cancelled = true;
       off();

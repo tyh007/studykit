@@ -70,6 +70,26 @@ describe('board view', () => {
     await waitFor(async () => expect(readText((await state()).freeCards[0]!.text)).toBe('Hi'));
   });
 
+  it('double-clicking a card edits it, even when the browser sends the double-click to the board', async () => {
+    // Pressing a card captures the pointer on the board, so a real browser
+    // targets the board with the double-click; what is under the pointer
+    // decides.
+    const { deps, state } = setup();
+    await addFreeCard(deps, P, { x: 100, y: 100, text: 'Keep me' });
+    const board = await surface();
+    const text = await screen.findByText('Keep me');
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => text;
+    try {
+      fireEvent.doubleClick(board, { clientX: 150, clientY: 150 });
+    } finally {
+      document.elementFromPoint = original;
+    }
+    const editor = (await screen.findByTestId('board-card-editor')) as HTMLTextAreaElement;
+    expect(editor.value).toBe('Keep me');
+    expect((await state()).items).toHaveLength(1);
+  });
+
   it('a view change is saved when the board closes, even straight away', async () => {
     const { state, view } = setup();
     await surface();
