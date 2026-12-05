@@ -5,6 +5,7 @@ import {
   decodeOpenParam,
   editorInputForLocation,
   encodeOpenParam,
+  isCanonicalProjectLocation,
   isWorkbenchLocation,
   workbenchLocation,
 } from './workbenchRoutes';
@@ -24,7 +25,7 @@ afterEach(() => __resetFeatureFlagsForTests());
 
 describe('workbench routes: open param', () => {
   it('encodes and decodes kind:id, keeping colons in ids', () => {
-    const input = { kind: 'work', id: 'doi:10.1/x' };
+    const input = { kind: 'work' as const, id: 'doi:10.1/x' };
     expect(encodeOpenParam(input)).toBe('work:doi:10.1/x');
     expect(decodeOpenParam('work:doi:10.1/x')).toEqual(input);
   });
@@ -48,7 +49,8 @@ describe('workbench routes: open param', () => {
 describe('workbench routes: legacy links', () => {
   it.each([
     ['project', {}, null],
-    ['project', { params: { details: '1' } }, { kind: 'overview', id: P, params: { details: '1' } }],
+    ['project', { params: { details: '1' } }, { kind: 'details', id: P }],
+    ['reader', { surfaceId: 'w-1', params: { page: '3' } }, { kind: 'work', id: 'w-1', params: { page: '3' } }],
     ['library', {}, { kind: 'library', id: P }],
     ['library', { params: { add: '1' } }, { kind: 'library', id: P, params: { add: '1' } }],
     ['library', { params: { view: 'search' } }, { kind: 'search', id: P }],
@@ -58,10 +60,33 @@ describe('workbench routes: legacy links', () => {
     ['output', { surfaceId: 'o-1' }, { kind: 'output', id: 'o-1' }],
     ['design', { params: { question: 'q-1' } }, { kind: 'design', id: P, params: { question: 'q-1' } }],
     ['task-detail', { surfaceId: 't-1' }, { kind: 'task', id: 't-1' }],
-    // The old canvas is gone (v0.6); with the board off, its links open the overview.
-    ['cognitive-canvas', { surfaceId: 'v-1', params: { evidence: 'e-1' } }, { kind: 'overview', id: P }],
+    // The old canvas is gone (v0.6); its links open the board.
+    ['cognitive-canvas', { surfaceId: 'v-1', params: { evidence: 'e-1' } }, null],
   ] as const)('%s %j → %j', (surface, extra, expected) => {
     expect(editorInputForLocation(loc(surface, extra as never))).toEqual(expected);
+  });
+});
+
+describe('workbench routes: v0.5 tabs the board took over (W6)', () => {
+  const at = (params: Record<string, string>) => makeAppLocation({ mode: 'research', surface: 'workbench', container, params });
+
+  it.each(['board', 'overview', 'brainstorm', 'disagreement', 'agenda'])('%s opens the board', (kind) => {
+    const location = at({ open: `${kind}:${P}` });
+    expect(editorInputForLocation(location)).toBeNull();
+    expect(isCanonicalProjectLocation(location)).toBe(false);
+  });
+
+  it('the overview with its details open becomes the details view', () => {
+    expect(editorInputForLocation(at({ open: `overview:${P}`, details: '1' }))).toEqual({ kind: 'details', id: P });
+  });
+
+  it('a view keeps its own parameters next to open', () => {
+    const location = workbenchLocation(P, { kind: 'argument', id: P, params: { point: 'c-1' } });
+    expect(location.params).toEqual({ open: `argument:${P}`, point: 'c-1' });
+    expect(isCanonicalProjectLocation(location)).toBe(true);
+    expect(editorInputForLocation(location)).toEqual({ kind: 'argument', id: P, params: { point: 'c-1' } });
+    expect(isCanonicalProjectLocation(workbenchLocation(P))).toBe(true);
+    expect(isCanonicalProjectLocation(loc('reader', { surfaceId: 'w-1' }))).toBe(false);
   });
 });
 

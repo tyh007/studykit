@@ -32,7 +32,7 @@ describe('WP-11 route chunk architecture', () => {
     // Discovery (both still lazy). The wrapper
     // itself is one more lazy chunk (11 total). v0.5 adds the
     // ResearchWorkbench as one more lazy chunk (12 total); v0.6 drops
-    // the old canvas (11).
+    // the old canvas (11). W6 swaps the workbench for ProjectView (still 11).
     expect(research.match(/React\.lazy/g)?.length).toBe(11);
   });
 

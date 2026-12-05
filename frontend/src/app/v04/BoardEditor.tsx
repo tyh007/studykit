@@ -1,7 +1,7 @@
 /**
- * The project board as a workbench editor (v0.6 W1, behind `v06Board`).
- * The board itself is loaded on first open, so it costs nothing on the
- * first screen.
+ * The project board (v0.6), the heart of a project's view (W6). The
+ * board itself is loaded on first open, so it costs nothing on the first
+ * screen.
  */
 
 import React from 'react';
@@ -10,9 +10,9 @@ import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
 import { useCurrentUserId } from '../../lib/auth';
 import { useT } from '../../shared/i18n';
-import { isBoardEnabled, useBoardRepository } from './boardWiring';
+import { useBoardRepository } from './boardWiring';
 import { useBoardResearchContent } from './boardResearchContent';
-import type { BoardActions, CardReaderProps, CardWriterProps } from '../../features/board/content';
+import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps } from '../../features/board/content';
 import { openCapsule } from '../../features/ai/ui/openCapsule';
 import { useResearchDeps } from '../../features/research/researchContext';
 import { movePoint } from '../../application/research/argument';
@@ -49,9 +49,11 @@ export interface BoardEditorProps {
   readonly onOpenArgument?: (pointId?: string) => void;
   /** Open a piece of writing in the full editor (W4: citation checks, AI drafts). */
   readonly onOpenOutput?: (outputId: string) => void;
+  /** What ⌘K can open over the board (W6). */
+  readonly places?: readonly BoardPlace[];
 }
 
-export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput }: BoardEditorProps): React.ReactElement {
+export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places }: BoardEditorProps): React.ReactElement {
   const t = useT();
   const research = useResearchDeps();
   const content = useBoardResearchContent(projectId);
@@ -74,6 +76,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
       ...(hasAdd ? { addSources: () => latest.current.onAddSources?.() } : {}),
       // ⌘K on the board opens its palette; the AI is one entry in it.
       ask: () => openCapsule({ surface: 'intent-capsule', container: projectContainer(null, projectId) }),
+      ...(places ? { places } : {}),
       // The outline lens orders the argument itself (plan §3.4), through the argument's own use case.
       movePoint: (pointId: string, offset: -1 | 1) => movePoint(research.repository, { projectId, claimId: pointId, offset }),
       ...(hasArgument ? { openArgument: (pointId?: string) => latest.current.onOpenArgument?.(pointId) } : {}),
@@ -173,7 +176,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         return (
           <React.Suspense
             fallback={
-              <p className="workbench-loading" role="status">
+              <p className="project-loading" role="status">
                 {t('writing.loading')}
               </p>
             }
@@ -193,7 +196,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
       renderReader: (reader: CardReaderProps) => (
         <React.Suspense
           fallback={
-            <p className="workbench-loading" role="status">
+            <p className="project-loading" role="status">
               {t('cardReader.opening')}
             </p>
           }
@@ -206,7 +209,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         </React.Suspense>
       ),
     }),
-    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, names, role],
+    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, names, role, places],
   );
   const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
   // A shared project stays current while its board is open (W3).
@@ -219,16 +222,16 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   // the board records what came over, so this is cheap to repeat.
   const canvas = useCanvasRepositoryFromRuntime();
   React.useEffect(() => {
-    if (!deps || !isBoardEnabled() || migrated.has(projectId)) return;
+    if (!deps || migrated.has(projectId)) return;
     migrated.add(projectId);
     migrateToBoard(deps, container, { canvas, research: research.repository }).catch((error: unknown) => {
       migrated.delete(projectId);
       console.warn('[board] could not bring old canvases onto the board', error);
     });
   }, [deps, container, canvas, research.repository, projectId]);
-  if (!isBoardEnabled() || !deps) {
+  if (!deps) {
     return (
-      <p className="workbench-loading" role="status" data-testid="board-unavailable">
+      <p className="project-loading" role="status" data-testid="board-unavailable">
         {t('board.unavailable')}
       </p>
     );
@@ -236,7 +239,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   return (
     <React.Suspense
       fallback={
-        <p className="workbench-loading sk-delayed-fallback" role="status">
+        <p className="project-loading sk-delayed-fallback" role="status">
           {t('board.loading')}
         </p>
       }

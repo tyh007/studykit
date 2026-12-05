@@ -1,0 +1,138 @@
+/* StudyKit v0.6 W6 — a project: the board, what opens over it, and the
+   conversation beside it (plan §8). Theme tokens only. */
+
+.project-view {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.project-view--conversation:not(.project-view--float) {
+  grid-template-columns: minmax(0, 1fr) var(--project-conversation-width, 340px);
+}
+
+.project-view__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* One slim line: the way out, the project, what is open. */
+.project-view__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 2.25rem;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border-glass);
+  background: var(--surface);
+}
+
+.project-view__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  flex: none;
+}
+
+.project-view__back:hover {
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+
+.project-view__back:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.project-view__name {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-view__open {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-view__open::before {
+  content: '/';
+  margin-right: 10px;
+  color: var(--text-muted);
+}
+
+.project-view__end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.project-view__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.project-view__board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Opened in place of the board: covers it, scrolls on its own. */
+.project-view__opened {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: auto;
+  background: var(--bg-solid, var(--surface));
+}
+
+.project-view__conversation {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border-glass);
+  background: var(--surface);
+}
+
+.project-view--float .project-view__conversation {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 18;
+  width: min(92vw, var(--project-conversation-width, 340px));
+  background: var(--bg-solid, var(--surface-elevated));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.project-loading {
+  margin: 0;
+  padding: 2rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}

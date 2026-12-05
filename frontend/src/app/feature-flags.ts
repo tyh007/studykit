@@ -45,8 +45,7 @@ export type FeatureFlagId =
   | 'v04Canvas'      // Cognitive Canvas adapter: object placement, free nodes, relations, outline (WP-06)
   | 'v04Collaboration' // Collaboration Foundation: membership/roles, comments, mentions, shared tasks, activity, Private Scratch publish preview, presence/realtime spike (WP-08)
   | 'v04CollabGateway' // WP-08 Round 2: real async collaboration HTTP gateway (outbox/inbox). Off by default; the smoke test flips it on via the dev seam.
-  | 'v05Workbench' // v0.5 P1: project workbench for Research (explorer + tabbed editors). ADR-003.
-  | 'v06Board'; // v0.6 W1: the board (plan §3, §7.5), opened from the project workbench. Built behind this flag until W6.
+  | 'v05Workbench'; // v0.5 P1 → v0.6 W6: a Research project opens on its board, with the conversation beside it (ADR-003, ADR-005).
 
 export const FEATURE_FLAGS: readonly FeatureFlagId[] = [
   'v04Shell',
@@ -57,7 +56,6 @@ export const FEATURE_FLAGS: readonly FeatureFlagId[] = [
   'v04Collaboration',
   'v04CollabGateway',
   'v05Workbench',
-  'v06Board',
 ] as const;
 
 export function isFeatureFlagId(value: unknown): value is FeatureFlagId {
@@ -69,8 +67,7 @@ export function isFeatureFlagId(value: unknown): value is FeatureFlagId {
     value === 'v04Canvas' ||
     value === 'v04Collaboration' ||
     value === 'v04CollabGateway' ||
-    value === 'v05Workbench' ||
-    value === 'v06Board'
+    value === 'v05Workbench'
   );
 }
 
@@ -84,7 +81,6 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlagId, boolean>> = O
   v04Collaboration: false,
   v04CollabGateway: false,
   v05Workbench: false,
-  v06Board: false,
 });
 
 /**
@@ -119,9 +115,7 @@ export const FEATURE_FLAG_DESCRIPTIONS: Readonly<Record<FeatureFlagId, string>> 
   v04CollabGateway:
     'WP-08 Round 2: HTTP async collaboration gateway (outbox/inbox) with conflict detection. The smoke test flips this on via the dev seam; production keeps it off until the production server (WP-10) ships. When off, the cross-user op log is a no-op and the slice behaves like the Round 1 build.',
   v05Workbench:
-    'v0.5 Research workbench (ADR-003): a project opens as one workspace with an explorer and tabbed editors instead of separate full pages. Requires v04Research.',
-  v06Board:
-    'v0.6 board (plan §3, §7.5): a project board with cards, lines, pan and zoom, opened from the Research workbench. Requires v05Workbench. Off until the W6 switch-over.',
+    'A Research project opens on its board (v0.6 W6, ADR-005), with the conversation beside it; sources, writing, the reader and the rest open over the board. Requires v04Research.',
 });
 
 // ---------------------------------------------------------------------------

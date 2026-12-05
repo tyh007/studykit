@@ -9,7 +9,6 @@ import {
   shareThread,
   userMessageBody,
 } from './aiPartner';
-import { contextForFocus } from './aiContext';
 import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import type { AiContextRef } from '../../domain/aiThread';
 import {
@@ -151,25 +150,3 @@ describe('threads', () => {
   });
 });
 
-describe('contextForFocus', () => {
-  const src = {
-    projectName: 'Sleep',
-    question: 'Does sleep help memory?',
-    works: [{ id: 'w-1', title: 'Walker 2004' }],
-    outputs: [],
-    claims: [makeClaim({ id: 'c-1', projectId: P, title: 'Sleep helps', body: '' })],
-    evidence: [makeEvidence({ id: 'e-1', projectId: P, workId: 'w-1', exactQuote: 'Recall rose.', userInterpretation: 'Supports it', locator: makeResearchLocator({ workId: 'w-1', pageNumber: 4 }) })],
-    links: [makeClaimEvidenceLink({ projectId: P, claimId: 'c-1', evidenceId: 'e-1' })],
-  };
-
-  it('follows the open editor, then the project question', () => {
-    const arg = contextForFocus(src, { kind: 'argument', id: P });
-    expect(arg.map((r) => r.label)).toEqual(['Your argument', 'Your question']);
-    expect(arg[0]!.excerpt).toContain('1. Sleep helps');
-    expect(arg[0]!.excerpt).toContain('Why it holds: (empty)');
-    const work = contextForFocus(src, { kind: 'work', id: 'w-1' });
-    expect(work[0]).toMatchObject({ kind: 'work', label: 'Walker 2004' });
-    expect(work[0]!.excerpt).toContain('“Recall rose.”, p. 4 — Supports it');
-    expect(contextForFocus(src, null).map((r) => r.label)).toEqual(['Your points', 'Your question']);
-  });
-});

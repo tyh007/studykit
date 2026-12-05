@@ -1,5 +1,5 @@
 /**
- * The project's conversation as the workbench's right-hand side
+ * The project’s conversation beside the board
  * (plan §4, W2), replacing the v0.5 AI aside where the board is on.
  * Loaded on first open, like the board.
  *
@@ -66,7 +66,7 @@ export default function ConversationAside(props: ConversationAsideProps): React.
   const deps = React.useMemo<BoardDeps | null>(() => (repository ? { repository, actor: userActor(userId) } : null), [repository, userId]);
   if (!deps) {
     return (
-      <p className="workbench-loading" role="status">
+      <p className="project-loading" role="status">
         {t('conversation.loading')}
       </p>
     );

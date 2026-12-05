@@ -1402,6 +1402,8 @@ function BoardSurface({
     if (view.kind === 'excerpt' && view.excerpt && view.source?.readable) readSource(view.source.id, view.excerpt.page);
     if (view.kind === 'output' && view.output) startWriting(item.id, 'write');
     if (view.kind === 'disagreement' && view.disagreement) startDispute(item.id);
+    // A point opens to its full argument (plan §8): why it holds, what is against it, its limits.
+    if (view.kind === 'point' && view.point) actions.openArgument?.(view.point.id);
   };
 
   const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -1504,7 +1506,8 @@ function BoardSurface({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
       const root = mainRef.current;
-      if (!root || root.closest('[hidden]')) return;
+      // Not while something is open over the board (it is hidden or inert then).
+      if (!root || root.closest('[hidden], [inert]')) return;
       // Another dialog (the AI capsule, a menu) keeps its own keys.
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('[role="dialog"]') && !target.closest('[data-testid="board-palette"]')) return;
@@ -1527,8 +1530,8 @@ function BoardSurface({
 
   // ---- The conversation beside the board (plan §4) ------------------------------
 
-  const bridge = React.useRef({ itemsById, goTo, index, switchLens });
-  bridge.current = { itemsById, goTo, index, switchLens };
+  const bridge = React.useRef({ itemsById, goTo, index, switchLens, placeRef });
+  bridge.current = { itemsById, goTo, index, switchLens, placeRef };
   React.useEffect(
     () =>
       registerBoardTarget(containerKey(container), {
@@ -1539,6 +1542,10 @@ function BoardSurface({
           bridge.current.goTo(item);
           rootRef.current?.focus({ preventScroll: true });
           return true;
+        },
+        bring: (ref) => {
+          if (lensRef.current === 'outline') bridge.current.switchLens('board');
+          void bridge.current.placeRef(ref);
         },
         visible: () => {
           const v = viewportRef.current;
@@ -1663,6 +1670,8 @@ function BoardSurface({
     );
     if (actions.addSources) items.push(command('add-sources', 'upload', t('board.drawer.add'), actions.addSources));
     if (actions.ask) items.push(command('ask', 'spark', t('board.palette.ask'), actions.ask));
+    // W6: what used to be the workbench's explorer opens from here, over the board.
+    for (const place of actions.places ?? []) items.push(command(`place:${place.id}`, place.icon, place.label, place.run));
     if (actions.exportProject) {
       const save = actions.exportProject;
       items.push(command('export', 'export', t('board.palette.export'), () => void save().catch(() => setNotice({ text: t('board.palette.exportFailed') }))));
@@ -1675,7 +1684,7 @@ function BoardSurface({
     items.push(command('snapshot', 'save', t('board.meeting.snapshot'), meetingDone));
     if (state.snapshots.length > 0) items.push(command('compare', 'restore', t('board.compare.open'), () => setComparing(true)));
     // Going to a card, placing one or a view command happens on the surface: leave the outline first.
-    const stays = new Set(['lens-board', 'lens-outline', 'lens-gaps', 'drawer', 'add-sources', 'ask', 'export']);
+    const stays = new Set(['lens-board', 'lens-outline', 'lens-gaps', 'drawer', 'add-sources', 'ask', 'export', ...(actions.places ?? []).map((p) => `place:${p.id}`)]);
     return items.map((item) =>
       stays.has(item.id) && item.group === 'commands'
         ? item
@@ -1687,7 +1696,7 @@ function BoardSurface({
             },
           },
     );
-  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length]);
+  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, actions.places, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length]);
 
   // ---- Outline lens ------------------------------------------------------------------------
 
@@ -2187,11 +2196,28 @@ function BoardSurface({
             />
           )}
         </div>
-        {state.items.length === 0 && (
-          <p className="board__empty" data-testid="board-empty">
-            {t('board.empty')}
-          </p>
-        )}
+        {state.items.length === 0 &&
+          (content.loaded && content.sources.length === 0 && actions.addSources ? (
+            // A new project: one sentence, two actions (plan §8).
+            <div className="board__empty board__empty--start" data-testid="board-empty" data-board-ui="">
+              <p>{t('board.start.lede')}</p>
+              <div className="board__start-actions">
+                <button type="button" className="board__start-action is-primary" onClick={actions.addSources} data-testid="board-start-add">
+                  <Icon name="upload" size="sm" />
+                  <span>{t('board.start.addPdf')}</span>
+                </button>
+                <button type="button" className="board__start-action" onClick={() => void createCardInView()} data-testid="board-start-write">
+                  <Icon name="question" size="sm" />
+                  <span>{t('board.start.write')}</span>
+                </button>
+              </div>
+              <p className="board__start-hint">{t('board.empty')}</p>
+            </div>
+          ) : (
+            <p className="board__empty" data-testid="board-empty">
+              {t('board.empty')}
+            </p>
+          ))}
       </div>
       {comparing && (
         <SnapshotCompare

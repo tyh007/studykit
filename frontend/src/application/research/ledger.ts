@@ -3,7 +3,8 @@
  *
  * Pure: turns a project's points (Claims), excerpts (Evidence) and the
  * links between them into the state of each point and a short list of
- * what is still missing. The workbench shows this as "What's missing".
+ * what is still missing. The agent tools (MCP) read it; on the board the
+ * gaps lens does this job (v0.6).
  *
  * Only links to verified excerpts count (the use cases already refuse
  * to link anything else); rejected excerpts are ignored.

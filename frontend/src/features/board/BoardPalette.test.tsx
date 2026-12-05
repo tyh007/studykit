@@ -188,4 +188,26 @@ describe('board palette (⌘K)', () => {
     expect(screen.queryByTestId('board-palette')).toBeNull();
     dialog.remove();
   });
+
+  it('lists the project places (W6) and opens one', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (prefix) => `${prefix}_1` };
+    const details = vi.fn();
+    const places = [{ id: 'details', icon: 'settings' as const, label: 'Project details and members', run: details }];
+    render(<BoardView deps={deps} container={P} content={CONTENT} actions={{ places }} />);
+    await screen.findByTestId('board-surface');
+    cmdK();
+    type('details');
+    expect(options().map((o) => o.textContent)).toContain('Project details and members');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(details).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves ⌘K alone while the board is covered by an opened view (W6)', async () => {
+    await setup();
+    const surface = screen.getByTestId('board-surface');
+    surface.closest('[data-testid]')!.parentElement!.setAttribute('inert', '');
+    cmdK(surface);
+    expect(screen.queryByTestId('board-palette')).toBeNull();
+  });
 });

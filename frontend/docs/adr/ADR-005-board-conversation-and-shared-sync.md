@@ -295,7 +295,22 @@ Not yet done from the W4 row: the manual two-browser acceptance run.
 | Snapshot comparison | `SnapshotPosition` gains `title` and `state`; the comparison reads in words (decided, overturned, changed state, reworded, added, removed, moved count). `headSeq` stays null | Positions alone cannot say what changed for a card since removed; titles are short and the snapshot is never edited. |
 | Live cursors | Not built | Left until the two-week group test shows they are wanted (plan §9 W5). |
 
-Not yet done from the W5 row: the manual two-browser acceptance run (writing-alone areas need a shared project).
+The manual two-browser acceptance run passed on 2026-12-05. It found three bugs, fixed in `2f9b29a`:
+- members were synced only while the collaboration panel was open;
+- double-clicking a card made a new card, because the browser sends the double-click to the board after pointer capture;
+- a new writing-alone area could be larger than the visible board.
+
+### W6 switch-over and clean-up: delivered 2026-12-05, with these refinements
+
+| ADR / plan text | As built | Why |
+|---|---|---|
+| Plan §9 W6 "open the new interface by default" | The `v06Board` flag is removed. A project route renders `ProjectView`, which shows the board with a slim project bar and the conversation beside it. The workbench shell is deleted: `features/workbench/`, `ResearchWorkbench`, and the brainstorm, disagreement and agenda editors. | The v0.5 workbench never went to testers, so no fallback is kept. |
+| ADR-003 §3 URL ⇄ tabs | The URL is the only state: `#/research/workbench/<id>` is the board, and `?open=<kind>:<id>` names one view opened over it. The view's own parameters (`page`, `point`, `question`, `add`) sit next to `open`. Older links are rewritten in place (`isCanonicalProjectLocation`), and v0.5 tab kinds (`overview`, `brainstorm`, `disagreement`, `agenda`, `board`) open the board. | One view at a time needs no tab state. Old bookmarks keep working. |
+| Plan §3.3 "expand in place" | Views that still need a full page open over the board: reader, writing, source report, design, search, library, excerpts and points, the argument, a task, agent access. The board stays mounted underneath with `inert` and `aria-hidden`, and its ⌘K ignores keys there. | Going back keeps the board's place and selection. The board is not reloaded. |
+| Plan §8 explorer → drawer + ⌘K | Board ⌘K lists the project places (`BoardActions.places`). `BoardTarget.bring(ref)` lets a view send the user back to a card, placing it first if needed. | Board-side code keeps no knowledge of the routes. |
+| Plan §8 overview → the board | The empty-board start state shows one sentence and two actions (add a paper, write your question). The conversation's empty text asks the user to talk the topic over with the AI. `ProjectHome` stays as "project details and members". | Members and invitations, tasks, milestones and design questions have no board home yet. Moving them is separate work. |
+| (not in ADR) | `aiContext`, `agenda` and `moderator` are deleted with their last users. The board conversation builds its own context, and the meeting agenda is built from the status (W5). | Only tests imported them after the shell went. |
+
 
 ## Tests required
 

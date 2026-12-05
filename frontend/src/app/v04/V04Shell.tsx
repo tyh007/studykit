@@ -324,7 +324,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             ? 'shell.save.localOnly'
             : 'shell.save.offline',
   );
-  // v0.5: the Research workbench brings its own project explorer.
+  // A project (its board) fills the area: no shell side bar (v0.6 W6).
   const workbenchActive = isWorkbenchLocation(location);
 
   return (

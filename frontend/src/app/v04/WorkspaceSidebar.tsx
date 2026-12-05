@@ -1,5 +1,5 @@
 import React from 'react';
-import { isFeatureEnabled } from '../feature-flags';
+import { isWorkbenchEnabled } from './workbenchRoutes';
 import { makeAppLocation, type AppLocation, type ContainerRef } from '../../domain/workspace';
 import { useResearchDepsOptional } from '../../features/research/researchContext';
 import { useStudyDepsOptional } from '../../features/study/studyContext';
@@ -108,7 +108,7 @@ export function WorkspaceSidebar(): React.ReactElement {
         testId: 'v04-sidebar-sources',
       },
       // The old canvas became the board (v0.6); its links open the board.
-      ...(isFeatureEnabled('v06Board') ? [{
+      ...(isWorkbenchEnabled() ? [{
         label: t('board.label'),
         location: scopedLocation('research', 'cognitive-canvas', container),
         matches: (current: AppLocation) => current.surface === 'cognitive-canvas',

@@ -240,7 +240,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
     setOpenExcerpt(null);
   }, [page]);
 
-  // A later request for a specific page (e.g. from "What's missing")
+  // A later request for a specific page (e.g. a card on the board)
   // moves an already-open reader there.
   React.useEffect(() => {
     if (props.initialPageNumber && props.initialPageNumber > 0) setPage(props.initialPageNumber - 1);

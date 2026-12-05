@@ -31,7 +31,7 @@ const MIGRATED = [
   'src/app/v04/HeaderAskButton.tsx',
   'src/app/v04/BackupButton.tsx',
   'src/app/v04/BoardEditor.tsx',
-  'src/app/v04/BrainstormOnBoard.tsx',
+  'src/app/v04/ProjectView.tsx',
   'src/features/board/BoardView.tsx',
   'src/features/board/BoardCard.tsx',
   'src/features/board/ObjectCardBody.tsx',

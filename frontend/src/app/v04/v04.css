@@ -521,8 +521,7 @@
   min-height: 100%;
 }
 
-/* v0.5 Research workbench (ADR-003): the workbench brings its own
-   explorer, so the shell sidebar is hidden and the surface fills the area. */
+/* A project (v0.6 W6): its board fills the area; the shell side bar is hidden. */
 .v04-workspace-layout--workbench {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -531,7 +530,7 @@
   overflow: hidden;
 }
 
-.v04-workspace-layout--workbench .v04-active-surface > .workbench {
+.v04-workspace-layout--workbench .v04-active-surface > .project-view {
   width: 100%;
   margin: 0;
 }
@@ -549,7 +548,7 @@
     grid-template-columns: 10.5rem minmax(0, 1fr);
   }
 
-  /* The workbench has no navigation column at any width. */
+  /* A project has no navigation column at any width. */
   .v04-workspace-layout--workbench {
     grid-template-columns: minmax(0, 1fr);
   }

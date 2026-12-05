@@ -17,6 +17,8 @@ import type { CanvasObjectRef } from '../../domain/canvas';
 export interface BoardTarget {
   /** Bring the card into view and select it. Returns false when it is not on the board. */
   show(ref: CanvasObjectRef): boolean;
+  /** Show the card, placing it in view first if it is not on the board yet. */
+  bring(ref: CanvasObjectRef): void;
   /** Cards currently in view, top-most first. */
   visible(): CanvasObjectRef[];
 }

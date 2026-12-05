@@ -1,6 +1,6 @@
 import React from 'react';
 import { makeAppLocation, type SurfaceKind } from '../../domain/workspace';
-import { isFeatureEnabled } from '../feature-flags';
+import { isWorkbenchEnabled } from './workbenchRoutes';
 import { AddIcon } from '../../components/ui/Icons';
 import { locationStore, useLocation } from './locationStore';
 import { useT } from '../../shared/i18n';
@@ -71,7 +71,7 @@ export function HeaderAddMenu(): React.ReactElement {
               <button type="button" role="menuitem" onClick={() => go('library', { view: 'library', add: '1' })}>{t('add.sources')}</button>
               <button type="button" role="menuitem" onClick={() => go('evidence')}>{t('add.evidence')}</button>
               <button type="button" role="menuitem" onClick={() => go('project', { details: '1' })}>{t('add.projectItem')}</button>
-              {isFeatureEnabled('v06Board') ? (
+              {isWorkbenchEnabled() ? (
                 <button type="button" role="menuitem" onClick={() => go('cognitive-canvas')}>{t('add.ideaOnBoard')}</button>
               ) : null}
             </>

@@ -222,13 +222,14 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
   const cardLabel = (ref: CanvasObjectRef): string => props.describe(ref)?.label ?? t('conversation.card.gone');
 
   const showCard = (ref: CanvasObjectRef): void => {
+    // Something may be open over the board (a reader, the details): back to the board first.
+    props.onOpenBoard?.();
     const target = boardTarget(key);
     if (target) {
       // A card made a moment ago reaches the board with its next update.
       if (!target.show(ref)) window.setTimeout(() => boardTarget(key)?.show(ref), 150);
       return;
     }
-    props.onOpenBoard?.();
     // The board registers once it is open; try again then.
     window.setTimeout(() => boardTarget(key)?.show(ref), 300);
   };
@@ -443,7 +444,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         <ol className="conversation__list" ref={listRef} role="log" aria-live="polite" data-testid="conversation-list">
           {shown.length === 0 && (
             <li className="conversation__empty" data-testid="conversation-empty">
-              {t('conversation.empty')}
+              {t(props.solo ? 'conversation.emptySolo' : 'conversation.empty')}
             </li>
           )}
           {shown.map((message) => {

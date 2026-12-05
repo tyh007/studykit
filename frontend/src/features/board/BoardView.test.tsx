@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addFreeCard, connect, type BoardDeps } from '../../application/board/boardUseCases';
 import { userActor } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
 import { projectContainer } from '../../domain/workspace';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import { BoardView } from './BoardView';
+import { EMPTY_BOARD_CONTENT } from './content';
 
 const P = projectContainer(null, 'p1');
 
@@ -221,5 +222,18 @@ describe('board view', () => {
     });
     expect(cards()).toHaveLength(2);
     expect(screen.getByTestId('board-surface').querySelectorAll('[data-link-id]')).toHaveLength(1);
+  });
+
+  it('a new project shows one sentence and two ways to start (W6)', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (prefix) => `${prefix}_1` };
+    const content = { ...EMPTY_BOARD_CONTENT, loaded: true };
+    const addSources = vi.fn();
+    render(<BoardView deps={deps} container={P} content={content} actions={{ addSources }} />);
+    fireEvent.click(await screen.findByTestId('board-start-add'));
+    expect(addSources).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('board-start-write'));
+    expect(await screen.findByTestId('board-card-editor')).toBeTruthy();
+    expect((await repository.load(P)).items).toHaveLength(1);
   });
 });

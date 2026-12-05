@@ -40,9 +40,9 @@ const ResearchReader = React.lazy(() => import('../../features/research/Research
 const DesignWorkspace = React.lazy(() => import('../../features/research/DesignWorkspace').then((module) => ({ default: module.DesignWorkspace })));
 const TaskDetail = React.lazy(() => import('../../features/research/TaskDetail').then((module) => ({ default: module.TaskDetail })));
 const OutputWorkspace = React.lazy(() => import('../../features/research/OutputWorkspace').then((module) => ({ default: module.OutputWorkspace })));
-// v0.5 (ADR-003): project-scoped surfaces render inside one workbench when
-// `v05Workbench` is on.
-const ResearchWorkbench = React.lazy(() => import('./ResearchWorkbench').then((module) => ({ default: module.ResearchWorkbench })));
+// v0.6 W6: with `v05Workbench` on, a project opens on its board (ProjectView),
+// and its other surfaces open over the board.
+const ProjectView = React.lazy(() => import('./ProjectView').then((module) => ({ default: module.ProjectView })));
 
 export function ResearchRouter(): React.ReactElement | null {
   // ============================================================
@@ -61,7 +61,7 @@ export function ResearchRouter(): React.ReactElement | null {
   if (location.mode !== 'research') return null;
 
   if (isWorkbenchLocation(location) && location.container) {
-    return <ResearchWorkbench projectId={location.container.id} />;
+    return <ProjectView projectId={location.container.id} />;
   }
 
   if (location.surface === 'research-home') {

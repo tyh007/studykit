@@ -15,7 +15,6 @@ import { createDexieBoardRepository } from '../../platforms/web';
 import { createSqliteBoardRepository, type DesktopDomainRecordStore } from '../../platforms/desktop';
 import type { BoardRepository } from '../../repositories/board';
 import { useDesktopWorkspace, type DesktopWorkspaceState } from './desktopWorkspaceContext';
-import { isFeatureEnabled } from '../feature-flags';
 import { boardWriteRecorder } from '../../application/sync/writeHub';
 
 // Built on first use, not when the workspace opens, so the board's code
@@ -36,10 +35,6 @@ const OverrideContext = React.createContext<BoardRepository | null>(null);
 
 export function BoardRepositoryOverride(props: { repository: BoardRepository; children: React.ReactNode }): React.ReactElement {
   return <OverrideContext.Provider value={props.repository}>{props.children}</OverrideContext.Provider>;
-}
-
-export function isBoardEnabled(): boolean {
-  return isFeatureEnabled('v06Board');
 }
 
 /** The board repository for a workspace state; null while a desktop workspace is not open. */

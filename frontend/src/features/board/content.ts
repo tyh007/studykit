@@ -11,6 +11,7 @@
 
 import type React from 'react';
 import { knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
+import type { IconName } from '../../components/ui/Icons';
 
 export interface BoardSource {
   readonly id: string;
@@ -271,6 +272,14 @@ export type BoardRelateOutcome =
   | { readonly ok: false; readonly problem: BoardRelateProblem };
 
 /** What the board can ask the rest of the app to do. */
+/** Somewhere the board's ⌘K can open over the board (W6). */
+export interface BoardPlace {
+  readonly id: string;
+  readonly icon: IconName;
+  readonly label: string;
+  readonly run: () => void;
+}
+
 export interface BoardActions {
   /** Read a source inside its card. Without it, sources open with `openSource`. */
   readonly renderReader?: (props: CardReaderProps) => React.ReactNode;
@@ -280,6 +289,8 @@ export interface BoardActions {
   readonly addSources?: () => void;
   /** Open the AI assistant (⌘K opens the board's palette instead, so it is offered there). */
   readonly ask?: () => void;
+  /** W6: places opened over the board from ⌘K (project details, finding papers, the research design…). */
+  readonly places?: readonly BoardPlace[];
   /** Move a point one place earlier or later in the argument. */
   readonly movePoint?: (pointId: string, offset: -1 | 1) => Promise<void>;
   /** Open the argument editor, at a point if given, to fill its slots. */
