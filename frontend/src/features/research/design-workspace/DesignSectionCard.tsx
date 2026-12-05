@@ -15,6 +15,7 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
+import { useT } from '../../../shared/i18n';
 import type { DesignSectionKind } from '../../../domain/researchDesign';
 import { ChevronDownIcon, ChevronRightIcon } from '../../../components/ui/Icons';
 
@@ -30,6 +31,7 @@ export interface DesignSectionCardProps {
 }
 
 export function DesignSectionCard(props: DesignSectionCardProps): React.ReactElement {
+  const t = useT();
   const visible = props.state.body.length > 0 || props.state.expanded;
   return (
     <div
@@ -44,12 +46,12 @@ export function DesignSectionCard(props: DesignSectionCardProps): React.ReactEle
           size="sm"
           onClick={() => props.onToggle(!visible)}
           data-testid={`design-section-toggle-${props.kind}`}
-          aria-label={visible ? 'Collapse section' : 'Expand section'}
+          aria-label={visible ? t('design.card.collapse') : t('design.card.expand')}
         >
           {visible ? <ChevronDownIcon size="sm" /> : <ChevronRightIcon size="sm" />}
         </Button>
         <h2 className="rd-h3" style={{ margin: 0, fontSize: '1rem' }}>{props.label}</h2>
-        {props.hasDecision && <Pill data-testid={`design-section-decision-${props.kind}`}>decision</Pill>}
+        {props.hasDecision && <Pill data-testid={`design-section-decision-${props.kind}`}>{t('design.card.decision')}</Pill>}
         <div className="rd-grow" />
         {visible && (
           <Button
@@ -58,7 +60,7 @@ export function DesignSectionCard(props: DesignSectionCardProps): React.ReactEle
             onClick={props.onOpenDecision}
             data-testid={`design-section-new-decision-${props.kind}`}
           >
-            Save decision
+            {t('design.card.save')}
           </Button>
         )}
       </div>
@@ -70,9 +72,9 @@ export function DesignSectionCard(props: DesignSectionCardProps): React.ReactEle
             value={props.state.body}
             onChange={(e) => props.onChangeBody(e.currentTarget.value)}
             rows={4}
-            placeholder="Type here. The section auto-saves on every change."
+            placeholder={t('design.card.placeholder')}
             className="rd-textarea"
-            aria-label={`${props.label} body`}
+            aria-label={t('design.card.body', { section: props.label })}
           />
         </div>
       )}

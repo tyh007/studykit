@@ -16,6 +16,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
 import { STATUS_LABELS } from './constants';
+import { useT } from '../../../shared/i18n';
 import type { ResearchTask, TaskStatus } from '../../../domain/researchDesign';
 
 export interface TaskDependencyCandidate {
@@ -35,18 +36,19 @@ export interface TaskDependencyListProps {
 export function TaskDependencyList(
   props: TaskDependencyListProps,
 ): React.ReactElement {
+  const t = useT();
   return (
     <Surface data-testid="task-dependencies" style={{ padding: '0.75rem', borderRadius: '0.5rem' }}>
-      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Dependencies</h2>
+      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>{t('task.deps')}</h2>
       {props.dependencies.length === 0 ? (
         <p style={{ margin: '0.5rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
-          No dependencies. This task can move on its own.
+          {t('task.depsEmpty')}
         </p>
       ) : (
         <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0 0 0' }}>
           {props.dependencies.map((dep) => {
             const depTask = props.depTasks.get(dep);
-            const status = depTask ? STATUS_LABELS[depTask.status] : 'missing';
+            const status = depTask ? t(STATUS_LABELS[depTask.status]) : t('task.depMissing');
             return (
               <li
                 key={dep}
@@ -61,7 +63,7 @@ export function TaskDependencyList(
                 }}
               >
                 <span>
-                  Waiting on <strong>{depTask?.title ?? dep}</strong> — {status}
+                  {t('task.waitingOn')} <strong>{depTask?.title ?? dep}</strong> — {status}
                 </span>
                 <Button
                   variant="ghost"
@@ -69,7 +71,7 @@ export function TaskDependencyList(
                   onClick={() => props.onRemoveDependency(dep)}
                   data-testid="task-dependency-remove"
                 >
-                  Remove
+                  {t('design.de.remove')}
                 </Button>
               </li>
             );
@@ -87,10 +89,10 @@ export function TaskDependencyList(
             }
           }}
         >
-          <option value="">Add dependency…</option>
+          <option value="">{t('task.addDep')}</option>
           {props.candidates.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.title} ({c.status})
+              {c.title} ({t(STATUS_LABELS[c.status])})
             </option>
           ))}
         </select>

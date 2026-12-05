@@ -14,6 +14,7 @@ import { isProjectShared, recentActivity, setProjectShared, subscribeAgentAccess
 import { pendingProposals } from '../../application/research/mcp/agentTools';
 import type { McpStatus } from '../../platforms/desktop/mcpClient';
 import { Button } from '../../shared/ui/Button';
+import { useT } from '../../shared/i18n';
 
 export interface AgentAccessClient {
   status(): Promise<McpStatus>;
@@ -44,6 +45,7 @@ function useAccessVersion(): number {
 }
 
 export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement {
+  const t = useT();
   const client = props.client ?? desktopClient;
   const { repository } = useResearchDeps();
   const [status, setStatus] = React.useState<McpStatus | null>(null);
@@ -96,76 +98,75 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
   return (
     <div className="provenance agents" data-testid="agent-access">
       <header className="provenance-header">
-        <p className="provenance-kicker">AI agents</p>
-        <h1>Let AI agents on this computer use this project</h1>
+        <p className="provenance-kicker">{t('agents.kicker')}</p>
+        <h1>{t('agents.title')}</h1>
         <p className="provenance-muted">
-          Agents such as Claude Desktop or Claude Code can read your argument and checked excerpts, and propose excerpts or points. They can’t
-          change anything: you check every proposal, and the provenance report records it.
+          {t('agents.lede')}
         </p>
       </header>
 
-      <section className="provenance-section" aria-label="Access">
+      <section className="provenance-section" aria-label={t('agents.access')}>
         <label className="agents-switch">
           <input type="checkbox" checked={on} disabled={busy || status === null} onChange={(e) => toggle(e.target.checked)} data-testid="agents-enabled" />
-          Allow AI agents on this computer to connect to StudyKit
+          {t('agents.allow')}
         </label>
         <p className="provenance-muted" data-testid="agents-status">
           {status === null
-            ? 'Available in the StudyKit desktop app.'
+            ? t('agents.desktopOnly')
             : status.error
-              ? `Not running: ${status.error}`
+              ? t('agents.notRunning', { error: status.error })
               : status.running
-                ? 'On. Agents connect only from this computer, with a key only your user account can read.'
-                : 'Off. Nothing is listening.'}
+                ? t('agents.on')
+                : t('agents.off')}
         </p>
         <label className="agents-switch">
           <input type="checkbox" checked={shared} onChange={(e) => setProjectShared(props.projectId, e.target.checked)} data-testid="agents-project-shared" />
-          Share this project with them
+          {t('agents.share')}
         </label>
-        <p className="provenance-muted">Projects you don’t share stay invisible to agents.</p>
+        <p className="provenance-muted">{t('agents.shareNote')}</p>
       </section>
 
       {on && command ? (
-        <section className="provenance-section" aria-label="Connect">
-          <h2>Connect an agent</h2>
-          <p>Claude Desktop: add this to its MCP settings (claude_desktop_config.json), then restart it.</p>
+        <section className="provenance-section" aria-label={t('agents.connectLabel')}>
+          <h2>{t('agents.connect')}</h2>
+          <p>{t('agents.desktopHow')}</p>
           <pre className="agents-code" data-testid="agents-desktop-config">{desktopConfig}</pre>
           <button type="button" className="provenance-link" onClick={() => copy('desktop', desktopConfig)}>
-            {copied === 'desktop' ? 'Copied' : 'Copy'}
+            {copied === 'desktop' ? t('agents.copied') : t('agents.copy')}
           </button>
-          <p>Claude Code: run this once in a terminal.</p>
+          <p>{t('agents.codeHow')}</p>
           <pre className="agents-code" data-testid="agents-code-command">{codeCommand}</pre>
           <button type="button" className="provenance-link" onClick={() => copy('code', codeCommand)}>
-            {copied === 'code' ? 'Copied' : 'Copy'}
+            {copied === 'code' ? t('agents.copied') : t('agents.copy')}
           </button>
-          <p className="provenance-muted">StudyKit has to be open for agents to reach it.</p>
+          <p className="provenance-muted">{t('agents.mustBeOpen')}</p>
         </section>
       ) : null}
 
-      <section className="provenance-section" aria-label="Rules">
-        <h2>What agents can do</h2>
+      <section className="provenance-section" aria-label={t('agents.rulesLabel')}>
+        <h2>{t('agents.rules')}</h2>
         <ul className="agents-rules">
-          <li>Read the question, your points and their status, sources, and excerpts — each marked whether you checked it.</li>
-          <li>Propose an excerpt: it arrives unchecked, and backs nothing until you verify it at the page.</li>
-          <li>Propose a point: it waits in the AI panel under “From …” until you add or reject it.</li>
-          <li>Nothing else: no edits, no deletions, no writing in your text. At most 20 proposals wait at once.</li>
+          <li>{t('agents.rule.read')}</li>
+          <li>{t('agents.rule.excerpt')}</li>
+          <li>{t('agents.rule.point')}</li>
+          <li>{t('agents.rule.nothing')}</li>
         </ul>
       </section>
 
-      <section className="provenance-section" aria-label="Waiting for you">
-        <h2>Waiting for you</h2>
+      <section className="provenance-section" aria-label={t('agents.waiting')}>
+        <h2>{t('agents.waiting')}</h2>
         {pending.excerpts + pending.points === 0 ? (
-          <p className="provenance-muted" data-testid="agents-pending">Nothing proposed yet.</p>
+          <p className="provenance-muted" data-testid="agents-pending">{t('agents.none')}</p>
         ) : (
           <div className="agents-pending" data-testid="agents-pending">
             {pending.points > 0 ? (
               <Button variant="secondary" size="sm" onClick={props.onOpenAi}>
-                Review {pending.points} {pending.points === 1 ? 'point' : 'points'} in the AI panel
+                {t('agents.reviewPoints', { count: pending.points })}
               </Button>
             ) : null}
             {pending.excerpts > 0 ? (
               <Button variant="secondary" size="sm" onClick={props.onOpenExcerpts}>
-                Check {pending.excerpts} {pending.excerpts === 1 ? 'excerpt' : 'excerpts'}
+                {t('agents.checkExcerpts', { count: pending.excerpts })}
               </Button>
             ) : null}
           </div>
@@ -173,13 +174,13 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
       </section>
 
       {activity.length > 0 ? (
-        <section className="provenance-section" aria-label="Recent requests">
-          <h2>Recent requests</h2>
+        <section className="provenance-section" aria-label={t('agents.recent')}>
+          <h2>{t('agents.recent')}</h2>
           <ul className="agents-activity" data-testid="agents-activity">
             {activity.map((a, i) => (
               <li key={`${a.at}-${i}`}>
                 <span>{new Date(a.at).toLocaleTimeString()}</span> {a.agent}: {a.tool.replace(/_/g, ' ')}
-                {a.ok ? '' : ` — refused${a.detail ? `: ${a.detail}` : ''}`}
+                {a.ok ? '' : ` — ${a.detail ? t('agents.refusedWhy', { detail: a.detail }) : t('agents.refused')}`}
               </li>
             ))}
           </ul>

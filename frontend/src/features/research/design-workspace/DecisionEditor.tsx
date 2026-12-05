@@ -20,6 +20,7 @@
 
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
+import { useT } from '../../../shared/i18n';
 import { Surface } from '../../../shared/ui/Surface';
 import type { MethodAlternative } from '../../../domain/researchDesign';
 
@@ -43,6 +44,7 @@ export interface DecisionEditorProps {
 }
 
 export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
+  const t = useT();
   const [title, setTitle] = React.useState(props.initial.title);
   const [choice, setChoice] = React.useState(props.initial.choice);
   const [rationale, setRationale] = React.useState(props.initial.rationale);
@@ -58,15 +60,15 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
   const submit = (): void => {
     setError(null);
     if (title.trim().length === 0) {
-      setError('Title is required.');
+      setError(t('design.de.needTitle'));
       return;
     }
     if (choice.trim().length === 0) {
-      setError('Choice is required.');
+      setError(t('design.de.needChoice'));
       return;
     }
     if (rationale.trim().length === 0) {
-      setError('Rationale is required.');
+      setError(t('design.de.needRationale'));
       return;
     }
     props.onSave({
@@ -94,58 +96,58 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
         {error && <p role="alert" data-testid={`${props.testIdPrefix}-error`} className="rd-error">{error}</p>}
         <div className="rd-stack-sm" style={{ marginTop: '0.5rem' }}>
           <label>
-            <div className="rd-muted">Title</div>
+            <div className="rd-muted">{t('ph.task.titlePlaceholder')}</div>
             <input
               type="text"
               className="rd-input"
               value={title}
               onChange={(e) => setTitle(e.currentTarget.value)}
               data-testid={`${props.testIdPrefix}-title`}
-              aria-label="Decision title"
+              aria-label={t('design.de.title')}
             />
           </label>
           <label>
-            <div className="rd-muted">Choice</div>
+            <div className="rd-muted">{t('design.de.choice')}</div>
             <textarea
               className="rd-textarea"
               value={choice}
               onChange={(e) => setChoice(e.currentTarget.value)}
               data-testid={`${props.testIdPrefix}-choice`}
               rows={3}
-              aria-label="Decision choice"
+              aria-label={t('design.de.choiceLabel')}
             />
           </label>
           <label>
-            <div className="rd-muted">Rationale</div>
+            <div className="rd-muted">{t('design.de.rationale')}</div>
             <textarea
               className="rd-textarea"
               value={rationale}
               onChange={(e) => setRationale(e.currentTarget.value)}
               data-testid={`${props.testIdPrefix}-rationale`}
               rows={3}
-              aria-label="Decision rationale"
+              aria-label={t('design.de.rationaleLabel')}
             />
           </label>
           <div>
-            <div className="rd-muted">Alternatives considered (one at a time)</div>
+            <div className="rd-muted">{t('design.de.alts')}</div>
             <div className="rd-row">
               <input
                 type="text"
-                placeholder="label"
+                placeholder={t('design.de.altLabelPlaceholder')}
                 value={altLabel}
                 onChange={(e) => setAltLabel(e.currentTarget.value)}
                 data-testid={`${props.testIdPrefix}-alt-label`}
                 style={{ flex: 1 }}
-                aria-label="Alternative label"
+                aria-label={t('design.de.altLabel')}
               />
               <input
                 type="text"
-                placeholder="body"
+                placeholder={t('design.de.altBodyPlaceholder')}
                 value={altBody}
                 onChange={(e) => setAltBody(e.currentTarget.value)}
                 data-testid={`${props.testIdPrefix}-alt-body`}
                 style={{ flex: 2 }}
-                aria-label="Alternative body"
+                aria-label={t('design.de.altBody')}
               />
               <Button
                 variant="ghost"
@@ -166,7 +168,7 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
                 }}
                 data-testid={`${props.testIdPrefix}-alt-add`}
               >
-                Add
+                {t('common.add')}
               </Button>
             </div>
             <ul className="rd-list" style={{ margin: '0.25rem 0' }}>
@@ -187,32 +189,32 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
                     }
                     data-testid={`${props.testIdPrefix}-alt-remove`}
                   >
-                    Remove
+                    {t('design.de.remove')}
                   </Button>
                 </li>
               ))}
             </ul>
           </div>
           <label>
-            <div className="rd-muted">Impacts (one per line)</div>
+            <div className="rd-muted">{t('design.de.impacts')}</div>
             <textarea
               className="rd-textarea"
               value={impacts}
               onChange={(e) => setImpacts(e.currentTarget.value)}
               data-testid={`${props.testIdPrefix}-impacts`}
               rows={2}
-              aria-label="Decision impacts"
+              aria-label={t('design.de.impactsLabel')}
             />
           </label>
           <label>
-            <div className="rd-muted">Evidence ids (one per line, optional)</div>
+            <div className="rd-muted">{t('design.de.evidence')}</div>
             <textarea
               className="rd-textarea"
               value={evidenceIds}
               onChange={(e) => setEvidenceIds(e.currentTarget.value)}
               data-testid={`${props.testIdPrefix}-evidence-ids`}
               rows={2}
-              aria-label="Decision evidence ids"
+              aria-label={t('design.de.evidenceLabel')}
             />
           </label>
         </div>
@@ -224,7 +226,7 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
               onClick={props.onCreateTask}
               data-testid={`${props.testIdPrefix}-create-task`}
             >
-              Create task from this decision
+              {t('design.de.task')}
             </Button>
           )}
           <Button
@@ -233,7 +235,7 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
             onClick={props.onCancel}
             data-testid={`${props.testIdPrefix}-cancel`}
           >
-            Cancel
+            {t('research.cancel')}
           </Button>
           <Button
             variant="primary"
@@ -241,7 +243,7 @@ export function DecisionEditor(props: DecisionEditorProps): React.ReactElement {
             onClick={submit}
             data-testid={`${props.testIdPrefix}-save`}
           >
-            Save
+            {t('common.save')}
           </Button>
         </div>
       </Surface>

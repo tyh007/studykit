@@ -16,6 +16,7 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type { TaskCompletionRefKind } from '../../../domain/researchDesign';
 
 export interface TaskCompletionCandidate {
@@ -38,12 +39,13 @@ export interface TaskCompletionFormProps {
 export function TaskCompletionForm(
   props: TaskCompletionFormProps,
 ): React.ReactElement {
+  const t = useT();
   const isDecision = props.completionKind === 'decision';
   const candidates = isDecision ? props.decisionCandidates : props.evidenceCandidates;
-  const placeholder = isDecision ? '— pick a decision —' : '— pick verified evidence —';
+  const placeholder = isDecision ? t('task.pickDecision') : t('task.pickEvidence');
   return (
     <Surface data-testid="task-complete-form" style={{ padding: '0.75rem', borderRadius: '0.5rem' }}>
-      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Complete against an artifact</h2>
+      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>{t('task.completeTitle')}</h2>
       <p
         style={{
           margin: '0.25rem 0',
@@ -51,7 +53,7 @@ export function TaskCompletionForm(
           fontSize: '0.85rem',
         }}
       >
-        The task cannot be marked done without a real MethodDecision or verified Evidence. Output completion lands in WP-10.
+        {t('task.completeHint')}
       </p>
       <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
         <select
@@ -62,8 +64,8 @@ export function TaskCompletionForm(
             props.onIdChange('');
           }}
         >
-          <option value="decision">Method decision</option>
-          <option value="evidence">Verified evidence</option>
+          <option value="decision">{t('task.completion.methodDecision')}</option>
+          <option value="evidence">{t('task.completion.evidence')}</option>
         </select>
         <select
           data-testid="task-completion-id-select"
@@ -79,7 +81,7 @@ export function TaskCompletionForm(
         </select>
         <input
           type="text"
-          placeholder="note (optional)"
+          placeholder={t('task.noteOptional')}
           value={props.completionNote}
           onChange={(e) => props.onNoteChange(e.currentTarget.value)}
           data-testid="task-completion-note-input"
@@ -92,7 +94,7 @@ export function TaskCompletionForm(
           disabled={props.completionId.trim().length === 0}
           data-testid="task-complete"
         >
-          Complete
+          {t('task.complete')}
         </Button>
       </div>
     </Surface>

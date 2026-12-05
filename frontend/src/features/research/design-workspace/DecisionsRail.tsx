@@ -18,6 +18,7 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
+import { useT } from '../../../shared/i18n';
 import { Surface } from '../../../shared/ui/Surface';
 import type { DesignSectionKind, MethodDecision } from '../../../domain/researchDesign';
 
@@ -29,18 +30,19 @@ export interface DecisionsRailProps {
 }
 
 export function DecisionsRail(props: DecisionsRailProps): React.ReactElement {
+  const t = useT();
   return (
     <Surface
       data-testid="design-decisions-rail"
       style={{ padding: '0.75rem', borderRadius: '0.5rem' }}
     >
-      <h3 className="rd-h3">Decisions</h3>
+      <h3 className="rd-h3">{t('design.rail.title')}</h3>
       {props.decisions.length === 0 ? (
         <p
           data-testid="design-decisions-empty"
           className="rd-rail-empty"
         >
-          No decisions yet. Save one from a section above.
+          {t('design.rail.empty')}
         </p>
       ) : (
         <ul className="rd-list">
@@ -63,14 +65,14 @@ export function DecisionsRail(props: DecisionsRailProps): React.ReactElement {
                     props.onEdit(d);
                   }
                 }}
-                aria-label={`Edit decision: ${d.title}`}
+                aria-label={t('design.rail.edit', { title: d.title })}
               >
                 <div className="rd-row">
                   <div style={{ flex: 1, fontWeight: 500 }}>{d.title}</div>
-                  <Pill data-testid="design-decision-rev" tone="neutral">rev #{rev}</Pill>
+                  <Pill data-testid="design-decision-rev" tone="neutral">{t('design.rail.rev', { rev })}</Pill>
                 </div>
                 <div className="rd-list-item-meta">
-                  {props.sectionLabels[d.sectionKind]} · {d.impacts.length} impact{d.impacts.length === 1 ? '' : 's'}
+                  {t('ph.status.impacts', { section: props.sectionLabels[d.sectionKind], count: d.impacts.length })}
                 </div>
                 <div className="rd-list-item-sub">
                   {d.createdAt.slice(0, 10)}
@@ -85,9 +87,9 @@ export function DecisionsRail(props: DecisionsRailProps): React.ReactElement {
                     }}
                     data-testid="design-decision-create-task"
                     data-decision-id={d.id}
-                    aria-label={`Create task from decision: ${d.title}`}
+                    aria-label={t('design.rail.taskLabel', { title: d.title })}
                   >
-                    Create task
+                    {t('design.rail.task')}
                   </Button>
                 </div>
               </li>

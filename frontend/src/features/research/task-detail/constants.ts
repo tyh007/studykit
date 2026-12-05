@@ -9,31 +9,32 @@
  * Pure data; no React, no I/O.
  */
 
+import type { MessageKey } from '../../../shared/i18n';
 import type {
   TaskBlockerKind,
   TaskCompletionRefKind,
   TaskStatus,
 } from '../../../domain/researchDesign';
 
-export const STATUS_LABELS: Readonly<Record<TaskStatus, string>> = {
-  'open': 'Open',
-  'in-progress': 'In progress',
-  'blocked': 'Blocked',
-  'done': 'Done',
-  'cancelled': 'Cancelled',
+export const STATUS_LABELS: Readonly<Record<TaskStatus, MessageKey>> = {
+  'open': 'task.status.open',
+  'in-progress': 'task.status.in-progress',
+  'blocked': 'task.status.blocked',
+  'done': 'task.status.done',
+  'cancelled': 'task.status.cancelled',
 };
 
-export const BLOCKER_LABELS: Readonly<Record<TaskBlockerKind, string>> = {
-  'data': 'Waiting on data',
-  'supervisor': 'Waiting on supervisor',
-  'ethics': 'Waiting on ethics',
-  'access': 'Waiting on access',
-  'analysis': 'Waiting on analysis',
-  'other': 'Other',
+export const BLOCKER_LABELS: Readonly<Record<TaskBlockerKind, MessageKey>> = {
+  'data': 'task.blocker.data',
+  'supervisor': 'task.blocker.supervisor',
+  'ethics': 'task.blocker.ethics',
+  'access': 'task.blocker.access',
+  'analysis': 'task.blocker.analysis',
+  'other': 'task.blocker.other',
 };
 
-export const COMPLETION_LABELS: Readonly<Record<TaskCompletionRefKind, string>> = {
-  'output': 'Output',
-  'decision': 'Design decision',
-  'evidence': 'Verified evidence',
+export const COMPLETION_LABELS: Readonly<Record<TaskCompletionRefKind, MessageKey>> = {
+  'output': 'task.completion.output',
+  'decision': 'task.completion.decision',
+  'evidence': 'task.completion.evidence',
 };

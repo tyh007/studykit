@@ -41,6 +41,7 @@ import {
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 
 export interface OutputAiDraftPanelProps {
   readonly outputId: string;
@@ -51,6 +52,7 @@ export interface OutputAiDraftPanelProps {
 }
 
 export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactElement | null {
+  const t = useT();
   const deps = useResearchDeps();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -82,7 +84,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
 
   const onDraft = async () => {
     if (!sectionId) {
-      setError('Add a section first — the AI draft targets a single section.');
+      setError(t('outputAi.needSection'));
       return;
     }
     setBusy(true);
@@ -171,9 +173,9 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
       data-testid="output-ai-draft-panel"
     >
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <strong>AI draft</strong>
+        <strong>{t('outputAi.title')}</strong>
         <span style={{ opacity: 0.6, fontSize: '0.85rem' }}>
-          Drafts one paragraph from the points and excerpts you pick. Nothing becomes part of your text until you accept it.
+          {t('outputAi.lede')}
         </span>
       </header>
 
@@ -181,7 +183,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
         <>
           <details style={{ marginTop: '0.5rem' }}>
             <summary>
-              Choose context ({selectedClaimIds.length + selectedEvidenceIds.length})
+              {t('outputAi.context', { count: selectedClaimIds.length + selectedEvidenceIds.length })}
             </summary>
             <div data-testid="output-ai-context-picker">
               {props.claims.map((claim) => (
@@ -190,9 +192,9 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
                     type="checkbox"
                     checked={selectedRefs.has(`claim:${claim.id}`)}
                     onChange={() => toggleRef(`claim:${claim.id}`)}
-                    aria-label={`Use point ${claim.title}`}
+                    aria-label={t('outputAi.usePoint', { title: claim.title })}
                   />{' '}
-                  Point · {claim.title}
+                  {t('outputAi.point', { title: claim.title })}
                 </label>
               ))}
               {props.evidence.map((evidence) => (
@@ -201,9 +203,9 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
                     type="checkbox"
                     checked={selectedRefs.has(`evidence:${evidence.id}`)}
                     onChange={() => toggleRef(`evidence:${evidence.id}`)}
-                    aria-label={`Use excerpt ${evidence.exactQuote.slice(0, 60)}`}
+                    aria-label={t('outputAi.useExcerpt', { quote: evidence.exactQuote.slice(0, 60) })}
                   />{' '}
-                  Excerpt · {evidence.exactQuote.slice(0, 100)}
+                  {t('outputAi.excerpt', { quote: evidence.exactQuote.slice(0, 100) })}
                 </label>
               ))}
             </div>
@@ -218,12 +220,12 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
           >
             {props.sections.length > 1 && (
               <label>
-                Section{' '}
+                {t('outputAi.sectionLabel')}{' '}
                 <select
                   value={sectionId}
                   onChange={(event) => setSectionId(event.target.value)}
                   disabled={busy}
-                  aria-label="AI draft target section"
+                  aria-label={t('outputAi.section')}
                   data-testid="output-ai-draft-section"
                 >
                   {props.sections.map((section) => (
@@ -241,11 +243,11 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
               onClick={() => void onDraft()}
               data-testid="output-ai-draft-button"
             >
-              {busy ? 'Drafting…' : 'Draft a paragraph'}
+              {busy ? t('ev.ai.drafting') : t('outputAi.draft')}
             </Button>
             {!ready && (
               <span style={{ opacity: 0.6 }} data-testid="output-ai-draft-empty">
-                Pick at least one point or checked excerpt first.
+                {t('outputAi.needPick')}
               </span>
             )}
           </div>
@@ -255,7 +257,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
       {result && !rejected && (
         <div style={{ marginTop: '0.5rem' }} data-testid="output-ai-draft-result">
           <Pill tone="info">
-            {result.draft.provenance.provider} · {result.draft.provenance.model ?? 'unknown model'}
+            {result.draft.provenance.provider} · {result.draft.provenance.model ?? t('outputAi.unknownModel')}
           </Pill>
           <textarea
             value={
@@ -264,7 +266,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
                 : result.candidates[0]?.statement.body ?? ''
             }
             onChange={(event) => onEditDraft(event.target.value)}
-            aria-label="Edit AI draft statement"
+            aria-label={t('outputAi.edit')}
             style={{
               whiteSpace: 'pre-wrap',
               padding: '0.5rem',
@@ -289,7 +291,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
               onClick={() => void onAccept()}
               data-testid="output-ai-draft-accept"
             >
-              {accepting ? 'Accepting…' : 'Accept'}
+              {accepting ? t('outputAi.accepting') : t('ev.ai.accept')}
             </Button>
             <Button
               variant="ghost"
@@ -298,10 +300,10 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
               onClick={onReject}
               data-testid="output-ai-draft-reject"
             >
-              Reject
+              {t('ev.reject')}
             </Button>
             <span style={{ opacity: 0.6, fontSize: '0.8rem' }}>
-              Draft {result.draft.id.slice(0, 12)}…
+              {t('outputAi.draftId', { id: result.draft.id.slice(0, 12) })}
             </span>
           </div>
         </div>
@@ -309,7 +311,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
 
       {rejected && (
         <p style={{ marginTop: '0.5rem', opacity: 0.6 }} data-testid="output-ai-draft-rejected">
-          Draft rejected. You can start a fresh draft anytime.
+          {t('outputAi.rejected')}
         </p>
       )}
 
@@ -319,7 +321,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
           role="alert"
           data-testid="output-ai-draft-error"
         >
-          <Pill tone="error">AI draft failed</Pill>
+          <Pill tone="error">{t('outputAi.failed')}</Pill>
           <span style={{ marginLeft: '0.5rem' }}>{error}</span>
         </p>
       )}

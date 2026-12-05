@@ -12,6 +12,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
 import { BLOCKER_LABELS } from './constants';
+import { useT } from '../../../shared/i18n';
 import type { TaskBlockerKind } from '../../../domain/researchDesign';
 
 export interface TaskBlockerCardProps {
@@ -21,11 +22,12 @@ export interface TaskBlockerCardProps {
 }
 
 export function TaskBlockerCard(props: TaskBlockerCardProps): React.ReactElement {
+  const t = useT();
   return (
     <Surface data-testid="task-blocker" style={{ padding: '0.75rem', borderRadius: '0.5rem' }}>
-      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Blocker</h2>
+      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>{t('task.blockerTitle')}</h2>
       <p style={{ margin: '0.5rem 0 0 0' }}>
-        <span data-testid="task-blocker-kind">{BLOCKER_LABELS[props.blockerKind]}</span>:{' '}
+        <span data-testid="task-blocker-kind">{t(BLOCKER_LABELS[props.blockerKind])}</span>{t('task.colon')}
         <span data-testid="task-blocker-note">{props.blockerNote}</span>
       </p>
       <Button
@@ -34,7 +36,7 @@ export function TaskBlockerCard(props: TaskBlockerCardProps): React.ReactElement
         onClick={props.onClear}
         data-testid="task-blocker-clear"
       >
-        Clear blocker
+        {t('task.clearBlocker')}
       </Button>
     </Surface>
   );

@@ -58,6 +58,7 @@ import {
 } from './design-workspace';
 import './researchDesign.css';
 import { BackIcon } from '../../components/ui/Icons';
+import { useT, type MessageKey } from '../../shared/i18n';
 
 export interface DesignWorkspaceProps {
   readonly projectId: string;
@@ -71,35 +72,36 @@ export interface DesignWorkspaceProps {
   readonly onBackToProject: (projectId: string) => void;
 }
 
-const DEFAULT_SECTION_LABELS: Readonly<Record<DesignSectionKind, string>> = {
-  rationale: 'Rationale & gap',
-  hypotheses: 'Hypotheses / objectives',
-  constructs: 'Constructs & operational definitions',
-  'design-type': 'Design type',
-  sample: 'Population, sample & recruitment',
-  measures: 'Variables, measures & materials',
-  procedure: 'Procedure',
-  analysis: 'Data & analysis plan',
-  ethics: 'Ethics, privacy & consent',
-  risks: 'Risks, assumptions & alternatives',
-  deviations: 'Deviations and decisions',
+const DEFAULT_SECTION_LABELS: Readonly<Record<DesignSectionKind, MessageKey>> = {
+  rationale: 'design.section.rationale',
+  hypotheses: 'design.section.hypotheses',
+  constructs: 'design.section.constructs',
+  'design-type': 'design.section.design-type',
+  sample: 'design.section.sample',
+  measures: 'design.section.measures',
+  procedure: 'design.section.procedure',
+  analysis: 'design.section.analysis',
+  ethics: 'design.section.ethics',
+  risks: 'design.section.risks',
+  deviations: 'design.section.deviations',
 };
 
-const DEFAULT_SECTION_HINTS: Readonly<Record<DesignSectionKind, string>> = {
-  rationale: 'Why is this question worth asking? What gap does it close?',
-  hypotheses: 'What do you predict, and how would you operationalise it?',
-  constructs: 'Define the key variables in measurable terms.',
-  'design-type': 'Within, between, mixed, observational, qualitative?',
-  sample: 'Who, how many, where from, how recruited?',
-  measures: 'What you measure, when, and with what instrument.',
-  procedure: 'Step-by-step protocol the participant experiences.',
-  analysis: 'How you will turn the data into an answer.',
-  ethics: 'Consent, privacy, data handling, risk to participants.',
-  risks: 'Threats to validity, key assumptions, alternative paths.',
-  deviations: 'What you changed and why, with the date.',
+const DEFAULT_SECTION_HINTS: Readonly<Record<DesignSectionKind, MessageKey>> = {
+  rationale: 'design.hint.rationale',
+  hypotheses: 'design.hint.hypotheses',
+  constructs: 'design.hint.constructs',
+  'design-type': 'design.hint.design-type',
+  sample: 'design.hint.sample',
+  measures: 'design.hint.measures',
+  procedure: 'design.hint.procedure',
+  analysis: 'design.hint.analysis',
+  ethics: 'design.hint.ethics',
+  risks: 'design.hint.risks',
+  deviations: 'design.hint.deviations',
 };
 
 export function DesignWorkspace(props: DesignWorkspaceProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [spec, setSpec] = React.useState<DesignSpec | null>(null);
   const [decisions, setDecisions] = React.useState<readonly MethodDecision[]>([]);
@@ -124,7 +126,7 @@ export function DesignWorkspace(props: DesignWorkspaceProps): React.ReactElement
         setDecisions([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load design.');
+      setError(err instanceof Error ? err.message : t('design.fail.load'));
     }
   }, [deps.repository, props.projectId]);
 
@@ -139,12 +141,13 @@ export function DesignWorkspace(props: DesignWorkspaceProps): React.ReactElement
       const created = await createDesignSpec(deps.repository, {
         projectId: props.projectId,
         ...(props.questionId ? { questionId: props.questionId } : {}),
+        name: t('design.defaultName'),
         kind: 'empirical',
         templateEnabled: !showBlankHint,
       });
       setSpec(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create design spec.');
+      setError(err instanceof Error ? err.message : t('design.fail.create'));
     } finally {
       setCreating(false);
     }
@@ -191,6 +194,7 @@ function DesignEmpty(props: {
   readonly onBack: () => void;
   readonly error: string | null;
 }): React.ReactElement {
+  const t = useT();
   return (
     <div
       data-testid="design-workspace-empty"
@@ -202,12 +206,11 @@ function DesignEmpty(props: {
         onClick={props.onBack}
         data-testid="design-back-to-project"
       >
-        <BackIcon size="sm" /> Project
+        <BackIcon size="sm" /> {t('design.back')}
       </Button>
-      <h1 style={{ marginTop: '1rem' }}>Design workspace</h1>
+      <h1 style={{ marginTop: '1rem' }}>{t('design.title')}</h1>
       <p className="rd-muted">
-        The design workspace is empty. You can start from a blank slate, or let the
-        default template suggest the first section.
+        {t('design.empty')}
       </p>
       {props.error && <p role="alert" data-testid="design-empty-error">{props.error}</p>}
       <div className="rd-row" style={{ marginTop: '0.5rem' }}>
@@ -221,7 +224,7 @@ function DesignEmpty(props: {
             onChange={(e) => props.onToggleBlankHint(e.currentTarget.checked)}
             data-testid="design-blank-toggle-input"
           />
-          Blank start (no template)
+          {t('design.blank')}
         </label>
         <Button
           variant="primary"
@@ -230,7 +233,7 @@ function DesignEmpty(props: {
           disabled={props.creating}
           data-testid="design-create"
         >
-          {props.creating ? 'Creating…' : 'Create design workspace'}
+          {props.creating ? t('research.home.creating') : t('design.create')}
         </Button>
       </div>
     </div>
@@ -252,7 +255,11 @@ function DesignBody(props: {
   readonly onError: (msg: string) => void;
   readonly onTaskCreated: (taskId: string) => void;
 }): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
+  const sectionLabels = Object.fromEntries(
+    DESIGN_SECTION_KINDS.map((kind) => [kind, t(DEFAULT_SECTION_LABELS[kind])]),
+  ) as Record<DesignSectionKind, string>;
   const [editingDecision, setEditingDecision] = React.useState<MethodDecision | null>(null);
   const [showNewDecision, setShowNewDecision] = React.useState<DesignSectionKind | null>(null);
   const [taskFromDecision, setTaskFromDecision] = React.useState<MethodDecision | null>(null);
@@ -268,7 +275,7 @@ function DesignBody(props: {
       });
       props.onSpecChange(next);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to save section.');
+      props.onError(err instanceof Error ? err.message : t('design.fail.section'));
     }
   };
 
@@ -281,7 +288,7 @@ function DesignBody(props: {
       });
       props.onSpecChange(next);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to toggle section.');
+      props.onError(err instanceof Error ? err.message : t('design.fail.toggle'));
     }
   };
 
@@ -318,7 +325,7 @@ function DesignBody(props: {
       setShowNewDecision(null);
       await reloadDecisions();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to save decision.');
+      props.onError(err instanceof Error ? err.message : t('design.fail.decision'));
     }
   };
 
@@ -344,7 +351,7 @@ function DesignBody(props: {
       setEditingDecision(null);
       await reloadDecisions();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to revise decision.');
+      props.onError(err instanceof Error ? err.message : t('design.fail.revise'));
     }
   };
 
@@ -362,10 +369,10 @@ function DesignBody(props: {
           onClick={props.onBack}
           data-testid="design-back-to-project"
         >
-          <BackIcon size="sm" /> Project
+          <BackIcon size="sm" /> {t('design.back')}
         </Button>
         <h1 className="rd-h2">{props.spec.name}</h1>
-        <Pill data-testid="design-spec-kind">{props.spec.kind}</Pill>
+        <Pill data-testid="design-spec-kind">{t(`project.kind.${props.spec.kind}`)}</Pill>
       </header>
       <div className="rd-grid-2-360">
         <Surface
@@ -378,8 +385,8 @@ function DesignBody(props: {
               <DesignSectionCard
                 key={kind}
                 kind={kind}
-                label={DEFAULT_SECTION_LABELS[kind]}
-                hint={DEFAULT_SECTION_HINTS[kind]}
+                label={sectionLabels[kind]}
+                hint={t(DEFAULT_SECTION_HINTS[kind])}
                 state={{
                   body: section?.body ?? '',
                   expanded: section?.expanded ?? false,
@@ -394,7 +401,7 @@ function DesignBody(props: {
         </Surface>
         <DecisionsRail
           decisions={props.decisions}
-          sectionLabels={DEFAULT_SECTION_LABELS}
+          sectionLabels={sectionLabels}
           onEdit={(d) => setEditingDecision(d)}
           onCreateTask={(d) => setTaskFromDecision(d)}
         />
@@ -402,7 +409,7 @@ function DesignBody(props: {
       {showNewDecision !== null && (
         <DecisionEditor
           testIdPrefix="design-decision-new"
-          title={`New decision: ${DEFAULT_SECTION_LABELS[showNewDecision]}`}
+          title={t('design.newDecision', { section: sectionLabels[showNewDecision] })}
           initial={{
             title: '',
             choice: '',
@@ -418,7 +425,7 @@ function DesignBody(props: {
       {editingDecision && (
         <DecisionEditor
           testIdPrefix="design-decision-edit"
-          title={`Revise: ${editingDecision.title}`}
+          title={t('design.revise', { title: editingDecision.title })}
           initial={{
             title: editingDecision.title,
             choice: editingDecision.choice,

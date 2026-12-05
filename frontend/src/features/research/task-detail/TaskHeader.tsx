@@ -13,6 +13,7 @@ import { Pill } from '../../../shared/ui/Pill';
 import { STATUS_LABELS } from './constants';
 import type { TaskStatus } from '../../../domain/researchDesign';
 import { BackIcon } from '../../../components/ui/Icons';
+import { useT } from '../../../shared/i18n';
 
 export interface TaskHeaderProps {
   readonly title: string;
@@ -21,6 +22,7 @@ export interface TaskHeaderProps {
 }
 
 export function TaskHeader(props: TaskHeaderProps): React.ReactElement {
+  const t = useT();
   const tone: 'success' | 'warning' | 'neutral' =
     props.status === 'done'
       ? 'success'
@@ -35,11 +37,11 @@ export function TaskHeader(props: TaskHeaderProps): React.ReactElement {
         onClick={props.onBack}
         data-testid="task-back-to-project"
       >
-        <BackIcon size="sm" /> Project
+        <BackIcon size="sm" /> {t('design.back')}
       </Button>
       <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{props.title}</h1>
       <Pill data-testid="task-status" tone={tone}>
-        {STATUS_LABELS[props.status]}
+        {t(STATUS_LABELS[props.status])}
       </Pill>
     </header>
   );

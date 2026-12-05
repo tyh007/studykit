@@ -52,7 +52,7 @@
  *     Statement + Supports through `acceptOutputDraft`.
  */
 
-import { classifySentence, SENTENCE_SOURCE_LABEL } from '../../domain/provenance';
+import { classifySentence } from '../../domain/provenance';
 import './provenance.css';
 import React from 'react';
 import { useResearchDeps } from './researchContext';
@@ -122,6 +122,7 @@ import { Surface } from '../../shared/ui/Surface';
 import { Input } from '../../shared/ui/Input';
 import { OutputAiDraftPanel } from './output/OutputAiDraftPanel';
 import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon } from '../../components/ui/Icons';
+import { useT, type Translate } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Public surface
@@ -143,6 +144,7 @@ export interface OutputWorkspaceProps {
 // ---------------------------------------------------------------------------
 
 export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement | null {
+  const t = useT();
   const deps = useResearchDeps();
   const [output, setOutput] = React.useState<OutputDocument | null>(null);
   const [loaded, setLoaded] = React.useState(false);
@@ -208,16 +210,16 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
   if (!loaded) {
     return (
       <div data-testid="output-workspace-loading" style={{ padding: '1rem' }}>
-        Loading…
+        {t('output.loading')}
       </div>
     );
   }
   if (!output) {
     return (
       <div data-testid="output-workspace-missing" style={{ padding: '1rem' }}>
-        Output not found.
+        {t('output.missing')}
         <Button variant="ghost" size="sm" onClick={() => props.onBackToProject(props.projectId)}>
-          Back to project
+          {t('src.back')}
         </Button>
       </div>
     );
@@ -257,7 +259,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
   };
 
   const onDelete = async () => {
-    if (!confirm('Delete this piece of writing, with its sections, paragraphs and supports?')) {
+    if (!confirm(t('output.confirmDelete'))) {
       return;
     }
     try {
@@ -327,9 +329,9 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           variant="ghost"
           size="sm"
           onClick={() => props.onBackToProject(props.projectId)}
-          aria-label="Back to project"
+          aria-label={t('src.back')}
         >
-          <BackIcon size="sm" /> Project
+          <BackIcon size="sm" /> {t('design.back')}
         </Button>
         {/* The title takes the free width; the buttons wrap below it in a narrow window
             instead of squeezing the title onto several lines (v0.5 alpha walkthrough). */}
@@ -341,7 +343,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           />
         </div>
         <Pill tone={output.status === 'final' ? 'success' : 'info'} data-testid="output-status-pill">
-          {output.status}
+          {t(`output.status.${output.status}`)}
         </Pill>
         <Button
           variant="primary"
@@ -350,21 +352,21 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           disabled={output.status === 'final' || statements.length === 0}
           data-testid="output-mark-final"
         >
-          Mark as final
+          {t('output.markFinal')}
         </Button>
         {props.onOpenReport ? (
           <Button variant="secondary" size="sm" onClick={props.onOpenReport} data-testid="output-open-report">
-            Provenance report
+            {t('output.report')}
           </Button>
         ) : null}
         <Button variant="ghost" size="sm" onClick={() => void downloadExport('markdown')} data-testid="output-export-markdown">
-          Markdown
+          {t('output.export.markdown')}
         </Button>
         <Button variant="ghost" size="sm" onClick={() => void downloadExport('csl-json')} data-testid="output-export-csl">
-          CSL JSON
+          {t('output.export.csl')}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => void downloadExport('bibtex')} data-testid="output-export-bibtex">BibTeX</Button>
-        <Button variant="ghost" size="sm" onClick={() => void downloadExport('ris')} data-testid="output-export-ris">RIS</Button>
+        <Button variant="ghost" size="sm" onClick={() => void downloadExport('bibtex')} data-testid="output-export-bibtex">{t('output.export.bibtex')}</Button>
+        <Button variant="ghost" size="sm" onClick={() => void downloadExport('ris')} data-testid="output-export-ris">{t('output.export.ris')}</Button>
         <select
           value={citationStyle}
           onChange={(event) => {
@@ -373,18 +375,18 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
             // GB/T 7714 is written in Chinese; the language can still be changed afterwards.
             if (next === 'gb-t-7714-author-date') setCitationLanguage('zh-CN');
           }}
-          aria-label="Citation style"
+          aria-label={t('output.citeStyle')}
           data-testid="output-citation-style"
         >
-          <option value="apa">APA 7</option>
-          <option value="mla">MLA 9</option>
-          <option value="chicago-author-date">Chicago author-date</option>
-          <option value="gb-t-7714-author-date" lang="zh-CN">GB/T 7714—2015（著者-出版年）</option>
+          <option value="apa">{t('output.style.apa')}</option>
+          <option value="mla">{t('output.style.mla')}</option>
+          <option value="chicago-author-date">{t('output.style.chicago')}</option>
+          <option value="gb-t-7714-author-date">{t('output.style.gbt')}</option>
         </select>
         <select
           value={citationLanguage}
           onChange={(event) => setCitationLanguage(event.target.value as CitationLanguage)}
-          aria-label="Citation language"
+          aria-label={t('output.citeLanguage')}
           data-testid="output-citation-language"
         >
           {CITATION_LANGUAGES.map((lang) => (
@@ -411,27 +413,27 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
               });
           }}
         >
-          Preview style
+          {t('output.preview')}
         </Button>
         <Button
           variant="ghost"
           size="sm"
           onClick={onDelete}
           data-testid="output-delete"
-          aria-label="Delete output"
+          aria-label={t('output.delete')}
         >
-          Delete
+          {t('output.deleteShort')}
         </Button>
         <SaveIndicator state={saveState} error={saveError} />
       </Surface>
 
       {formattedCitations ? (
         <Surface level="sunken" style={{ gridColumn: '1 / -1', padding: '0.75rem' }} data-testid="output-bibliography-preview">
-          <strong>{formattedCitations.style} bibliography</strong>{' '}
+          <strong>{t('output.bibliography', { style: formattedCitations.style })}</strong>{' '}
           <a href="https://citationstyles.org/" target="_blank" rel="noreferrer" style={{ fontSize: '0.8rem' }}>
-            CSL Project styles
+            {t('output.cslLink')}
           </a>
-          <pre style={{ whiteSpace: 'pre-wrap', margin: '0.5rem 0 0' }}>{formattedCitations.bibliography || 'No citations yet.'}</pre>
+          <pre style={{ whiteSpace: 'pre-wrap', margin: '0.5rem 0 0' }}>{formattedCitations.bibliography || t('output.noCitations')}</pre>
         </Surface>
       ) : null}
 
@@ -536,18 +538,19 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
 // ---------------------------------------------------------------------------
 
 function SaveIndicator(props: { state: 'idle' | 'pending' | 'error'; error: string | null }): React.ReactElement {
+  const t = useT();
   if (props.state === 'pending') {
-    return <span data-testid="output-save-state">Saving…</span>;
+    return <span data-testid="output-save-state">{t('reader.saving')}</span>;
   }
   if (props.state === 'error') {
     return (
       <span data-testid="output-save-state" role="alert">
-        <Pill tone="error">Save failed</Pill>
-        <span style={{ marginLeft: '0.5rem' }}>{props.error ?? 'Unknown error'}</span>
+        <Pill tone="error">{t('output.saveFailed')}</Pill>
+        <span style={{ marginLeft: '0.5rem' }}>{props.error ?? t('output.unknownError')}</span>
       </span>
     );
   }
-  return <span data-testid="output-save-state" style={{ opacity: 0.6 }}>Saved</span>;
+  return <span data-testid="output-save-state" style={{ opacity: 0.6 }}>{t('ph.brief.saved')}</span>;
 }
 
 function OutputTitleEditor(props: {
@@ -555,6 +558,7 @@ function OutputTitleEditor(props: {
   status: OutputDocument['status'];
   onRename: (next: string) => void | Promise<void>;
 }): React.ReactElement {
+  const t = useT();
   const [value, setValue] = React.useState(props.title);
   const [editing, setEditing] = React.useState(false);
   React.useEffect(() => setValue(props.title), [props.title]);
@@ -582,7 +586,7 @@ function OutputTitleEditor(props: {
             setEditing(false);
           }
         }}
-        aria-label="Output title"
+        aria-label={t('output.titleLabel')}
         data-testid="output-title-input"
       />
     );
@@ -617,11 +621,12 @@ function SectionsPanel(props: {
   onDeleteSection: (sectionId: string) => Promise<void>;
   onReorderSection: (sectionIdsInOrder: readonly string[]) => Promise<void>;
 }): React.ReactElement {
+  const t = useT();
   const [draft, setDraft] = React.useState('');
   return (
     <div>
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <strong>Sections</strong>
+        <strong>{t('output.sections')}</strong>
         <span style={{ opacity: 0.6 }}>{props.sections.length}</span>
       </header>
       <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0' }} data-testid="output-sections-list">
@@ -640,7 +645,7 @@ function SectionsPanel(props: {
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Move ${s.title} up`}
+              aria-label={t('output.moveUp', { title: s.title })}
               disabled={idx === 0}
               onClick={() => {
                 const ordered = [...props.sections];
@@ -654,7 +659,7 @@ function SectionsPanel(props: {
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Move ${s.title} down`}
+              aria-label={t('output.moveDown', { title: s.title })}
               disabled={idx === props.sections.length - 1}
               onClick={() => {
                 const ordered = [...props.sections];
@@ -669,7 +674,7 @@ function SectionsPanel(props: {
             <Button
               variant="ghost"
               size="sm"
-              aria-label={`Delete ${s.title}`}
+              aria-label={t('output.deleteSection', { title: s.title })}
               onClick={() => void props.onDeleteSection(s.id)}
             >
               <CloseIcon size="sm" />
@@ -689,12 +694,12 @@ function SectionsPanel(props: {
           size="sm"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Add section"
-          aria-label="New section title"
+          placeholder={t('output.addSection')}
+          aria-label={t('output.newSection')}
           data-testid="output-add-section-input"
         />
         <Button type="submit" size="sm" variant="primary" disabled={draft.trim().length === 0}>
-          Add
+          {t('common.add')}
         </Button>
       </form>
     </div>
@@ -782,6 +787,7 @@ function StatementsPanel(props: {
 }
 
 function EmptyState(): React.ReactElement {
+  const t = useT();
   return (
     <div
       data-testid="output-empty-state"
@@ -794,11 +800,10 @@ function EmptyState(): React.ReactElement {
       }}
     >
       <p style={{ margin: 0 }}>
-        Start writing. You can attach excerpts and points as you go — unsupported is fine,
-        it's an info badge, not an error.
+        {t('output.empty')}
       </p>
       <p style={{ margin: '0.25rem 0 0 0', opacity: 0.6, fontSize: '0.85rem' }}>
-        Evidence support and bibliographic citations are separate; use either when it helps.
+        {t('output.emptyHint')}
       </p>
     </div>
   );
@@ -836,6 +841,7 @@ function StatementsForSection(props: {
   onJumpToClaim: (input: { projectId: string; claimId: string }) => void;
   onOpenReader: (input: { projectId: string; workId: string }) => void;
 }): React.ReactElement {
+  const t = useT();
   const [draft, setDraft] = React.useState('');
   return (
     <div data-testid="output-statements-list">
@@ -922,8 +928,8 @@ function StatementsForSection(props: {
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Write a paragraph…"
-          aria-label="New paragraph"
+          placeholder={t('output.paragraphPlaceholder')}
+          aria-label={t('output.newParagraph')}
           data-testid="output-add-statement-input"
           style={{
             width: '100%',
@@ -938,7 +944,7 @@ function StatementsForSection(props: {
           }}
         />
         <Button type="submit" size="sm" variant="primary" disabled={draft.trim().length === 0}>
-          Add paragraph
+          {t('output.addParagraph')}
         </Button>
       </form>
     </div>
@@ -947,6 +953,7 @@ function StatementsForSection(props: {
 
 /** v0.5 P6: where this paragraph came from, in plain words. */
 function SourceTag(props: { statement: OutputStatement; evidenceLookup: Map<string, Evidence> }): React.ReactElement {
+  const t = useT();
   // A word-for-word quote of any checked excerpt counts, linked or not.
   const quotes = Array.from(props.evidenceLookup.values())
     .filter((e) => e.status === 'verified')
@@ -955,7 +962,7 @@ function SourceTag(props: { statement: OutputStatement; evidenceLookup: Map<stri
   return (
     <p className="statement-source" data-testid="output-statement-source" data-source={source}>
       <span className={`provenance-dot provenance-dot--${source}`} aria-hidden="true" />
-      {SENTENCE_SOURCE_LABEL[source]}
+      {t(`prov.source.${source}`)}
     </p>
   );
 }
@@ -964,6 +971,7 @@ function StatementEditor(props: {
   statement: OutputStatement;
   onUpdate: (statementId: string, body: string) => Promise<void>;
 }): React.ReactElement {
+  const t = useT();
   const [value, setValue] = React.useState(props.statement.body);
   const [saving, setSaving] = React.useState(false);
   React.useEffect(() => setValue(props.statement.body), [props.statement.body]);
@@ -980,7 +988,7 @@ function StatementEditor(props: {
           setSaving(false);
         }
       }}
-      aria-label="Statement body"
+      aria-label={t('output.paragraphBody')}
       data-testid="output-statement-body"
       style={{
         width: '100%',
@@ -1007,12 +1015,13 @@ function StatementControls(props: {
   onMoveDown: () => void;
   onDelete: () => void;
 }): React.ReactElement {
+  const t = useT();
   return (
     <div style={{ display: 'flex', gap: '0.25rem', marginTop: '0.25rem' }}>
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Move paragraph up"
+        aria-label={t('output.paragraphUp')}
         disabled={props.index === 0}
         onClick={props.onMoveUp}
         data-testid="output-statement-move-up"
@@ -1022,7 +1031,7 @@ function StatementControls(props: {
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Move paragraph down"
+        aria-label={t('output.paragraphDown')}
         disabled={props.index === props.total - 1}
         onClick={props.onMoveDown}
         data-testid="output-statement-move-down"
@@ -1032,11 +1041,11 @@ function StatementControls(props: {
       <Button
         variant="ghost"
         size="sm"
-        aria-label="Delete paragraph"
+        aria-label={t('output.paragraphDelete')}
         onClick={props.onDelete}
         data-testid="output-statement-delete"
       >
-        Delete
+        {t('output.deleteShort')}
       </Button>
     </div>
   );
@@ -1044,19 +1053,19 @@ function StatementControls(props: {
 
 /** What a support chip says: the excerpt's words and page, or the point's title — never an id. */
 function supportLabel(
+  t: Translate,
   ref: { kind: string; id: string },
   claimLookup: Map<string, Claim>,
   evidenceLookup: Map<string, Evidence>,
 ): string {
   if (ref.kind === 'evidence') {
     const ev = evidenceLookup.get(ref.id);
-    if (!ev) return 'An excerpt that is no longer here';
+    if (!ev) return t('output.goneExcerpt');
     const quote = ev.exactQuote.trim();
     const short = quote.length > 48 ? `${quote.slice(0, 47)}…` : quote;
-    const page = ev.locator?.pageNumber ? `, p. ${ev.locator.pageNumber}` : '';
-    return `“${short}”${page}`;
+    return ev.locator?.pageNumber ? t('output.excerptRefPage', { quote: short, page: ev.locator.pageNumber }) : t('output.excerptRef', { quote: short });
   }
-  return claimLookup.get(ref.id)?.title ?? 'A point that is no longer here';
+  return claimLookup.get(ref.id)?.title ?? t('output.gonePoint');
 }
 
 function AuditBadge(props: {
@@ -1068,27 +1077,28 @@ function AuditBadge(props: {
   claimLookup: Map<string, Claim>;
   evidenceLookup: Map<string, Evidence>;
 }): React.ReactElement {
+  const t = useT();
   if (!props.audit) return <></>;
   const state: StatementAuditState = props.audit.state;
   const tone = auditTone(state);
-  const label = auditLabel(state);
+  const label = t(`output.audit.${state}`);
   const titleParts: string[] = [];
   for (const reason of props.audit.reasons) {
     if (reason.kind === 'no-supports') {
-      titleParts.push('No supports attached');
+      titleParts.push(t('output.reason.none'));
     } else if (reason.kind === 'only-contradicts') {
-      titleParts.push('Only contradicts attached');
+      titleParts.push(t('output.reason.onlyAgainst'));
     } else if (reason.kind === 'broken-ref') {
-      titleParts.push(`Broken ref (${reason.ref.kind} ${reason.ref.id}): ${reason.why}`);
+      titleParts.push(t('output.reason.broken', { kind: reason.ref.kind, id: reason.ref.id, why: reason.why }));
     } else if (reason.kind === 'claim-not-accepted') {
-      titleParts.push(`A point (${props.claimLookup.get(reason.ref.id)?.title ?? 'no longer here'}) is not accepted`);
+      titleParts.push(t('output.reason.pointNotAccepted', { title: props.claimLookup.get(reason.ref.id)?.title ?? t('output.reason.gone') }));
     } else if (reason.kind === 'evidence-not-verified') {
-      titleParts.push(`An excerpt is not checked: ${supportLabel(reason.ref, props.claimLookup, props.evidenceLookup)}`);
+      titleParts.push(t('output.reason.unchecked', { ref: supportLabel(t, reason.ref, props.claimLookup, props.evidenceLookup) }));
     }
   }
   return (
     <div style={{ marginTop: '0.5rem' }} data-testid="output-audit-badge" data-state={state}>
-      <Pill tone={tone} title={titleParts.join('; ') || label}>
+      <Pill tone={tone} title={titleParts.join(t('legacy.sepStrong')) || label}>
         {label}
       </Pill>
       {/* Surface the refs as clickable chips. The
@@ -1122,7 +1132,7 @@ function AuditBadge(props: {
             }}
             data-testid={`output-audit-ref-${ref.kind}-${ref.id}`}
           >
-            {supportLabel(ref, props.claimLookup, props.evidenceLookup)}
+            {supportLabel(t, ref, props.claimLookup, props.evidenceLookup)}
           </button>
         ))}
       </span>
@@ -1145,10 +1155,11 @@ function SupportsRow(props: {
   onOpenReader: (input: { projectId: string; workId: string }) => void;
   projectId: string;
 }): React.ReactElement {
+  const t = useT();
   return (
     <div style={{ marginTop: '0.5rem' }} data-testid="output-supports-row">
       <span style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-        Excerpt support is not a citation.
+        {t('output.supportNote')}
       </span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.25rem' }}>
         {props.supports.map((s) => {
@@ -1169,9 +1180,9 @@ function SupportsRow(props: {
                   }}
                   style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
                 >
-                  {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
+                  {supportLabel(t, ref, props.claimLookup, props.evidenceLookup)} · {t(`enum.relation.${s.relation}`)}
                 </button>
-                <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
+                <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label={t('output.removeSupport')}>
                   <CloseIcon size="sm" />
                 </Button>
               </Pill>
@@ -1188,9 +1199,9 @@ function SupportsRow(props: {
                 onClick={() => props.onJumpToClaim({ projectId: props.projectId, claimId: ref.id })}
                 style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer' }}
               >
-                {supportLabel(ref, props.claimLookup, props.evidenceLookup)} · {s.relation}
+                {supportLabel(t, ref, props.claimLookup, props.evidenceLookup)} · {t(`enum.relation.${s.relation}`)}
               </button>
-              <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label="Remove support">
+              <Button variant="ghost" size="sm" onClick={() => void props.onRemove(s.id)} aria-label={t('output.removeSupport')}>
                 <CloseIcon size="sm" />
               </Button>
             </Pill>
@@ -1223,6 +1234,7 @@ function CitationsRow(props: {
   onOpenReader: (input: { projectId: string; workId: string }) => void;
   projectId: string;
 }): React.ReactElement {
+  const t = useT();
   const [workId, setWorkId] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [verification, setVerification] = React.useState<CitationVerificationResult | null>(null);
@@ -1244,9 +1256,9 @@ function CitationsRow(props: {
     audit.state === 'verified' ? 'success' : audit.state === 'blocked' ? 'error' : 'warning';
   return (
     <div style={{ marginTop: '0.75rem' }} data-testid="output-citations-row">
-      <strong style={{ fontSize: '0.85rem' }}>Citations</strong>{' '}
+      <strong style={{ fontSize: '0.85rem' }}>{t('output.citations')}</strong>{' '}
       <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>
-        Citations and excerpt support are checked separately.
+        {t('output.citationsNote')}
       </span>
       <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
         {audits.map(({ citation, audit }) => {
@@ -1259,9 +1271,9 @@ function CitationsRow(props: {
                 style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}
                 title={audit.checks.map((check) => `${check.layer}: ${check.message}`).join('\n')}
               >
-                @{citation.citeKey} · {work?.title ?? 'Missing Work'} · {audit.state}
+                @{citation.citeKey} · {work?.title ?? t('output.missingWork')} · {t(`output.citeState.${audit.state}`)}
               </button>
-              <Button variant="ghost" size="sm" aria-label="Remove citation" onClick={() => void props.onRemove(citation.id)}>
+              <Button variant="ghost" size="sm" aria-label={t('output.removeCitation')} onClick={() => void props.onRemove(citation.id)}>
                 <CloseIcon size="sm" />
               </Button>
               {props.onVerify && work ? (
@@ -1283,7 +1295,7 @@ function CitationsRow(props: {
                       .finally(() => setVerifying(false));
                   }}
                 >
-                  {verifying ? 'Checking…' : 'Verify'}
+                  {verifying ? t('output.checking') : t('output.verify')}
                 </Button>
               ) : null}
             </Pill>
@@ -1294,15 +1306,15 @@ function CitationsRow(props: {
         <select
           value={workId}
           onChange={(event) => setWorkId(event.target.value)}
-          aria-label="Canonical Work citation"
+          aria-label={t('output.pickWorkLabel')}
           data-testid="output-citation-work"
         >
-          <option value="">Select canonical Work…</option>
+          <option value="">{t('output.pickWork')}</option>
           {Array.from(props.workLookup.values())
             .filter((work) => !citedWorkIds.has(work.id))
             .map((work) => (
               <option key={work.id} value={work.id}>
-                {work.title} {work.year ? `(${work.year})` : '(year missing)'}
+                {work.title} {work.year ? `(${work.year})` : t('output.noYear')}
               </option>
             ))}
         </select>
@@ -1318,17 +1330,17 @@ function CitationsRow(props: {
               .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
           }}
         >
-          Insert citation
+          {t('output.insert')}
         </Button>
       </div>
       {verification ? (
         <Surface level="sunken" style={{ marginTop: '0.5rem', padding: '0.5rem' }} data-testid="output-citation-verification-preview">
-          <strong>Registry preview</strong>{' '}
+          <strong>{t('output.registry')}</strong>{' '}
           <Pill tone={verification.integrity === 'retracted' ? 'error' : verification.integrity === 'ok' ? 'success' : 'warning'}>
-            integrity: {verification.integrity}
+            {t('output.integrity', { state: t(`enum.integrity.${verification.integrity}`) })}
           </Pill>
           <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>
-            {verification.sources.map((source) => source.providerId).join(' + ') || 'No registry responded'}
+            {verification.sources.map((source) => source.providerId).join(' + ') || t('output.noRegistry')}
           </div>
           {verification.differences.map((difference) => (
             <label key={difference.field} style={{ display: 'block', marginTop: '0.25rem' }}>
@@ -1339,14 +1351,14 @@ function CitationsRow(props: {
                   ? [...current, difference.field]
                   : current.filter((field) => field !== difference.field))}
               />{' '}
-              {difference.field}: {formatVerificationValue(difference.current)} → {formatVerificationValue(difference.proposed)} ({difference.providerId})
+              {difference.field}: {formatVerificationValue(t, difference.current)} → {formatVerificationValue(t, difference.proposed)} ({difference.providerId})
             </label>
           ))}
           <label style={{ display: 'block', marginTop: '0.25rem' }}>
             <input type="checkbox" checked={acceptIntegrity} onChange={(event) => setAcceptIntegrity(event.target.checked)} />{' '}
-            Save integrity check ({verification.integrity})
+            {t('output.saveIntegrity', { state: t(`enum.integrity.${verification.integrity}`) })}
           </label>
-          {verification.errors.length > 0 ? <p role="status">Partial check: {verification.errors.join(' ')}</p> : null}
+          {verification.errors.length > 0 ? <p role="status">{t('output.partial', { errors: verification.errors.join(' ') })}</p> : null}
           <Button
             variant="primary"
             size="sm"
@@ -1359,9 +1371,9 @@ function CitationsRow(props: {
                 .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
             }}
           >
-            Apply selected
+            {t('output.apply')}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setVerification(null)}>Keep current</Button>
+          <Button variant="ghost" size="sm" onClick={() => setVerification(null)}>{t('output.keep')}</Button>
         </Surface>
       ) : null}
       {error && <p role="alert" style={{ margin: '0.25rem 0 0' }}>{error}</p>}
@@ -1369,8 +1381,8 @@ function CitationsRow(props: {
   );
 }
 
-function formatVerificationValue(value: string | number | readonly string[] | undefined): string {
-  if (value === undefined) return 'missing';
+function formatVerificationValue(t: Translate, value: string | number | readonly string[] | undefined): string {
+  if (value === undefined) return t('task.depMissing');
   return Array.isArray(value) ? value.join('; ') : String(value);
 }
 
@@ -1382,6 +1394,7 @@ function SupportPicker(props: {
     relation: SupportRelation,
   ) => Promise<void>;
 }): React.ReactElement {
+  const t = useT();
   const [filter, setFilter] = React.useState('');
   const [refKind, setRefKind] = React.useState<'claim' | 'evidence'>('evidence');
   const [refId, setRefId] = React.useState('');
@@ -1406,8 +1419,8 @@ function SupportPicker(props: {
         size="sm"
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
-        placeholder="Filter excerpts and points by text"
-        aria-label="Support filter"
+        placeholder={t('output.filter')}
+        aria-label={t('output.filterLabel')}
         data-testid="output-support-filter"
       />
       <select
@@ -1416,19 +1429,19 @@ function SupportPicker(props: {
           setRefKind(e.target.value as 'claim' | 'evidence');
           setRefId('');
         }}
-        aria-label="Ref kind"
+        aria-label={t('output.refKind')}
         data-testid="output-support-ref-kind"
       >
-        <option value="evidence">Excerpt</option>
-        <option value="claim">Point</option>
+        <option value="evidence">{t('reader.draft.excerpt')}</option>
+        <option value="claim">{t('reader.pp.point')}</option>
       </select>
       <select
         value={refId}
         onChange={(e) => setRefId(e.target.value)}
-        aria-label="Ref id"
+        aria-label={t('output.refId')}
         data-testid="output-support-ref-id"
       >
-        <option value="">Select…</option>
+        <option value="">{t('output.select')}</option>
         {(refKind === 'evidence' ? evidenceOptions : claimOptions).map((entry) => (
           <option key={entry.id} value={entry.id}>
             {refKind === 'evidence'
@@ -1440,12 +1453,12 @@ function SupportPicker(props: {
       <select
         value={relation}
         onChange={(e) => setRelation(e.target.value as SupportRelation)}
-        aria-label="Relation"
+        aria-label={t('ev.relation')}
         data-testid="output-support-relation"
       >
-        <option value="supports">supports</option>
-        <option value="qualifies">qualifies</option>
-        <option value="contradicts">contradicts</option>
+        <option value="supports">{t('enum.relation.supports')}</option>
+        <option value="qualifies">{t('enum.relation.qualifies')}</option>
+        <option value="contradicts">{t('enum.relation.contradicts')}</option>
       </select>
       <Button
         variant="primary"
@@ -1457,7 +1470,7 @@ function SupportPicker(props: {
         }}
         data-testid="output-support-attach"
       >
-        Attach
+        {t('output.attach')}
       </Button>
     </div>
   );

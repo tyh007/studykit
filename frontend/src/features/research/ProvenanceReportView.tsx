@@ -9,8 +9,9 @@ import React from 'react';
 import './provenance.css';
 import { useResearchDeps } from './researchContext';
 import { loadProvenanceReport, reportToJson, reportToMarkdown, type ProvenanceReport } from '../../application/research/provenanceReport';
-import { SENTENCE_SOURCES, SENTENCE_SOURCE_LABEL } from '../../domain/provenance';
+import { SENTENCE_SOURCES } from '../../domain/provenance';
 import { Button } from '../../shared/ui/Button';
+import { useT } from '../../shared/i18n';
 
 export interface ProvenanceReportViewProps {
   readonly outputId: string;
@@ -36,6 +37,7 @@ function download(name: string, content: string, type: string): void {
 const fileBase = (title: string): string => `${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'writing'}-provenance`;
 
 export function ProvenanceReportView(props: ProvenanceReportViewProps): React.ReactElement {
+  const t = useT();
   const { repository } = useResearchDeps();
   const [report, setReport] = React.useState<ProvenanceReport | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -46,7 +48,7 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
     const refresh = (): void => {
       void loadProvenanceReport(repository, props.outputId)
         .then((r) => !cancelled && setReport(r))
-        .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : 'Could not build the report.'));
+        .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : t('prov.failed')));
     };
     refresh();
     const off = repository.subscribe(refresh);
@@ -57,36 +59,36 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
   }, [repository, props.outputId]);
 
   if (error) return <p className="provenance-muted" role="alert">{error}</p>;
-  if (!report) return <p className="provenance-muted">Building the report…</p>;
+  if (!report) return <p className="provenance-muted">{t('prov.building')}</p>;
   const { coverage } = report;
   const pct = (n: number): number => (coverage.sentences ? Math.round((n / coverage.sentences) * 100) : 0);
 
   return (
     <div className="provenance" data-testid="provenance-report">
       <header className="provenance-header">
-        <p className="provenance-kicker">Provenance report</p>
+        <p className="provenance-kicker">{t('output.report')}</p>
         <h1>{report.title}</h1>
         <p className="provenance-muted">
-          Built from what StudyKit recorded as you worked. A paragraph’s source is set when it is first written; editing it later doesn’t change it.
+          {t('prov.lede')}
         </p>
         <div className="provenance-actions">
           <Button variant="primary" size="sm" onClick={() => download(`${fileBase(report.title)}.md`, reportToMarkdown(report), 'text/markdown')} data-testid="provenance-download-md">
-            Download (Markdown)
+            {t('prov.downloadMd')}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => download(`${fileBase(report.title)}.json`, reportToJson(report), 'application/json')} data-testid="provenance-download-json">
-            Download data (JSON)
+            {t('prov.downloadJson')}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => window.print()}>
-            Print or save as PDF
+            {t('prov.print')}
           </Button>
           <Button variant="ghost" size="sm" onClick={props.onOpenOutput}>
-            Back to the text
+            {t('prov.back')}
           </Button>
         </div>
       </header>
 
-      <section className="provenance-section" aria-label="AI use statement">
-        <h2>AI use statement</h2>
+      <section className="provenance-section" aria-label={t('prov.aiStatement')}>
+        <h2>{t('prov.aiStatement')}</h2>
         <p data-testid="provenance-ai-statement">{report.aiStatement}</p>
         <button
           type="button"
@@ -98,36 +100,33 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
               .catch(() => setCopied(false))
           }
         >
-          {copied ? 'Copied' : 'Copy the statement'}
+          {copied ? t('agents.copied') : t('prov.copy')}
         </button>
       </section>
 
-      <section className="provenance-section provenance-summary" aria-label="Summary">
+      <section className="provenance-section provenance-summary" aria-label={t('prov.summary')}>
         <div>
-          <h2>Where the text came from</h2>
+          <h2>{t('prov.bySource')}</h2>
           <ul className="provenance-legend" data-testid="provenance-by-source">
             {SENTENCE_SOURCES.filter((k) => report.bySource[k] > 0).map((k) => (
               <li key={k}>
                 <span className={`provenance-dot provenance-dot--${k}`} aria-hidden="true" />
-                {SENTENCE_SOURCE_LABEL[k]}: <strong>{report.bySource[k]}</strong>
+                {t(`prov.source.${k}`)}{t('task.colon')}<strong>{report.bySource[k]}</strong>
               </li>
             ))}
           </ul>
         </div>
         <div>
-          <h2>Evidence coverage</h2>
+          <h2>{t('prov.coverage')}</h2>
           <p data-testid="provenance-coverage">
-            <strong>
-              {coverage.backed} of {coverage.sentences}
-            </strong>{' '}
-            paragraphs ({pct(coverage.backed)}%) are backed by checked excerpts.
+            {t('prov.coverageLine', { backed: coverage.backed, total: coverage.sentences, pct: pct(coverage.backed) })}
           </p>
           {coverage.contested + coverage.unbacked + coverage.broken > 0 ? (
             <p className="provenance-muted">
               {[
-                coverage.contested ? `${coverage.contested} with evidence for and against` : '',
-                coverage.unbacked ? `${coverage.unbacked} without a checked excerpt` : '',
-                coverage.broken ? `${coverage.broken} citing something removed` : '',
+                coverage.contested ? t('prov.contested', { count: coverage.contested }) : '',
+                coverage.unbacked ? t('prov.unbacked', { count: coverage.unbacked }) : '',
+                coverage.broken ? t('prov.broken', { count: coverage.broken }) : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -136,8 +135,8 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
         </div>
       </section>
 
-      <section className="provenance-section" aria-label="Paragraph by paragraph">
-        <h2>Paragraph by paragraph</h2>
+      <section className="provenance-section" aria-label={t('prov.paragraphs')}>
+        <h2>{t('prov.paragraphs')}</h2>
         <ol className="provenance-sentences">
           {report.sentences.map((s) => (
             <li key={s.statementId} className={`provenance-sentence provenance-sentence--${s.source}`} data-testid="provenance-sentence">
@@ -145,16 +144,16 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
               <p className="provenance-text">{s.text}</p>
               <p className="provenance-meta" data-testid="provenance-sentence-source">
                 <span className={`provenance-dot provenance-dot--${s.source}`} aria-hidden="true" />
-                {SENTENCE_SOURCE_LABEL[s.source]}
+                {t(`prov.source.${s.source}`)}
                 {s.ai ? ` · ${s.ai.model ? `${s.ai.provider} (${s.ai.model})` : s.ai.provider}` : ''}
-                {s.source === 'ai-edited' && s.aiWordsKept !== undefined ? ` · ${Math.round(s.aiWordsKept * 100)}% of the AI’s words kept` : ''}
-                {s.pointFromAi ? ' · point first suggested by the AI' : ''}
+                {s.source === 'ai-edited' && s.aiWordsKept !== undefined ? ` · ${t('prov.kept', { pct: Math.round(s.aiWordsKept * 100) })}` : ''}
+                {s.pointFromAi ? ` · ${t('prov.pointFromAi')}` : ''}
               </p>
               {props.names && (s.writtenBy || s.lastEditedBy) ? (
                 <p className="provenance-meta" data-testid="provenance-sentence-people">
-                  {s.writtenBy ? `Written by ${props.names[s.writtenBy] ?? 'a member'}` : ''}
+                  {s.writtenBy ? t('prov.writtenBy', { name: props.names[s.writtenBy] ?? t('prov.member') }) : ''}
                   {s.lastEditedBy && s.lastEditedBy !== s.writtenBy
-                    ? `${s.writtenBy ? ' · ' : ''}last changed by ${props.names[s.lastEditedBy] ?? 'a member'}`
+                    ? `${s.writtenBy ? ' · ' : ''}${t('prov.lastChanged', { name: props.names[s.lastEditedBy] ?? t('prov.member') })}`
                     : ''}
                 </p>
               ) : null}
@@ -168,20 +167,20 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
                         onClick={() => props.onOpenSource({ workId: e.source.workId, ...(e.pageNumber ? { pageNumber: e.pageNumber } : {}) })}
                       >
                         <span>
-                          “{e.quote}”{e.relation === 'contradicts' ? ' (against)' : e.relation === 'qualifies' ? ' (limits)' : ''}
+                          “{e.quote}”{e.relation === 'contradicts' ? ` ${t('prov.against')}` : e.relation === 'qualifies' ? ` ${t('prov.limits')}` : ''}
                         </span>
                         <span className="provenance-muted">
                           {e.source.title}
-                          {e.pageNumber ? `, p. ${e.pageNumber}` : ''}
-                          {e.checked ? '' : ' · not checked'}
-                          {e.suggestedByAi ? ' · proposed by the AI, checked by you' : ''}
+                          {e.pageNumber ? t('arg.page', { page: e.pageNumber }) : ''}
+                          {e.checked ? '' : ` · ${t('prov.notChecked')}`}
+                          {e.suggestedByAi ? ` · ${t('prov.aiProposed')}` : ''}
                         </span>
                       </button>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="provenance-gap">No checked excerpt behind this paragraph.</p>
+                <p className="provenance-gap">{t('prov.gap')}</p>
               )}
             </li>
           ))}

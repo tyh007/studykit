@@ -29,6 +29,7 @@ import {
 import type { Evidence } from "../../domain/research";
 import type { Disagreement } from "../../domain/brainstorm";
 import { Button } from "../../shared/ui/Button";
+import { useT, type MessageKey } from "../../shared/i18n";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon } from '../../components/ui/Icons';
 
 const ResearchReader = React.lazy(() =>
@@ -71,6 +72,7 @@ const EMPTY: ArgumentData = {
 };
 
 function useArgument(projectId: string): ArgumentData {
+  const t = useT();
   const { repository } = useResearchDeps();
   const [data, setData] = React.useState<ArgumentData>(EMPTY);
   React.useEffect(() => {
@@ -88,7 +90,7 @@ function useArgument(projectId: string): ArgumentData {
       if (cancelled) return;
       const workList = works.map((w) => ({
         id: w.id,
-        title: w.title || "Untitled source",
+        title: w.title || t("arg.untitledSource"),
       }));
       setData({
         loaded: true,
@@ -114,18 +116,12 @@ function useArgument(projectId: string): ArgumentData {
 }
 
 const SLOT_COPY: Readonly<
-  Record<ArgumentSlot, { label: string; gap: string }>
+  Record<ArgumentSlot, { label: MessageKey; gap: MessageKey }>
 > = {
-  evidence: { label: "Evidence", gap: "Add an excerpt that supports this" },
-  reasoning: {
-    label: "Why it holds",
-    gap: "In your own words: why does the evidence support this point?",
-  },
-  counter: {
-    label: "Against it",
-    gap: "Is there an excerpt that argues against this?",
-  },
-  limits: { label: "Limits", gap: "Where does this stop being true?" },
+  evidence: { label: "arg.slot.evidence", gap: "arg.gap.evidence" },
+  reasoning: { label: "arg.slot.reasoning", gap: "arg.gap.reasoning" },
+  counter: { label: "arg.slot.counter", gap: "arg.gap.counter" },
+  limits: { label: "arg.slot.limits", gap: "arg.gap.limits" },
 };
 
 interface Peek {
@@ -134,6 +130,7 @@ interface Peek {
 }
 
 export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
+  const t = useT();
   const { projectId } = props;
   const { repository } = useResearchDeps();
   const data = useArgument(projectId);
@@ -151,7 +148,7 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
         setError(
           e instanceof Error
             ? e.message.replace(/^\w+: /, "")
-            : "Something went wrong.",
+            : t('arg.failed'),
         );
         return false;
       }
@@ -177,7 +174,7 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
   const { view } = data;
   const missing = view.points.reduce((n, p) => n + p.gaps.length, 0);
   const peekTitle = peek
-    ? (data.works.find((w) => w.id === peek.workId)?.title ?? "Source")
+    ? (data.works.find((w) => w.id === peek.workId)?.title ?? t("arg.source"))
     : "";
 
   const writeUp = async (): Promise<void> => {
@@ -197,7 +194,7 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
         <div className="argument-main">
           <header className="argument-header">
             <div>
-              <h1>Argument</h1>
+              <h1>{t('arg.title')}</h1>
               {data.question ? (
                 <p
                   className="argument-question"
@@ -211,8 +208,8 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
               <div className="argument-progress">
                 <span data-testid="argument-progress">
                   {view.ready
-                    ? "Every slot is filled."
-                    : `${missing} empty ${missing === 1 ? "slot" : "slots"} · ${view.completeCount} of ${view.points.length} ${view.points.length === 1 ? "point" : "points"} ready`}
+                    ? t("arg.allFilled")
+                    : t("arg.progress", { empty: t("arg.emptySlots", { count: missing }), ready: t("arg.readyPoints", { done: view.completeCount, count: view.points.length }) })}
                 </span>
                 <Button
                   variant={view.ready ? "primary" : "secondary"}
@@ -220,12 +217,12 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
                   onClick={() => void writeUp()}
                   title={
                     view.ready
-                      ? "Turn this argument into a first draft"
-                      : "Fill the empty slots first"
+                      ? t("arg.writeTitle")
+                      : t("arg.fillFirst")
                   }
                   data-testid="argument-write-up"
                 >
-                  {writing ? "Writing…" : "Write it up"}
+                  {writing ? t("arg.writing") : t("arg.write")}
                 </Button>
               </div>
             ) : null}
@@ -239,19 +236,18 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
 
           {data.loaded && view.points.length === 0 ? (
             <p className="argument-empty" data-testid="argument-empty">
-              Start with the first point you want to make. You’ll back it with
-              excerpts next.
+              {t("arg.empty")}
               {props.onStartBrainstorm ? (
                 <>
                   {" "}
-                  Not sure yet?{" "}
+                  {t("arg.notSure")}{" "}
                   <button
                     type="button"
                     className="argument-link"
                     onClick={props.onStartBrainstorm}
                     data-testid="argument-brainstorm"
                   >
-                    Brainstorm first
+                    {t('arg.brainstorm')}
                   </button>
                 </>
               ) : null}
@@ -294,13 +290,13 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
         {peek ? (
           <aside
             className="argument-peek"
-            aria-label={`Source: ${peekTitle}`}
+            aria-label={t("arg.peekLabel", { title: peekTitle })}
             data-testid="argument-peek"
           >
             <div className="argument-peek-header">
               <span className="argument-peek-title">
                 {peekTitle}
-                {peek.pageNumber ? `, p. ${peek.pageNumber}` : ""}
+                {peek.pageNumber ? t("arg.page", { page: peek.pageNumber }) : ""}
               </span>
               <button
                 type="button"
@@ -308,22 +304,22 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
                 onClick={() => props.onOpenSource(peek)}
                 data-testid="argument-peek-open"
               >
-                Open in a tab
+                {t('arg.openTab')}
               </button>
               <button
                 type="button"
                 className="argument-icon"
-                aria-label="Close source"
+                aria-label={t('arg.closeSource')}
                 onClick={() => setPeek(null)}
               >
                 <CloseIcon size="sm" />
               </button>
             </div>
             <p className="argument-peek-hint">
-              Highlight a passage to add it to a point.
+              {t('arg.highlightHint')}
             </p>
             <React.Suspense
-              fallback={<p className="argument-peek-hint">Opening…</p>}
+              fallback={<p className="argument-peek-hint">{t("arg.opening")}</p>}
             >
               <ResearchReader
                 key={peek.workId}
@@ -362,6 +358,7 @@ interface PointCardProps {
 }
 
 function PointCard(props: PointCardProps): React.ReactElement {
+  const t = useT();
   const { point, run } = props;
   const { repository } = useResearchDeps();
   const claimId = point.claim.id;
@@ -397,7 +394,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
         data-testid={`argument-slot-${slot}`}
         data-gap={isGap(slot) || undefined}
       >
-        <h3>{SLOT_COPY[slot].label}</h3>
+        <h3>{t(SLOT_COPY[slot].label)}</h3>
         {list.length > 0 ? (
           <ul className="argument-cites">
             {list.map((c) => (
@@ -415,7 +412,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
                       ...(c.pageNumber ? { pageNumber: c.pageNumber } : {}),
                     })
                   }
-                  title="Show this page beside the argument"
+                  title={t('arg.showPage')}
                 >
                   <span className="argument-cite-quote">
                     “
@@ -426,13 +423,13 @@ function PointCard(props: PointCardProps): React.ReactElement {
                   </span>
                   <span className="argument-cite-where">
                     {c.workTitle}
-                    {c.pageNumber ? `, p. ${c.pageNumber}` : ""}
+                    {c.pageNumber ? t("arg.page", { page: c.pageNumber }) : ""}
                   </span>
                 </button>
                 <button
                   type="button"
                   className="argument-icon"
-                  aria-label={`Remove excerpt from ${SLOT_COPY[slot].label}`}
+                  aria-label={t("arg.removeFrom", { slot: t(SLOT_COPY[slot].label) })}
                   onClick={() =>
                     void run(() => removeCite(repository, c.linkId))
                   }
@@ -444,17 +441,17 @@ function PointCard(props: PointCardProps): React.ReactElement {
           </ul>
         ) : none ? (
           <p className="argument-none">
-            Looked — none found.{" "}
+            {t("arg.noneFound")}{" "}
             <button
               type="button"
               className="argument-link"
               onClick={() => void setNone(false)}
             >
-              Undo
+              {t('arg.undo')}
             </button>
           </p>
         ) : (
-          <p className="argument-gap-text">{SLOT_COPY[slot].gap}</p>
+          <p className="argument-gap-text">{t(SLOT_COPY[slot].gap)}</p>
         )}
         {slot === "evidence" &&
         point.evidence.length > 0 &&
@@ -463,7 +460,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
             className="argument-soft-hint"
             data-testid="argument-single-source"
           >
-            Rests on one source. A second one makes it stronger.
+            {t('arg.oneSource')}
           </p>
         ) : null}
         {!none ? (
@@ -475,7 +472,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
               aria-expanded={picking === slot}
               data-testid={`argument-add-${slot}`}
             >
-              + Add excerpt
+              {t('arg.addExcerpt')}
             </button>
             {slot !== "evidence" && list.length === 0 ? (
               <button
@@ -484,7 +481,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
                 onClick={() => void setNone(true)}
                 data-testid={`argument-none-${slot}`}
               >
-                Looked — none found
+                {t('arg.markNone')}
               </button>
             ) : null}
           </div>
@@ -532,7 +529,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
         </span>
         <InlineText
           value={point.claim.title}
-          label="Point"
+          label={t("reader.pp.point")}
           className="argument-point-title"
           onSave={(title) =>
             run(() => updatePoint(repository, { claimId, title }))
@@ -543,13 +540,13 @@ function PointCard(props: PointCardProps): React.ReactElement {
           className="argument-point-status"
           data-testid="argument-point-status"
         >
-          {point.complete ? "Ready" : `${point.gaps.length} empty`}
+          {point.complete ? t("arg.ready") : t("arg.emptyCount", { count: point.gaps.length })}
         </span>
         <div className="argument-point-move">
           <button
             type="button"
             className="argument-icon"
-            aria-label={`Move “${point.claim.title}” up`}
+            aria-label={t("arg.moveUp", { title: point.claim.title })}
             disabled={props.index === 0}
             onClick={() =>
               void run(() =>
@@ -562,7 +559,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
           <button
             type="button"
             className="argument-icon"
-            aria-label={`Move “${point.claim.title}” down`}
+            aria-label={t("arg.moveDown", { title: point.claim.title })}
             disabled={props.index === props.total - 1}
             onClick={() =>
               void run(() =>
@@ -581,10 +578,10 @@ function PointCard(props: PointCardProps): React.ReactElement {
           data-testid="argument-slot-reasoning"
           data-gap={isGap("reasoning") || undefined}
         >
-          <h3>{SLOT_COPY.reasoning.label}</h3>
+          <h3>{t(SLOT_COPY.reasoning.label)}</h3>
           <ReasoningField
             value={point.claim.body}
-            placeholder={SLOT_COPY.reasoning.gap}
+            placeholder={t(SLOT_COPY.reasoning.gap)}
             onSave={(reasoning) =>
               run(() => updatePoint(repository, { claimId, reasoning }))
             }
@@ -614,6 +611,7 @@ function DisagreementRow(props: {
   readonly onRaise?: (claimId: string, question: string) => void;
   readonly onOpen?: (disagreementId: string) => void;
 }): React.ReactElement | null {
+  const t = useT();
   const [asking, setAsking] = React.useState(false);
   const [question, setQuestion] = React.useState("");
   if (!props.onRaise && props.disagreements.length === 0) return null;
@@ -627,7 +625,7 @@ function DisagreementRow(props: {
           onClick={() => props.onOpen?.(d.id)}
           data-testid="argument-disagreement"
         >
-          Open disagreement: {d.question}
+          {t("arg.disagreement", { question: d.question })}
         </button>
       ))}
       {props.onRaise ? (
@@ -647,8 +645,8 @@ function DisagreementRow(props: {
               autoFocus
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="What is in dispute?"
-              aria-label="What is in dispute?"
+              placeholder={t("arg.dispute")}
+              aria-label={t("arg.dispute")}
               onKeyDown={(e) => e.key === "Escape" && setAsking(false)}
               data-testid="argument-raise-input"
             />
@@ -660,7 +658,7 @@ function DisagreementRow(props: {
             onClick={() => setAsking(true)}
             data-testid="argument-raise"
           >
-            Someone disagrees
+            {t('arg.disagree')}
           </button>
         )
       ) : null}
@@ -677,6 +675,7 @@ function ReasoningField(props: {
   readonly placeholder: string;
   readonly onSave: (value: string) => Promise<boolean>;
 }): React.ReactElement {
+  const t = useT();
   const [draft, setDraft] = React.useState(props.value);
   const editing = React.useRef(false);
   React.useEffect(() => {
@@ -688,7 +687,7 @@ function ReasoningField(props: {
       value={draft}
       rows={3}
       placeholder={props.placeholder}
-      aria-label="Why it holds"
+      aria-label={t('arg.slot.reasoning')}
       onFocus={() => {
         editing.current = true;
       }}
@@ -742,6 +741,7 @@ function AddPointForm(props: {
   readonly onAdd: (title: string) => Promise<boolean>;
   readonly first: boolean;
 }): React.ReactElement {
+  const t = useT();
   const [title, setTitle] = React.useState("");
   return (
     <form
@@ -758,10 +758,10 @@ function AddPointForm(props: {
         onChange={(e) => setTitle(e.target.value)}
         placeholder={
           props.first
-            ? "Your first point, in one sentence"
-            : "Add another point"
+            ? t("arg.firstPoint")
+            : t("arg.anotherPoint")
         }
-        aria-label="New point"
+        aria-label={t('arg.newPoint')}
         data-testid="argument-add-point"
       />
       <Button
@@ -770,7 +770,7 @@ function AddPointForm(props: {
         disabled={!title.trim()}
         data-testid="argument-add-point-submit"
       >
-        Add point
+        {t('arg.addPoint')}
       </Button>
     </form>
   );
@@ -785,9 +785,10 @@ export function ExcerptPicker(props: {
   readonly onOpenSources: () => void;
   readonly onClose: () => void;
 }): React.ReactElement {
+  const t = useT();
   const [query, setQuery] = React.useState("");
   const title = (workId: string): string =>
-    props.works.find((w) => w.id === workId)?.title ?? "Untitled source";
+    props.works.find((w) => w.id === workId)?.title ?? t("arg.untitledSource");
   const q = query.trim().toLowerCase();
   const checked = props.evidence.filter(
     (e) => e.status === "verified" && !props.exclude.has(e.id),
@@ -812,8 +813,8 @@ export function ExcerptPicker(props: {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search your excerpts"
-            aria-label="Search your excerpts"
+            placeholder={t("arg.search")}
+            aria-label={t("arg.search")}
           />
           <ul>
             {shown.map((e) => (
@@ -832,23 +833,23 @@ export function ExcerptPicker(props: {
                   </span>
                   <span className="argument-cite-where">
                     {title(e.workId)}
-                    {e.locator.pageNumber ? `, p. ${e.locator.pageNumber}` : ""}
+                    {e.locator.pageNumber ? t("arg.page", { page: e.locator.pageNumber }) : ""}
                   </span>
                 </button>
               </li>
             ))}
             {shown.length === 0 ? (
-              <li className="argument-picker-empty">No excerpt matches.</li>
+              <li className="argument-picker-empty">{t('arg.noMatch')}</li>
             ) : null}
           </ul>
         </>
       ) : (
         <p className="argument-picker-empty">
-          No checked excerpts to use here yet.
+          {t('arg.noChecked')}
         </p>
       )}
       <div className="argument-picker-sources">
-        <span>Or highlight a passage in a source:</span>
+        <span>{t("arg.orHighlight")}</span>
         {props.works.length > 0 ? (
           props.works.slice(0, 6).map((w) => (
             <button
@@ -867,7 +868,7 @@ export function ExcerptPicker(props: {
             className="argument-link"
             onClick={props.onOpenSources}
           >
-            Add sources
+            {t('src.add')}
           </button>
         )}
       </div>

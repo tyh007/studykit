@@ -14,9 +14,11 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
+import type { TaskSourceKind } from '../../../domain/researchDesign';
 
 export interface TaskSourceRefCardProps {
-  readonly sourceKind: string;
+  readonly sourceKind: TaskSourceKind;
   readonly sourceLabel: string;
   readonly sourceNote: string | undefined;
   readonly canOpenQuestion: boolean;
@@ -28,11 +30,12 @@ export interface TaskSourceRefCardProps {
 export function TaskSourceRefCard(
   props: TaskSourceRefCardProps,
 ): React.ReactElement {
+  const t = useT();
   return (
     <Surface data-testid="task-source" style={{ padding: '0.75rem', borderRadius: '0.5rem' }}>
-      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Source</h2>
+      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>{t('task.source')}</h2>
       <p style={{ margin: '0.5rem 0 0 0' }}>
-        <span data-testid="task-source-kind">{props.sourceKind}</span>:{' '}
+        <span data-testid="task-source-kind">{t(`enum.taskSource.${props.sourceKind}`)}</span>{t('task.colon')}
         <span data-testid="task-source-label">{props.sourceLabel}</span>
         {props.sourceNote && (
           <span style={{ color: 'var(--color-text-secondary, #666)' }}> — {props.sourceNote}</span>
@@ -45,7 +48,7 @@ export function TaskSourceRefCard(
           onClick={props.onOpenQuestion}
           data-testid="task-source-open-question"
         >
-          Open question
+          {t('task.openQuestion')}
         </Button>
       )}
       {props.canOpenDecision && props.onOpenDecision && (
@@ -55,7 +58,7 @@ export function TaskSourceRefCard(
           onClick={props.onOpenDecision}
           data-testid="task-source-open-decision"
         >
-          Open decision
+          {t('task.openDecision')}
         </Button>
       )}
     </Surface>

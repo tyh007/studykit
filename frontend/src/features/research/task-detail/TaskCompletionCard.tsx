@@ -11,6 +11,7 @@
 import React from 'react';
 import { Surface } from '../../../shared/ui/Surface';
 import { COMPLETION_LABELS } from './constants';
+import { useT } from '../../../shared/i18n';
 import type { TaskCompletionRefKind } from '../../../domain/researchDesign';
 
 export interface TaskCompletionCardProps {
@@ -22,11 +23,12 @@ export interface TaskCompletionCardProps {
 export function TaskCompletionCard(
   props: TaskCompletionCardProps,
 ): React.ReactElement {
+  const t = useT();
   return (
     <Surface data-testid="task-completion" style={{ padding: '0.75rem', borderRadius: '0.5rem' }}>
-      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>Completed against</h2>
+      <h2 style={{ margin: 0, fontSize: '0.95rem' }}>{t('task.completedAgainst')}</h2>
       <p style={{ margin: '0.5rem 0 0 0' }}>
-        <span data-testid="task-completion-kind">{COMPLETION_LABELS[props.completionKind]}</span>:{' '}
+        <span data-testid="task-completion-kind">{t(COMPLETION_LABELS[props.completionKind])}</span>{t('task.colon')}
         <code data-testid="task-completion-id">{props.completionId}</code>
         {props.completionNote && <span> — {props.completionNote}</span>}
       </p>

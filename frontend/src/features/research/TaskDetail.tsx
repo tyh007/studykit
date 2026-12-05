@@ -85,6 +85,7 @@ import {
 import { TaskStatusActions } from './task-detail/TaskStatusActions';
 import './researchDesign.css';
 import { BackIcon } from '../../components/ui/Icons';
+import { useT } from '../../shared/i18n';
 
 export interface TaskDetailProps {
   readonly projectId: string;
@@ -95,6 +96,7 @@ export interface TaskDetailProps {
 }
 
 export function TaskDetail(props: TaskDetailProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [task, setTask] = React.useState<ResearchTask | null>(null);
   const [allTasks, setAllTasks] = React.useState<readonly ResearchTask[]>([]);
@@ -126,7 +128,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       setRisks(rs);
       setEvidence(es);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load task.');
+      setError(err instanceof Error ? err.message : t('task.fail.load'));
     }
   }, [deps.repository, props.projectId, props.taskId]);
 
@@ -153,9 +155,9 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
           onClick={() => props.onBackToProject(props.projectId)}
           data-testid="task-back-to-project"
         >
-          <BackIcon size="sm" /> Project
+          <BackIcon size="sm" /> {t('design.back')}
         </Button>
-        {error ? <p role="alert">{error}</p> : <p>Task not found.</p>}
+        {error ? <p role="alert">{error}</p> : <p>{t('task.missing')}</p>}
       </div>
     );
   }
@@ -164,7 +166,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
 
   const onComplete = async (): Promise<void> => {
     if (completionId.trim().length === 0) {
-      setError('Pick an artifact to complete against.');
+      setError(t('task.needArtifact'));
       return;
     }
     setError(null);
@@ -175,13 +177,13 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       });
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to complete task.');
+      setError(err instanceof Error ? err.message : t('task.fail.complete'));
     }
   };
 
   const onSetBlocker = async (): Promise<void> => {
     if (blockerNote.trim().length === 0) {
-      setError('Blocker note is required.');
+      setError(t('task.needNote'));
       return;
     }
     setError(null);
@@ -193,7 +195,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       setTask(next);
       setBlockerNote('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to set blocker.');
+      setError(err instanceof Error ? err.message : t('task.fail.block'));
     }
   };
 
@@ -203,7 +205,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await clearTaskBlocker(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to clear blocker.');
+      setError(err instanceof Error ? err.message : t('task.fail.unblock'));
     }
   };
 
@@ -212,7 +214,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await cancelTask(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel task.');
+      setError(err instanceof Error ? err.message : t('task.fail.cancel'));
     }
   };
 
@@ -221,7 +223,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await reopenTask(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reopen task.');
+      setError(err instanceof Error ? err.message : t('task.fail.reopen'));
     }
   };
 
@@ -234,7 +236,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add dependency.');
+      setError(err instanceof Error ? err.message : t('task.fail.addDep'));
     }
   };
 
@@ -244,28 +246,28 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       await removeTaskDependency(deps.repository, task.id, dependsOnTaskId);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove dependency.');
+      setError(err instanceof Error ? err.message : t('task.fail.removeDep'));
     }
   };
 
   const sourceRef = task.sourceRef;
   const sourceLabel = (() => {
-    if (sourceRef.kind === 'manual') return 'manual';
+    if (sourceRef.kind === 'manual') return t('enum.taskSource.manual');
     if (sourceRef.kind === 'question' && sourceRef.id) {
       const q = questions.find((x) => x.id === sourceRef.id);
-      return q ? `question: ${q.question.slice(0, 80)}` : `question: ${sourceRef.id}`;
+      return t('task.src.question', { text: q ? q.question.slice(0, 80) : sourceRef.id });
     }
     if (sourceRef.kind === 'decision' && sourceRef.id) {
       const d = decisions.find((x) => x.id === sourceRef.id);
-      return d ? `decision: ${d.title}` : `decision: ${sourceRef.id}`;
+      return t('task.src.decision', { text: d ? d.title : sourceRef.id });
     }
     if (sourceRef.kind === 'risk' && sourceRef.id) {
       const r = risks.find((x) => x.id === sourceRef.id);
-      return r ? `${r.kind}: ${r.title}` : `risk: ${sourceRef.id}`;
+      return t('task.src.risk', { kind: t(`enum.riskKind.${r ? r.kind : 'risk'}`), text: r ? r.title : sourceRef.id });
     }
     if (sourceRef.kind === 'evidence-gap' && sourceRef.id) {
       const e = evidence.find((x) => x.id === sourceRef.id);
-      return e ? `evidence gap: ${e.exactQuote.slice(0, 80)}` : `evidence gap: ${sourceRef.id}`;
+      return t('task.src.gap', { text: e ? e.exactQuote.slice(0, 80) : sourceRef.id });
     }
     return sourceRef.id ?? sourceRef.kind;
   })();

@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
+import { useT } from '../../../shared/i18n';
 
 export interface TaskStatusActionsProps {
   readonly mode: 'cancel' | 'reopen';
@@ -18,6 +19,7 @@ export interface TaskStatusActionsProps {
 export function TaskStatusActions(
   props: TaskStatusActionsProps,
 ): React.ReactElement {
+  const t = useT();
   return (
     <div style={{ display: 'flex', gap: '0.5rem' }}>
       {props.mode === 'cancel' && props.onCancel && (
@@ -27,7 +29,7 @@ export function TaskStatusActions(
           onClick={props.onCancel}
           data-testid="task-cancel"
         >
-          Cancel task
+          {t('task.cancel')}
         </Button>
       )}
       {props.mode === 'reopen' && props.onReopen && (
@@ -37,7 +39,7 @@ export function TaskStatusActions(
           onClick={props.onReopen}
           data-testid="task-reopen"
         >
-          Reopen
+          {t('task.reopen')}
         </Button>
       )}
     </div>
