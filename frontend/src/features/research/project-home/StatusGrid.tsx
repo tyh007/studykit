@@ -17,6 +17,7 @@
 
 import React from 'react';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type { deriveProjectHomeStatus } from '../../../application/research/researchDesignUseCases';
 
 type Status = Awaited<ReturnType<typeof deriveProjectHomeStatus>>;
@@ -28,6 +29,7 @@ export interface StatusGridProps {
 }
 
 export function StatusGrid(props: StatusGridProps): React.ReactElement {
+  const t = useT();
   return (
     <div
       data-testid="project-home-status"
@@ -35,50 +37,50 @@ export function StatusGrid(props: StatusGridProps): React.ReactElement {
     >
       <StatusColumn
         testIdPrefix="project-home-next"
-        title="Next decision"
-        emptyText="Design is settled for now."
+        title={t('ph.status.next')}
+        emptyText={t('ph.status.nextEmpty')}
         rows={props.status.nextSections.slice(0, 4).map((s) => ({
           key: `${s.designSpecId}-${s.sectionKind}-${s.reason}`,
-          primary: `Fill the "${s.sectionKind}" section`,
+          primary: t('ph.status.fill', { section: t(`enum.section.${s.sectionKind}`) }),
           secondary:
             s.reason === 'spec-missing-for-question'
-              ? 'Open the design to start a spec for an open question.'
+              ? t('ph.status.reason.noSpec')
               : s.reason === 'spec-exists-no-sections'
-                ? 'Spec exists, no sections yet. Open design to start.'
-                : 'Section after the last one you touched.',
+                ? t('ph.status.reason.noSections')
+                : t('ph.status.reason.after'),
           onOpen: props.onOpenDesign,
         }))}
       />
       <StatusColumn
         testIdPrefix="project-home-blocked"
-        title="Blocked by"
-        emptyText="Nothing is blocked."
+        title={t('ph.status.blocked')}
+        emptyText={t('ph.status.blockedEmpty')}
         rows={props.status.blockedTasks.map(({ task, blocker }) => ({
           key: task.id,
           primary: task.title,
-          secondary: `${blocker.kind}: ${blocker.note}`,
+          secondary: t('ph.status.blocker', { kind: t(`enum.blocker.${blocker.kind}`), note: blocker.note }),
           onOpen: () => props.onOpenTask(task.id),
         }))}
       />
       <StatusColumn
         testIdPrefix="project-home-waiting"
-        title="Waiting for"
-        emptyText="No pending dependencies."
+        title={t('ph.status.waiting')}
+        emptyText={t('ph.status.waitingEmpty')}
         rows={props.status.waitingTasks.map(({ task, pendingDependencies }) => ({
           key: task.id,
           primary: task.title,
-          secondary: `${pendingDependencies.length} pending dependenc${pendingDependencies.length === 1 ? 'y' : 'ies'}`,
+          secondary: t('ph.status.pending', { count: pendingDependencies.length }),
           onOpen: () => props.onOpenTask(task.id),
         }))}
       />
       <StatusColumn
         testIdPrefix="project-home-recent"
-        title="Recent decisions"
-        emptyText="No decisions yet."
+        title={t('ph.status.recent')}
+        emptyText={t('ph.status.recentEmpty')}
         rows={props.status.recentDecisions.map(({ decision }) => ({
           key: decision.id,
           primary: decision.title,
-          secondary: `${decision.sectionKind} · ${decision.impacts.length} impact${decision.impacts.length === 1 ? '' : 's'}`,
+          secondary: t('ph.status.impacts', { section: t(`enum.section.${decision.sectionKind}`), count: decision.impacts.length }),
         }))}
       />
     </div>

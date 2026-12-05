@@ -173,7 +173,7 @@ describe('v04CollaborationProduction — role matrix + membership', () => {
     await seedOwner();
     mountPanel();
     const meRole = await screen.findByTestId('me-role');
-    expect(meRole.textContent).toContain('owner');
+    expect(meRole.textContent).toContain('Owner');
     // Invite another user
     const inviteOpen = await screen.findByTestId('invite-open');
     await user.click(inviteOpen);
@@ -185,7 +185,7 @@ describe('v04CollaborationProduction — role matrix + membership', () => {
     await user.click(submit);
     const member = await screen.findByTestId('member-u-collab-2');
     expect(member.textContent).toContain('Collaborator Two');
-    expect(member.textContent).toContain('commenter');
+    expect(member.textContent).toContain('Commenter');
   });
 
   it('invite refuses duplicate user', async () => {
@@ -204,6 +204,52 @@ describe('v04CollaborationProduction — role matrix + membership', () => {
     await user.click(screen.getByTestId('invite-submit'));
     const error = await screen.findByTestId('collab-error');
     expect(error.textContent).toMatch(/already a member/);
+  });
+});
+
+describe('v0.6 — inviting by email in a shared project', () => {
+  function mountShared(inviteSharedMember: (input: { projectId: string; email: string; displayName?: string; role: string }) => Promise<void>) {
+    return render(
+      <CollaborationProvider
+        value={{
+          repository: testRepo,
+          localUserId: LOCAL_USER,
+          localUserDisplayName: LOCAL_NAME,
+          channel,
+          devSeamActive: true,
+          inviteSharedMember,
+        }}
+      >
+        <CollaborationPanel projectId={PROJECT} />
+      </CollaborationProvider>,
+    );
+  }
+
+  it('asks for the email they signed up with; the name is optional', async () => {
+    const user = userEvent.setup();
+    await seedOwner();
+    const invite = vi.fn(async () => undefined);
+    mountShared(invite);
+    await user.click(await screen.findByTestId('invite-open'));
+    expect(screen.queryByTestId('invite-userid')).toBeNull();
+    const submit = screen.getByTestId('invite-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    await user.type(screen.getByTestId('invite-email'), 'ben@example.test');
+    await user.selectOptions(screen.getByTestId('invite-role'), 'editor');
+    await user.click(submit);
+    await waitFor(() => expect(invite).toHaveBeenCalledWith({ projectId: PROJECT, email: 'ben@example.test', displayName: '', role: 'editor' }));
+  });
+
+  it('says plainly when no account uses that email', async () => {
+    const user = userEvent.setup();
+    await seedOwner();
+    mountShared(async () => {
+      throw new Error('HttpCollabGateway /api/collab/projects/p/memberships POST returned 404: {"code":"USER_NOT_FOUND"}');
+    });
+    await user.click(await screen.findByTestId('invite-open'));
+    await user.type(screen.getByTestId('invite-email'), 'nobody@example.test');
+    await user.click(screen.getByTestId('invite-submit'));
+    expect((await screen.findByTestId('collab-error')).textContent).toMatch(/Ask them to sign up first/);
   });
 });
 
@@ -576,8 +622,8 @@ describe('v04CollaborationProduction — conflict detection is non-destructive',
     });
     mountPanel();
     const conflict = await screen.findByTestId(/^conflict-cfl_/);
-    expect(conflict.textContent).toContain('Local (A');
-    expect(conflict.textContent).toContain('Remote (B');
+    expect(conflict.textContent).toContain('Here (A');
+    expect(conflict.textContent).toContain('From the server (B');
     // The owner can resolve.
     const user = userEvent.setup();
     await user.click(within(conflict).getByTestId(/conflict-keep-local-/));

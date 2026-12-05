@@ -53,6 +53,7 @@ export interface LibraryProps {
 }
 
 export function Library(props: LibraryProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const zoteroImportCapable = useSupports('zotero.import');
   const zoteroConnectCapable = useSupports('zotero.connect');
@@ -88,7 +89,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       setWorks(all);
     } catch (err) {
       if (token !== inflightRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load library.');
+      setError(err instanceof Error ? err.message : t('lib.loadFailed'));
     } finally {
       if (token === inflightRef.current) setLoading(false);
     }
@@ -178,7 +179,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       );
     } catch (err) {
       setZoteroCollectionsError(
-        err instanceof Error ? err.message : 'Zotero collections unavailable.',
+        err instanceof Error ? err.message : t('lib.zoteroUnavailable'),
       );
     } finally {
       setZoteroBusy(false);
@@ -219,7 +220,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       className="research-surface research-library"
     >
       {!props.embedded ? <header className="research-header">
-        <h1 className="research-h1">Library</h1>
+        <h1 className="research-h1">{t('src.tab.library')}</h1>
         <Pill data-testid="research-library-project-name">{project?.name ?? '…'}</Pill>
         <span className="research-header-spacer" />
         <Button
@@ -228,7 +229,7 @@ export function Library(props: LibraryProps): React.ReactElement {
           onClick={() => props.onBackToProject(props.projectId)}
           data-testid="research-library-back"
         >
-          Back to project
+          {t('src.back')}
         </Button>
       </header> : null}
 
@@ -237,7 +238,7 @@ export function Library(props: LibraryProps): React.ReactElement {
           data-testid="research-library-search"
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
-          placeholder="Search title / author / DOI"
+          placeholder={t('lib.search')}
           className="research-input research-input-grow"
         />
         <Button
@@ -247,7 +248,7 @@ export function Library(props: LibraryProps): React.ReactElement {
           disabled={importing}
           data-testid="research-library-import-pdf"
         >
-          {importing ? 'Importing…' : 'Import PDF'}
+          {importing ? t('lib.importing') : t('src.importPdf')}
         </Button>
         {zoteroImportCapable ? (
           <Button
@@ -256,11 +257,11 @@ export function Library(props: LibraryProps): React.ReactElement {
             onClick={() => void handleOpenZotero()}
             data-testid="research-library-import-zotero"
           >
-            Import from Zotero
+            {t('src.importZotero')}
           </Button>
         ) : null /* When Zotero can't be used, "Add sources" says so once (v0.5 alpha walkthrough). */}
         {!canReadLegacy ? (
-          <Pill data-testid="research-library-legacy-disabled">Local only</Pill>
+          <Pill data-testid="research-library-legacy-disabled">{t('lib.localOnly')}</Pill>
         ) : null}
       </div>
 
@@ -268,7 +269,7 @@ export function Library(props: LibraryProps): React.ReactElement {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Zotero collections"
+          aria-label={t('lib.zoteroCollections')}
           data-testid="research-zotero-dialog"
           className="research-dialog-backdrop"
           onClick={(e) => {
@@ -277,7 +278,7 @@ export function Library(props: LibraryProps): React.ReactElement {
         >
           <Surface className="research-dialog">
             <header className="research-header">
-              <h2 className="research-h2">Import from Zotero</h2>
+              <h2 className="research-h2">{t('src.importZotero')}</h2>
               <span className="research-header-spacer" />
               <Button
                 variant="ghost"
@@ -285,11 +286,11 @@ export function Library(props: LibraryProps): React.ReactElement {
                 onClick={() => setZoteroOpen(false)}
                 data-testid="research-zotero-close"
               >
-                Close
+                {t('lib.close')}
               </Button>
             </header>
             {zoteroBusy ? (
-              <p data-testid="research-zotero-loading">Loading collections…</p>
+              <p data-testid="research-zotero-loading">{t('lib.loadingCollections')}</p>
             ) : null}
             {zoteroCollectionsError ? (
               <p
@@ -301,7 +302,7 @@ export function Library(props: LibraryProps): React.ReactElement {
               </p>
             ) : null}
             {!zoteroBusy && zoteroCollections.length === 0 && !zoteroCollectionsError ? (
-              <p data-testid="research-zotero-empty">No Zotero collections found.</p>
+              <p data-testid="research-zotero-empty">{t('lib.noCollections')}</p>
             ) : null}
             <ul className="research-list">
               {zoteroCollections.map((c) => (
@@ -316,7 +317,7 @@ export function Library(props: LibraryProps): React.ReactElement {
                     data-testid="research-zotero-collection-import"
                     data-collection-id={c.id}
                   >
-                    Import
+                    {t('lib.import')}
                   </Button>
                 </li>
               ))}
@@ -333,7 +334,7 @@ export function Library(props: LibraryProps): React.ReactElement {
 
       {loading ? (
         <p data-testid="research-library-loading" className="research-muted">
-          Loading library…
+          {t('lib.loading')}
         </p>
       ) : null}
       {error ? (
@@ -343,8 +344,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       ) : null}
       {!loading && filtered.length === 0 ? (
         <p data-testid="research-library-empty" className="research-muted">
-          No saved sources yet. Use Add sources to search, import a PDF or Zotero collection,
-          or add a DOI/URL.
+          {t('lib.empty')}
         </p>
       ) : null}
       <ul className="research-list">
@@ -387,8 +387,8 @@ function LibraryRow(props: {
       cancelled = true;
     };
   }, [deps, props.work.id]);
-  const sourceLabel = assets.length === 0 ? 'no PDF yet' : assets[0]?.kind ?? 'asset';
   const t = useT();
+  const sourceLabel = assets.length === 0 ? t('lib.noPdf') : assets[0] ? t(`enum.asset.${assets[0].kind}`) : t('lib.asset');
   const [editing, setEditing] = React.useState(false);
   const editButton = React.useRef<HTMLButtonElement>(null);
   const details = [
@@ -417,11 +417,11 @@ function LibraryRow(props: {
             </div>
           ) : null}
           {props.work.identifiers.doi ? (
-            <div className="research-library-row-sub">DOI: {props.work.identifiers.doi}</div>
+            <div className="research-library-row-sub">{t('lib.doi', { doi: props.work.identifiers.doi })}</div>
           ) : null}
         </div>
         <div className="research-library-row-actions">
-          <Pill data-testid="research-library-status">{props.work.readingStatus}</Pill>
+          <Pill data-testid="research-library-status">{t(`enum.reading.${props.work.readingStatus}`)}</Pill>
           <Pill data-testid="research-library-asset-kind">{sourceLabel}</Pill>
           <Button
             ref={editButton}
@@ -439,7 +439,7 @@ function LibraryRow(props: {
             onClick={props.onOpen}
             data-testid="research-library-open-reader"
           >
-            Open
+            {t('legacy.open')}
           </Button>
         </div>
       </div>

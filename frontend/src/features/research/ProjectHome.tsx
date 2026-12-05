@@ -65,6 +65,7 @@ import {
 } from './project-home';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
+import { useT, type MessageKey } from '../../shared/i18n';
 import './researchDesign.css';
 import { CollaborationPanel } from '../collaboration/CollaborationPanel';
 import { isFeatureEnabled } from '../../app/feature-flags';
@@ -99,6 +100,7 @@ export interface ProjectHomeProps {
 }
 
 export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   // The collab slice is opt-in: when the
   // `<CollaborationProvider>` is not mounted, the
@@ -237,7 +239,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       }
       await reloadOutboxStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to assign task.');
+      setError(err instanceof Error ? err.message : t('project.fail.assign'));
     }
   };
 
@@ -264,7 +266,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       }
       await reloadOutboxStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to unassign task.');
+      setError(err instanceof Error ? err.message : t('project.fail.unassign'));
     }
   };
 
@@ -356,7 +358,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       const outs = await deps.repository.listOutputs({ projectId: props.projectId });
       setOutputs(outs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load project.');
+      setError(err instanceof Error ? err.message : t('project.fail.load'));
     } finally {
       setLoading(false);
     }
@@ -466,7 +468,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setProject(next);
       setDirty(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save brief.');
+      setError(err instanceof Error ? err.message : t('project.fail.brief'));
     }
   };
 
@@ -486,7 +488,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setNewDod('');
       setShowNewTask(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create task.');
+      setError(err instanceof Error ? err.message : t('project.fail.task'));
     }
   };
 
@@ -537,7 +539,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setQuestionRationale('');
       setQuestionScope('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save question.');
+      setError(err instanceof Error ? err.message : t('project.fail.question'));
     }
   };
 
@@ -567,7 +569,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setHypothesisRationale('');
       setHypothesisQuestionId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save hypothesis.');
+      setError(err instanceof Error ? err.message : t('project.fail.hypothesis'));
     }
   };
 
@@ -588,7 +590,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setRiskBody('');
       setRiskMitigation('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save risk.');
+      setError(err instanceof Error ? err.message : t('project.fail.risk'));
     }
   };
 
@@ -606,21 +608,21 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setMilestoneLabel('');
       setMilestoneTarget('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save milestone.');
+      setError(err instanceof Error ? err.message : t('project.fail.milestone'));
     }
   };
 
   if (loading && !project) {
     return (
       <div data-testid="project-home-loading" className="rd-card">
-        Loading project…
+        {t('project.loading')}
       </div>
     );
   }
   if (!project) {
     return (
       <div data-testid="project-home-missing" className="rd-card">
-        <p>Project not found.</p>
+        <p>{t('project.missing')}</p>
         {error && <p role="alert" data-testid="project-home-error">{error}</p>}
       </div>
     );
@@ -639,8 +641,8 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       </header>
       <p className="rd-brief">
         {lastRun
-          ? `Last search: ${lastRun.status} · ${lastRun.totalHits} hits · run #${lastRun.runNumber}`
-          : 'No searches yet.'}
+          ? t('project.lastSearch', { status: t(`search.runStatus.${lastRun.status}`), hits: lastRun.totalHits, run: lastRun.runNumber })
+          : t('project.noSearches')}
       </p>
 
       <LivingBriefCard
@@ -655,12 +657,12 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       <QuickActionsRow
         continueLabel={
           recentEvidence[0]
-            ? 'Continue from recent evidence'
+            ? t('project.continue.evidence')
             : worksById.size > 0
-              ? 'Continue reading'
+              ? t('project.continue.reading')
               : lastRun
-                ? 'Continue search'
-                : 'Add your first source'
+                ? t('project.continue.search')
+                : t('project.continue.first')
         }
         onContinue={() => {
           const evidence = recentEvidence[0];
@@ -678,26 +680,26 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
         onOpenDesign={() => props.onOpenDesign({ projectId: project.id })}
         {...(props.onOpenBoard ? { onOpenBoard: props.onOpenBoard } : {})}
         onCreateOutput={() => {
-          void createOutput(deps.repository, { projectId: project.id, title: 'Untitled output' }).then((created) => {
+          void createOutput(deps.repository, { projectId: project.id, title: t('project.untitledOutput') }).then((created) => {
             props.onOpenOutput({ projectId: project.id, outputId: created.id });
-          }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not create output.'));
+          }).catch((cause) => setError(cause instanceof Error ? cause.message : t('project.fail.output')));
         }}
       />
 
       {status && (status.nextSections.length > 0 || status.blockedTasks.length > 0 || status.waitingTasks.length > 0) ? (
         <Surface level="sunken" className="project-next-focus" data-testid="project-home-next-focus">
-          <strong>Next</strong>
+          <strong>{t('project.next')}</strong>
           {status.blockedTasks[0] ? (
             <Button variant="ghost" size="sm" onClick={() => props.onOpenTask({ projectId: project.id, taskId: status.blockedTasks[0]!.task.id })}>
-              Resolve: {status.blockedTasks[0].task.title}
+              {t('project.next.resolve', { title: status.blockedTasks[0].task.title })}
             </Button>
           ) : status.waitingTasks[0] ? (
             <Button variant="ghost" size="sm" onClick={() => props.onOpenTask({ projectId: project.id, taskId: status.waitingTasks[0]!.task.id })}>
-              Review dependency: {status.waitingTasks[0].task.title}
+              {t('project.next.dependency', { title: status.waitingTasks[0].task.title })}
             </Button>
           ) : (
             <Button variant="ghost" size="sm" onClick={() => props.onOpenDesign({ projectId: project.id })}>
-              Develop the next design decision
+              {t('project.next.design')}
             </Button>
           )}
         </Surface>
@@ -737,15 +739,15 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
               style={{ cursor: 'pointer', listStyle: 'none' }}
               data-testid="project-home-details-toggle"
             >
-              <strong>Project details</strong>
+              <strong>{t('project.details')}</strong>
               <span className="rd-row-spacer" />
               <span style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}>
                 {[
-                  questions.length > 0 ? `${questions.length} questions` : null,
-                  hypotheses.length > 0 ? `${hypotheses.length} hypotheses` : null,
-                  risks.length > 0 ? `${risks.length} risks` : null,
-                  milestones.length > 0 ? `${milestones.length} milestones` : null,
-                  tasks.length > 0 ? `${tasks.length} tasks` : null,
+                  questions.length > 0 ? t('project.count.questions', { count: questions.length }) : null,
+                  hypotheses.length > 0 ? t('project.count.hypotheses', { count: hypotheses.length }) : null,
+                  risks.length > 0 ? t('project.count.risks', { count: risks.length }) : null,
+                  milestones.length > 0 ? t('project.count.milestones', { count: milestones.length }) : null,
+                  tasks.length > 0 ? t('project.count.tasks', { count: tasks.length }) : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -898,7 +900,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
             if (!deps.repository) return '';
             const created = await createOutput(deps.repository, {
               projectId: project.id,
-              title: 'Untitled output',
+              title: t('project.untitledOutput'),
             });
             props.onOpenOutput({ projectId: project.id, outputId: created.id });
             return created.id;
@@ -934,10 +936,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
             // The host is the gate. v0.4 Beta only
             // supports publishing a `task` scratch.
             if (scratch.kind !== 'task') {
-              throw new Error(
-                `Publishing a ${scratch.kind} scratch is not yet supported in v0.4 Beta. ` +
-                  'Only `task` is publishable; other kinds stay private.',
-              );
+              throw new Error(t('project.publishUnsupported', { kind: t(`collab.scratch.kind.${scratch.kind}`) }));
             }
             // The dialog has already moved the
             // scratch to `publishing`. We write the
@@ -955,12 +954,12 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
                 ? trimmedTitle
                 : (trimmedBody.length > 0
                     ? trimmedBody.slice(0, 60)
-                    : 'Untitled task'),
+                    : t('project.untitledTask')),
               why: trimmedBody.length > 0
                 ? trimmedBody
-                : 'Drafted privately in a Private Scratch.',
+                : t('project.scratchWhy'),
               definitionOfDone:
-                'Review the published task, refine the why / DoD, and complete the work.',
+                t('project.scratchDod'),
               sourceRef: { kind: 'manual', id: null },
               // The publish flow is the canonical
               // source of the task; the link back
@@ -1017,7 +1016,8 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
 // files free of small-import noise).
 import { Pill } from '../../shared/ui/Pill';
 function PillForProject(props: { readonly project: ResearchProject }): React.ReactElement {
-  return <Pill data-testid="project-home-kind">{props.project.kind}</Pill>;
+  const t = useT();
+  return <Pill data-testid="project-home-kind">{t(`project.kind.${props.project.kind}` as MessageKey)}</Pill>;
 }
 
 // WP-08: read the `v04Collaboration` flag once
@@ -1038,6 +1038,7 @@ function OutputsSection(props: {
   readonly onOpen: (outputId: string) => void;
   readonly onCreate: () => Promise<string>;
 }): React.ReactElement {
+  const t = useT();
   const [creating, setCreating] = React.useState(false);
   return (
     <Surface
@@ -1052,7 +1053,7 @@ function OutputsSection(props: {
           gap: '0.5rem',
         }}
       >
-        <strong>Outputs</strong>
+        <strong>{t('project.outputs')}</strong>
         <span style={{ opacity: 0.6 }}>{props.outputs.length}</span>
       </header>
       <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0' }} data-testid="project-home-outputs-list">
@@ -1072,7 +1073,7 @@ function OutputsSection(props: {
               data-testid="project-home-output-row"
               data-output-id={o.id}
             >
-              {o.title} <span style={{ opacity: 0.5, fontSize: '0.85rem' }}>· {o.status}</span>
+              {o.title} <span style={{ opacity: 0.5, fontSize: '0.85rem' }}>· {t(`output.status.${o.status}`)}</span>
             </button>
           </li>
         ))}
@@ -1091,7 +1092,7 @@ function OutputsSection(props: {
         }}
         data-testid="project-home-create-output"
       >
-        {creating ? 'Creating…' : 'New output'}
+        {creating ? t('research.home.creating') : t('project.newOutput')}
       </Button>
     </Surface>
   );

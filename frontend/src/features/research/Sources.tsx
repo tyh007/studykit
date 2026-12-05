@@ -38,6 +38,7 @@ import React from 'react';
 import { Library } from './Library';
 import { Discovery } from './Discovery';
 import { Button } from '../../shared/ui/Button';
+import { useT } from '../../shared/i18n';
 import { Input } from '../../shared/ui/Input';
 import { useResearchDeps } from './researchContext';
 import { useSupports } from '../../application/dataApi';
@@ -65,6 +66,7 @@ export interface SourcesProps {
 }
 
 export function Sources(props: SourcesProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [view, setView] = React.useState<SourcesView>(props.initialView ?? 'library');
   const [showAdd, setShowAdd] = React.useState(props.initialAdd ?? false);
@@ -97,7 +99,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
       setView('library');
       setLibraryRevision((current) => current + 1);
     } catch (error) {
-      setIdentifierError(error instanceof Error ? error.message : 'Could not add this source.');
+      setIdentifierError(error instanceof Error ? error.message : t('src.addFailed'));
     } finally {
       setIdentifierBusy(false);
     }
@@ -111,7 +113,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
       className="research-surface research-sources"
     >
       <header className="research-header">
-        <h1 className="research-h1">Sources</h1>
+        <h1 className="research-h1">{t('src.title')}</h1>
         <span className="research-header-spacer" />
         <Button
           variant="primary"
@@ -121,7 +123,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
           aria-controls="research-sources-add-panel"
           data-testid="research-sources-add-toggle"
         >
-          {showAdd ? 'Close add' : 'Add sources'}
+          {showAdd ? t('src.closeAdd') : t('src.add')}
         </Button>
         <Button
           variant="ghost"
@@ -129,7 +131,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
           onClick={() => props.onBackToProject(props.projectId)}
           data-testid="research-sources-back"
         >
-          Back to project
+          {t('src.back')}
         </Button>
       </header>
 
@@ -139,7 +141,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
         state (the audit Step 6 verdict: "Search is
         a *work state*, not a destination").
       */}
-      <div className="research-toolbar" role="tablist" aria-label="Source view">
+      <div className="research-toolbar" role="tablist" aria-label={t('src.view')}>
         <button
           type="button"
           role="tab"
@@ -148,7 +150,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
           onClick={() => setView('library')}
           data-testid="research-sources-tab-library"
         >
-          Library
+          {t('src.tab.library')}
         </button>
         <button
           type="button"
@@ -158,7 +160,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
           onClick={() => setView('search')}
           data-testid="research-sources-tab-search"
         >
-          Search
+          {t('src.tab.search')}
         </button>
       </div>
 
@@ -171,11 +173,11 @@ export function Sources(props: SourcesProps): React.ReactElement {
         <section
           id="research-sources-add-panel"
           role="region"
-          aria-label="Add sources"
+          aria-label={t('src.add')}
           data-testid="research-sources-add-panel"
           className="research-add-panel"
         >
-          <h2 className="research-h2">Add sources</h2>
+          <h2 className="research-h2">{t('src.add')}</h2>
           <ul className="research-add-list">
             <li>
               <Button
@@ -187,7 +189,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
                 }}
                 data-testid="research-sources-add-search"
               >
-                Search literature
+                {t('ph.add.search')}
               </Button>
             </li>
             <li>
@@ -201,7 +203,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
                 }}
                 data-testid="research-sources-add-pdf-hint"
               >
-                Import PDF
+                {t('src.importPdf')}
               </Button>
             </li>
             <li>
@@ -214,11 +216,11 @@ export function Sources(props: SourcesProps): React.ReactElement {
                   setShowAdd(false);
                 }}
                 disabled={!canImportZotero}
-                title={canImportZotero ? undefined : 'Zotero import needs a sync workspace with Zotero connected'}
+                title={canImportZotero ? undefined : t('src.zoteroNeeds')}
                 aria-describedby={canImportZotero ? undefined : 'research-sources-zotero-note'}
                 data-testid="research-sources-add-zotero-hint"
               >
-                Import from Zotero
+                {t('src.importZotero')}
               </Button>
             </li>
             <li>
@@ -231,34 +233,34 @@ export function Sources(props: SourcesProps): React.ReactElement {
                 }}
                 data-testid="research-sources-add-url-doi"
               >
-                Add URL / DOI
+                {t('src.addIdentifier')}
               </Button>
             </li>
           </ul>
           {!canImportZotero ? (
             <p id="research-sources-zotero-note" className="research-muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Zotero import is unavailable in this workspace.
+              {t('src.zoteroUnavailable')}
             </p>
           ) : null}
           {identifierOpen ? (
             <form className="research-identifier-form" onSubmit={addIdentifier} data-testid="research-sources-identifier-form">
-              <label htmlFor="research-source-identifier">DOI or URL</label>
+              <label htmlFor="research-source-identifier">{t('src.identifier')}</label>
               <Input
                 id="research-source-identifier"
                 value={identifier}
                 onChange={(event) => setIdentifier(event.currentTarget.value)}
-                placeholder="10.1000/example or https://…"
+                placeholder={t('src.identifierPlaceholder')}
                 autoFocus
               />
-              <label htmlFor="research-source-title">Title (optional)</label>
+              <label htmlFor="research-source-title">{t('src.titleOptional')}</label>
               <Input
                 id="research-source-title"
                 value={title}
                 onChange={(event) => setTitle(event.currentTarget.value)}
-                placeholder="A readable title"
+                placeholder={t('src.titlePlaceholder')}
               />
               <Button type="submit" variant="primary" size="sm" disabled={!identifier.trim() || identifierBusy}>
-                {identifierBusy ? 'Adding…' : 'Add to library'}
+                {identifierBusy ? t('src.adding') : t('src.addToLibrary')}
               </Button>
               {identifierError ? <p role="alert" className="research-error">{identifierError}</p> : null}
             </form>

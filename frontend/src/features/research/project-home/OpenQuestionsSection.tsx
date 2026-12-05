@@ -17,6 +17,7 @@
 
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
+import { useT } from '../../../shared/i18n';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
 import type { ResearchQuestion } from '../../../domain/researchDesign';
@@ -49,13 +50,14 @@ export interface OpenQuestionsSectionProps {
 export function OpenQuestionsSection(
   props: OpenQuestionsSectionProps,
 ): React.ReactElement {
+  const t = useT();
   return (
     <Surface
       data-testid="project-home-questions"
       style={{ padding: '0.75rem', borderRadius: '0.5rem' }}
     >
       <header className="rd-row">
-        <h2 className="rd-h3">Open questions</h2>
+        <h2 className="rd-h3">{t('ph.q.title')}</h2>
         <div style={{ flex: 1 }} />
         {!props.showForm && (
           <Button
@@ -63,9 +65,9 @@ export function OpenQuestionsSection(
             size="sm"
             onClick={props.onOpen}
             data-testid="project-home-new-question"
-            aria-label="Add a question"
+            aria-label={t('ph.q.add')}
           >
-            Add a question
+            {t('ph.q.add')}
           </Button>
         )}
       </header>
@@ -83,29 +85,29 @@ export function OpenQuestionsSection(
           <input
             type="text"
             className="rd-input"
-            placeholder="What do you want to find out?"
+            placeholder={t('ph.q.textPlaceholder')}
             value={props.formText}
             onChange={(e) => props.onTextChange(e.currentTarget.value)}
             data-testid="project-home-new-question-text"
-            aria-label="Question text"
+            aria-label={t('ph.q.text')}
           />
           <textarea
             className="rd-textarea"
-            placeholder="Why does this question matter? (optional)"
+            placeholder={t('ph.q.whyPlaceholder')}
             value={props.formRationale}
             onChange={(e) => props.onRationaleChange(e.currentTarget.value)}
             data-testid="project-home-new-question-rationale"
             rows={2}
-            aria-label="Question rationale"
+            aria-label={t('ph.q.why')}
           />
           <input
             type="text"
             className="rd-input"
-            placeholder="Scope: population, setting, time window (optional)"
+            placeholder={t('ph.q.scopePlaceholder')}
             value={props.formScope}
             onChange={(e) => props.onScopeChange(e.currentTarget.value)}
             data-testid="project-home-new-question-scope"
-            aria-label="Question scope"
+            aria-label={t('ph.q.scope')}
           />
           <div className="rd-inline-form-actions">
             <Button
@@ -114,7 +116,7 @@ export function OpenQuestionsSection(
               onClick={props.onCancel}
               data-testid="project-home-new-question-cancel"
             >
-              Cancel
+              {t('research.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -123,13 +125,13 @@ export function OpenQuestionsSection(
               disabled={props.formText.trim().length === 0}
               data-testid="project-home-new-question-save"
             >
-              {props.editingId ? 'Save' : 'Add question'}
+              {props.editingId ? t('common.save') : t('ph.q.addShort')}
             </Button>
           </div>
         </div>
       )}
       {props.questions.length === 0 ? (
-        <p className="rd-dep-empty">No questions yet. Add one above, or run a search to surface a gap.</p>
+        <p className="rd-dep-empty">{t('ph.q.empty')}</p>
       ) : (
         <ul className="rd-list">
           {props.questions.map((q) => (
@@ -153,9 +155,9 @@ export function OpenQuestionsSection(
                   })
                 }
                 data-testid="project-home-question-ask-ai"
-                aria-label="Ask AI for task suggestions"
+                aria-label={t('ph.q.askAiLabel')}
               >
-                Ask AI
+                {t('ph.q.askAi')}
               </Button>
               <Button
                 variant="primary"
@@ -163,16 +165,16 @@ export function OpenQuestionsSection(
                 onClick={() => props.onStartDesign(q.id)}
                 data-testid="project-home-question-start-design"
               >
-                Start design
+                {t('ph.q.design')}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => props.onEditQuestion(q)}
                 data-testid="project-home-question-edit"
-                aria-label="Edit question"
+                aria-label={t('ph.q.edit')}
               >
-                Edit
+                {t('common.edit')}
               </Button>
             </li>
           ))}

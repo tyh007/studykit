@@ -297,7 +297,14 @@ export interface CollabGateway {
   readonly id: string;
   listProjects(): Promise<{ readonly projects: readonly SharedProjectSummary[] }>;
   createProject(input: { readonly id: string; readonly name: string; readonly kind: string; readonly owner_user_id: string }): Promise<{ readonly project: unknown }>;
-  inviteMember(input: { readonly projectId: string; readonly user_id: string; readonly role: string; readonly display_name: string }): Promise<{ readonly membership: ServerMembership }>;
+  /** Invite by `email` (v0.6) or `user_id`; `display_name` defaults to the name they signed up with. */
+  inviteMember(input: {
+    readonly projectId: string;
+    readonly email?: string;
+    readonly user_id?: string;
+    readonly role: string;
+    readonly display_name?: string;
+  }): Promise<{ readonly membership: ServerMembership }>;
   listMembers(input: { readonly projectId: string }): Promise<{ readonly memberships: readonly ServerMembership[] }>;
   changeMemberRole(input: { readonly projectId: string; readonly userId: string; readonly role: string }): Promise<{ readonly membership: ServerMembership }>;
   removeMember(input: { readonly projectId: string; readonly userId: string }): Promise<void>;
@@ -490,13 +497,14 @@ export class HttpCollabGateway implements CollabGateway {
    * rejects `owner` (the only path to the
    * `owner` role is the atomic `createProject`).
    */
-  async inviteMember(input: { projectId: string; user_id: string; role: string; display_name: string }): Promise<{ membership: ServerMembership }> {
+  async inviteMember(input: { projectId: string; email?: string; user_id?: string; role: string; display_name?: string }): Promise<{ membership: ServerMembership }> {
     return this.request(`/api/collab/projects/${input.projectId}/memberships`, {
       method: 'POST',
       body: JSON.stringify({
-        user_id: input.user_id,
+        ...(input.email ? { email: input.email } : {}),
+        ...(input.user_id ? { user_id: input.user_id } : {}),
         role: input.role,
-        display_name: input.display_name,
+        ...(input.display_name ? { display_name: input.display_name } : {}),
       }),
     });
   }

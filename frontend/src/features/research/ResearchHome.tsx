@@ -34,16 +34,17 @@ import { isWorkbenchEnabled } from '../../app/v04/workbenchRoutes';
 import { legacyLiteratureSource, legacyReadingListSource } from '../../application/research/legacyLiteratureSource';
 import type { LegacyLiteratureSource } from '../../application/research/importLegacyLiterature';
 import { LegacyLiteratureImport } from './LegacyLiteratureImport';
+import { useT, type MessageKey } from '../../shared/i18n';
 import type { CanvasRepository } from '../../repositories/canvas';
 import type { LegacyReadingListSource } from '../../application/research/importLegacyReadingList';
 
 
-const PROJECT_KIND_LABEL: Readonly<Record<ResearchProject['kind'], string | null>> = {
+const PROJECT_KIND_LABEL: Readonly<Record<ResearchProject['kind'], MessageKey | null>> = {
   blank: null,
-  explore: 'Exploring',
-  review: 'Review',
-  empirical: 'Empirical',
-  thesis: 'Thesis',
+  explore: 'research.kind.explore',
+  review: 'research.kind.review',
+  empirical: 'research.kind.empirical',
+  thesis: 'research.kind.thesis',
 };
 
 export interface ResearchHomeProps {
@@ -61,6 +62,7 @@ export interface ResearchHomeProps {
 }
 
 export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const collab = useCollaborationDepsOptional();
   const userId = useCurrentUserId();
@@ -135,7 +137,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       setProjects(all);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to load projects.');
+      setError(err instanceof Error ? err.message : t('research.home.loadFailed'));
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -203,7 +205,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       props.onOpenProject(fixed.id);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to create project.');
+      setError(err instanceof Error ? err.message : t('research.home.createFailed'));
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -212,9 +214,9 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
   return (
     <div data-testid="research-home" className="v04-research-home" style={{ padding: '1rem', maxWidth: 920, margin: '0 auto' }}>
       <header style={{ marginBottom: '1rem' }}>
-        <h1 style={{ margin: 0, fontSize: '1.5rem' }}>Research</h1>
+        <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{t('research.home.title')}</h1>
         <p style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
-          Resume a project, or start a new one when you are ready.
+          {t('research.home.lede')}
         </p>
       </header>
 
@@ -231,11 +233,11 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       {/* With no projects there is nothing to resume: the projects empty
           state below carries the single call to action. */}
       {(loading || projects.length > 0) && (
-      <section data-testid="research-home-resume" aria-label="Resume" style={{ marginBottom: '1rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Resume</h2>
+      <section data-testid="research-home-resume" aria-label={t('research.home.resume')} style={{ marginBottom: '1rem' }}>
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('research.home.resume')}</h2>
         {loading ? (
           <p data-testid="research-projects-loading" style={{ color: 'var(--color-text-secondary, #666)' }}>
-            Loading projects…
+            {t('research.home.loading')}
           </p>
         ) : resumeProject ? (
           <div data-testid="research-home-resume-actions">
@@ -245,16 +247,16 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               onClick={() => props.onOpenProject(resumeProject.id)}
               data-testid="research-home-resume-button"
             >
-              Open “{resumeProject.name}”
+              {t('research.home.open', { name: resumeProject.name })}
             </Button>
           </div>
         ) : null}
       </section>
       )}
 
-      <section data-testid="research-projects-list" aria-label="Your projects" style={{ marginBottom: '1.5rem' }}>
+      <section data-testid="research-projects-list" aria-label={t('research.home.projects')} style={{ marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Your projects</h2>
+          <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('research.home.projects')}</h2>
           {!showNew && projects.length > 0 && (
             <Button
               variant="secondary"
@@ -265,7 +267,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               }}
               data-testid="research-new-project-toggle"
             >
-              New project
+              {t('research.home.new')}
             </Button>
           )}
         </div>
@@ -276,7 +278,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
             style={{ padding: '1rem', borderRadius: '8px' }}
           >
             <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
-              No projects yet. A project collects your sources, evidence and claims around one question.
+              {t('research.home.empty')}
             </p>
             <Button
               variant="primary"
@@ -287,7 +289,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               }}
               data-testid="research-new-project-toggle"
             >
-              New project
+              {t('research.home.new')}
             </Button>
           </Surface>
         )}
@@ -312,9 +314,9 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
           data-testid="research-new-project"
           style={{ padding: '1rem', borderRadius: '0.5rem' }}
         >
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>New project</h2>
+          <h2 style={{ margin: 0, fontSize: '1rem' }}>{t('research.home.new')}</h2>
           <p style={{ margin: '0.25rem 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
-            A freeform goal — you can refine it later.
+            {t('research.home.newLede')}
           </p>
           <form onSubmit={handleCreate} data-testid="research-new-project-form">
             <label
@@ -322,14 +324,14 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               style={{ display: 'block', marginBottom: '0.5rem' }}
             >
               <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                Name
+                {t('research.home.name')}
               </span>
               <Input
                 id="research-new-project-name"
                 data-testid="research-new-project-name"
                 value={name}
                 onChange={(e) => setName(e.currentTarget.value)}
-                placeholder="e.g. Sleep &amp; memory"
+                placeholder={t('research.home.namePlaceholder')}
               />
             </label>
             <label
@@ -337,14 +339,14 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               style={{ display: 'block', marginBottom: '0.75rem' }}
             >
               <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                Living Brief
+                {t('research.home.brief')}
               </span>
               <textarea
                 id="research-new-project-brief"
                 data-testid="research-new-project-brief"
                 value={brief}
                 onChange={(e) => setBrief(e.target.value)}
-                placeholder="What is this project about?"
+                placeholder={t('research.home.briefPlaceholder')}
                 rows={3}
                 style={{
                   width: '100%',
@@ -370,7 +372,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
                   setError(null);
                 }}
               >
-                Cancel
+                {t('research.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -379,7 +381,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
                 disabled={busy || name.trim().length === 0}
                 data-testid="research-new-project-submit"
               >
-                {busy ? 'Creating…' : 'Create project'}
+                {busy ? t('research.home.creating') : t('research.home.create')}
               </Button>
             </div>
           </form>
@@ -393,7 +395,9 @@ function ProjectRow(props: {
   readonly project: ResearchProject;
   readonly onOpen: () => void;
 }): React.ReactElement {
+  const t = useT();
   const p = props.project;
+  const kind = PROJECT_KIND_LABEL[p.kind];
   return (
     <button
       type="button"
@@ -418,11 +422,11 @@ function ProjectRow(props: {
       <span style={{ display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontWeight: 600 }}>{p.name}</span>
         <span style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}>
-          {p.livingBrief || 'No brief yet.'}
+          {p.livingBrief || t('research.home.noBrief')}
         </span>
       </span>
       {/* "blank" is the absence of a template, not something to show. */}
-      {PROJECT_KIND_LABEL[p.kind] ? <Pill data-testid="research-project-kind-pill">{PROJECT_KIND_LABEL[p.kind]}</Pill> : null}
+      {kind ? <Pill data-testid="research-project-kind-pill">{t(kind)}</Pill> : null}
     </button>
   );
 }

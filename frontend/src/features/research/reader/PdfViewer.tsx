@@ -4,6 +4,7 @@ import './pdf-text-layer.css';
 import { getAuthToken } from '../../../application/dataApi';
 import { bindTextLayerSelection } from './textLayerSelection';
 import { ZoomInIcon, ZoomOutIcon } from '../../../components/ui/Icons';
+import { useT } from '../../../shared/i18n';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -68,8 +69,9 @@ export default function LiteraturePDFViewer({
   annotationOverlay,
   onPageRendered,
   showToolbar = true,
-  loadingLabel = 'Loading PDF...',
+  loadingLabel,
 }: LiteraturePDFViewerProps) {
+  const t = useT();
   const pageRef = useRef<HTMLDivElement>(null);
   const onRenderedRef = useRef(onPageRendered);
   onRenderedRef.current = onPageRendered;
@@ -112,7 +114,7 @@ export default function LiteraturePDFViewer({
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load PDF');
+          setError(err instanceof Error ? err.message : t('pdf.failed'));
           setLoading(false);
         }
       }
@@ -227,9 +229,9 @@ export default function LiteraturePDFViewer({
           </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.max(25, zoom - 25))} disabled={zoom <= 25} aria-label="Zoom out" title="Zoom out"><ZoomOutIcon size="sm" /></button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.max(25, zoom - 25))} disabled={zoom <= 25} aria-label={t('pdf.zoomOut')} title={t('pdf.zoomOut')}><ZoomOutIcon size="sm" /></button>
           <span style={{ fontSize: '0.75rem', minWidth: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>{zoom}%</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.min(200, zoom + 25))} disabled={zoom >= 200} aria-label="Zoom in" title="Zoom in"><ZoomInIcon size="sm" /></button>
+          <button className="btn btn-ghost btn-sm" onClick={() => onZoomChange(Math.min(200, zoom + 25))} disabled={zoom >= 200} aria-label={t('pdf.zoomIn')} title={t('pdf.zoomIn')}><ZoomInIcon size="sm" /></button>
         </div>
       </div>}
       <div style={{
@@ -241,7 +243,7 @@ export default function LiteraturePDFViewer({
       }}>
         {loading && (
           <div style={{ padding: '3rem', margin: '0 auto', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-            {loadingLabel}
+            {loadingLabel ?? t('pdf.loading')}
           </div>
         )}
         <div ref={pageRef} data-testid="pdf-page" style={{ position: 'relative', display: loading ? 'none' : 'block', margin: '0 auto' }}>

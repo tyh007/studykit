@@ -15,6 +15,7 @@ import {
 } from '../../application/research/importLegacyLiterature';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
+import { getTranslator, useT, type Translate } from '../../shared/i18n';
 import type { CanvasRepository } from '../../repositories/canvas';
 import {
   importLegacyReadingList,
@@ -34,36 +35,38 @@ export interface LegacyLiteratureImportProps {
   readonly readingLists?: LegacyReadingListSource | null;
 }
 
-const n = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
-
-export function describeImport(r: LegacyImportReport): { brought: string; left: string | null } {
+export function describeImport(r: LegacyImportReport, t: Translate = getTranslator().t): { brought: string; left: string | null } {
   const parts = [
-    n(r.works.added + r.works.alreadyThere, 'paper'),
-    r.excerpts ? `${n(r.excerpts, 'highlight')} as excerpts to check` : '',
-    r.notes ? n(r.notes, 'note') : '',
-    r.relations ? n(r.relations, 'link', 'links') + ' between papers' : '',
-    r.aiSummaries ? n(r.aiSummaries, 'AI summary', 'AI summaries') + ' (in the AI panel, unchecked)' : '',
-    r.canvas && r.canvas.canvases > 0 ? `${n(r.canvas.canvases, 'canvas', 'canvases')} onto the project canvas` : '',
+    t('legacy.r.papers', { count: r.works.added + r.works.alreadyThere }),
+    r.excerpts ? t('legacy.r.excerpts', { count: r.excerpts }) : '',
+    r.notes ? t('legacy.r.notes', { count: r.notes }) : '',
+    r.relations ? t('legacy.r.links', { count: r.relations }) : '',
+    r.aiSummaries ? t('legacy.r.aiSummaries', { count: r.aiSummaries }) : '',
+    r.canvas && r.canvas.canvases > 0 ? t('legacy.r.canvases', { count: r.canvas.canvases }) : '',
   ].filter(Boolean);
   const left = [
-    r.skipped.trashedPapers ? `${n(r.skipped.trashedPapers, 'paper')} in the trash` : '',
-    r.skipped.highlightsWithoutText ? `${n(r.skipped.highlightsWithoutText, 'highlight')} with no text to quote` : '',
-    r.skipped.drawings ? n(r.skipped.drawings, 'drawing') : '',
-    r.canvas?.skipped.shapes ? `${n(r.canvas.skipped.shapes, 'shape')} drawn on a canvas` : '',
-    r.canvas?.skipped.scenes ? `${n(r.canvas.skipped.scenes, 'saved canvas view')}` : '',
-    r.canvas?.skipped.papersNotBroughtIn ? `${n(r.canvas.skipped.papersNotBroughtIn, 'paper')} on a canvas that ${r.canvas.skipped.papersNotBroughtIn === 1 ? 'was' : 'were'} in the trash` : '',
-    r.canvasOff ? 'canvases (turn on the canvas to bring these)' : '',
-    r.unavailable.length ? `${r.unavailable.join(', ')} (sign in to a sync workspace to bring these too)` : '',
+    r.skipped.trashedPapers ? t('legacy.l.trashed', { count: r.skipped.trashedPapers }) : '',
+    r.skipped.highlightsWithoutText ? t('legacy.l.noText', { count: r.skipped.highlightsWithoutText }) : '',
+    r.skipped.drawings ? t('legacy.l.drawings', { count: r.skipped.drawings }) : '',
+    r.canvas?.skipped.shapes ? t('legacy.l.shapes', { count: r.canvas.skipped.shapes }) : '',
+    r.canvas?.skipped.scenes ? t('legacy.l.scenes', { count: r.canvas.skipped.scenes }) : '',
+    r.canvas?.skipped.papersNotBroughtIn ? t('legacy.l.canvasTrashed', { count: r.canvas.skipped.papersNotBroughtIn }) : '',
+    r.canvasOff ? t('legacy.l.canvasOff') : '',
+    r.unavailable.length ? t('legacy.l.unavailable', { what: r.unavailable.join(t('legacy.sep')) }) : '',
   ].filter(Boolean);
-  return { brought: `Brought in ${parts.join(', ')}.`, left: left.length ? `Left out: ${left.join('; ')}.` : null };
+  return {
+    brought: t('legacy.brought', { list: parts.join(t('legacy.sep')) }),
+    left: left.length ? t('legacy.left', { list: left.join(t('legacy.sepStrong')) }) : null,
+  };
 }
 
-export function describeReadingListImport(r: ReadingListImportReport): string {
+export function describeReadingListImport(r: ReadingListImportReport, t: Translate = getTranslator().t): string {
   const parts = [
-    `${n(r.works.added + r.works.alreadyThere, 'reference')} as sources to read`,
-    r.notes ? `${n(r.notes, 'note')} as writing` : '',
+    t('legacy.r.toRead', { count: r.works.added + r.works.alreadyThere }),
+    r.notes ? t('legacy.r.notesAsWriting', { count: r.notes }) : '',
   ].filter(Boolean);
-  return `Brought in ${parts.join(', ')}.${r.skippedUntitled ? ` Left out: ${n(r.skippedUntitled, 'reference')} with no title.` : ''}`;
+  const brought = t('legacy.brought', { list: parts.join(t('legacy.sep')) });
+  return r.skippedUntitled ? `${brought} ${t('legacy.l.untitled', { count: r.skippedUntitled })}` : brought;
 }
 
 interface Row {
@@ -74,6 +77,7 @@ interface Row {
 }
 
 export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): React.ReactElement | null {
+  const t = useT();
   const { repository } = useResearchDeps();
   const [entries, setEntries] = React.useState<readonly LegacyProjectEntry[]>([]);
   const [lists, setLists] = React.useState<readonly LegacyReadingListEntry[]>([]);
@@ -105,7 +109,7 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
       setReports((r) => ({ ...r, [row.key]: text }));
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : 'Could not bring that in.');
+      setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : t('legacy.failed'));
     } finally {
       setBusy(null);
     }
@@ -121,7 +125,7 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
         userId: props.userId,
         canvas: props.canvasRepository ?? null,
       });
-      const text = describeImport(report);
+      const text = describeImport(report, t);
       return `${text.brought}${text.left ? ` ${text.left}` : ''}`;
     },
   }));
@@ -130,7 +134,7 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
         key: `r:${l.listId}`,
         name: l.name,
         projectId: l.projectId,
-        bring: async () => describeReadingListImport(await importLegacyReadingList(repository, props.readingLists!, { readingListId: l.listId })),
+        bring: async () => describeReadingListImport(await importLegacyReadingList(repository, props.readingLists!, { readingListId: l.listId }), t),
       }))
     : [];
 
@@ -144,11 +148,11 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
               <span>{row.name}</span>
               {row.projectId ? (
                 <Button variant="secondary" size="sm" onClick={() => props.onOpenProject(row.projectId!)} data-testid="legacy-import-open">
-                  Open
+                  {t('legacy.open')}
                 </Button>
               ) : (
                 <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void run(row)} data-testid="legacy-import-bring">
-                  {busy === row.key ? 'Bringing it in…' : 'Bring it in'}
+                  {busy === row.key ? t('legacy.bringing') : t('legacy.bring')}
                 </Button>
               )}
             </div>
@@ -165,10 +169,9 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
 
   return (
     <Surface level="sunken" data-testid="legacy-import" style={{ padding: '1rem', borderRadius: '8px', marginBottom: '1.5rem' }}>
-      <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem' }}>From the old literature hub</h2>
+      <h2 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem' }}>{t('legacy.title')}</h2>
       <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.9rem' }}>
-        Bring a project in to keep working on it here. Your papers, notes and highlights come along; highlights and AI summaries arrive
-        unchecked, so nothing counts until you check it.
+        {t('legacy.lede')}
       </p>
       {error ? (
         <p role="alert" style={{ color: 'var(--color-danger, #b00)', fontSize: '0.85rem' }}>
@@ -178,9 +181,9 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
       {projectRows.length > 0 ? renderRows(projectRows, 'legacy-import-project') : null}
       {listRows.length > 0 ? (
         <>
-          <h3 style={{ margin: '1rem 0 0.25rem 0', fontSize: '0.9rem' }}>Reading lists</h3>
+          <h3 style={{ margin: '1rem 0 0.25rem 0', fontSize: '0.9rem' }}>{t('legacy.lists')}</h3>
           <p style={{ margin: '0 0 0.5rem 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}>
-            Each list becomes a project of sources to read, with your notes on them.
+            {t('legacy.listsLede')}
           </p>
           {renderRows(listRows, 'legacy-import-reading-list')}
         </>

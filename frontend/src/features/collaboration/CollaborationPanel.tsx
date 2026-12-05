@@ -48,6 +48,7 @@ import {
   type PrivateScratch,
   type ScratchKind,
 } from '../../domain/collaboration';
+import { LOCAL_USER_DISPLAY_NAME_FALLBACK } from '../../domain/collaboration';
 import {
   inviteCollaborator,
   changeCollaboratorRole,
@@ -62,6 +63,25 @@ import {
 } from '../../application/collaboration/collaborationUseCases';
 import { tryRealtimeSync } from '../../application/collaboration/realtimeSpike';
 import { PublishScratchDialog } from './PublishScratchDialog';
+import { useT, type MessageKey, type Translate } from '../../shared/i18n';
+
+const ROLE_LABEL: Record<CollaboratorRole, MessageKey> = {
+  owner: 'collab.role.owner',
+  editor: 'collab.role.editor',
+  commenter: 'collab.role.commenter',
+  viewer: 'collab.role.viewer',
+  supervisor: 'collab.role.supervisor',
+};
+
+const roleLabel = (t: Translate, role: CollaboratorRole): string => t(ROLE_LABEL[role]);
+
+/** The server's answer to an invite, in words (v0.6: invite by email). */
+function inviteProblem(t: Translate, err: unknown): string {
+  const message = err instanceof Error ? err.message : '';
+  if (message.includes('USER_NOT_FOUND')) return t('collab.invite.noAccount');
+  if (message.includes('ALREADY_MEMBER')) return t('collab.invite.self');
+  return message || t('collab.error.invite');
+}
 
 export interface CollaborationPanelProps {
   readonly projectId: string;
@@ -124,6 +144,7 @@ export function CollaborationPanel(
     /* debug-removed */
   }
   const deps = useCollaborationDeps();
+  const t = useT();
   const [snapshot, setSnapshot] = React.useState<Snapshot>(emptySnapshot());
   const [replies, setReplies] = React.useState<readonly Comment[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -137,6 +158,8 @@ export function CollaborationPanel(
   // Invite form
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const [inviteUserId, setInviteUserId] = React.useState('');
+  // v0.6: a shared project invites by the email someone signed up with.
+  const [inviteEmail, setInviteEmail] = React.useState('');
   const [inviteDisplayName, setInviteDisplayName] = React.useState('');
   const [inviteRole, setInviteRole] = React.useState<CollaboratorRole>('commenter');
 
@@ -191,7 +214,7 @@ export function CollaborationPanel(
       const mine = members.find((m) => m.userId === deps.localUserId);
       setMe(mine ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load collaboration.');
+      setError(err instanceof Error ? err.message : t('collab.error.load'));
     } finally {
       setLoading(false);
     }
@@ -340,7 +363,7 @@ export function CollaborationPanel(
         await deps.syncProjectMembers?.(props.projectId);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'You do not have access to this project.');
+        setError(err instanceof Error ? err.message : t('collab.error.noAccess'));
       }
     })();
     // The reload callback is stable per deps +
@@ -372,11 +395,11 @@ export function CollaborationPanel(
     try {
       if (deps.inviteSharedMember) {
         if (inviteRole === 'owner') {
-          throw new Error('Ownership cannot be granted from the invite form.');
+          throw new Error(t('collab.error.noOwnerInvite'));
         }
         await deps.inviteSharedMember({
           projectId: props.projectId,
-          userId: inviteUserId.trim(),
+          email: inviteEmail.trim(),
           displayName: inviteDisplayName.trim(),
           role: inviteRole,
         });
@@ -389,13 +412,14 @@ export function CollaborationPanel(
         });
       }
       setInviteUserId('');
+      setInviteEmail('');
       setInviteDisplayName('');
       setInviteRole('commenter');
       setInviteOpen(false);
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to invite.');
+      setError(inviteProblem(t, err));
     }
   };
 
@@ -406,7 +430,7 @@ export function CollaborationPanel(
     setError(null);
     try {
       if (deps.changeSharedMemberRole) {
-        if (newRole === 'owner') throw new Error('Ownership transfer is not available here.');
+        if (newRole === 'owner') throw new Error(t('collab.error.noOwnerTransfer'));
         await deps.changeSharedMemberRole({
           projectId: props.projectId,
           userId: member.userId,
@@ -422,7 +446,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change role.');
+      setError(err instanceof Error ? err.message : t('collab.error.role'));
     }
   };
 
@@ -443,7 +467,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove.');
+      setError(err instanceof Error ? err.message : t('collab.error.remove'));
     }
   };
 
@@ -467,7 +491,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to post comment.');
+      setError(err instanceof Error ? err.message : t('collab.error.comment'));
     }
   };
 
@@ -482,7 +506,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resolve comment.');
+      setError(err instanceof Error ? err.message : t('collab.error.resolveComment'));
     }
   };
 
@@ -502,7 +526,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resolve conflict.');
+      setError(err instanceof Error ? err.message : t('collab.error.resolveConflict'));
     }
   };
 
@@ -524,7 +548,7 @@ export function CollaborationPanel(
       // scratch is private, the gateway never
       // carries it.
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create scratch.');
+      setError(err instanceof Error ? err.message : t('collab.error.scratch'));
     }
   };
 
@@ -551,13 +575,13 @@ export function CollaborationPanel(
     <section
       data-testid="collaboration-panel"
       className="sk-collab-panel"
-      aria-label="Collaboration"
+      aria-label={t('collab.title')}
     >
       <header className="sk-collab-panel__header">
-        <h2>Collaboration</h2>
+        <h2>{t('collab.title')}</h2>
         {me && (
           <span data-testid="me-role" className="sk-collab-pill">
-            You are {me.role}
+            {t('collab.youAre', { role: roleLabel(t, me.role) })}
           </span>
         )}
       </header>
@@ -569,28 +593,29 @@ export function CollaborationPanel(
       )}
 
       {loading ? (
-        <p data-testid="collab-loading">Loading collaboration…</p>
+        <p data-testid="collab-loading">{t('collab.loading')}</p>
       ) : (
         <>
           {/* Members */}
           <section data-testid="members-section" className="sk-collab-members">
-            <h3>Members ({snapshot.members.length})</h3>
+            <h3>{t('collab.members', { count: snapshot.members.length })}</h3>
             <ul>
               {snapshot.members.map((m) => (
                 <li key={m.id} data-testid={`member-${m.userId}`}>
-                  <span>{m.displayName}</span>{' '}
+                  <span>{m.displayName === LOCAL_USER_DISPLAY_NAME_FALLBACK ? t('collab.localYou') : m.displayName}</span>{' '}
                   <span data-testid={`member-role-${m.userId}`} className="sk-collab-pill">
-                    {m.role}
+                    {roleLabel(t, m.role)}
                   </span>
                   {isOwner && m.id !== me?.id && (
                     <select
                       data-testid={`member-role-select-${m.userId}`}
                       value={m.role}
+                      aria-label={t('collab.roleOf', { name: m.displayName })}
                       onChange={(e) => onChangeRole(m, e.target.value as CollaboratorRole)}
                     >
                       {COLLABORATOR_ROLES.filter((r) => r !== 'owner').map((r) => (
                         <option key={r} value={r}>
-                          {r}
+                          {roleLabel(t, r)}
                         </option>
                       ))}
                     </select>
@@ -601,7 +626,7 @@ export function CollaborationPanel(
                       data-testid={`member-remove-${m.userId}`}
                       onClick={() => onRemove(m)}
                     >
-                      Remove
+                      {t('collab.remove')}
                     </button>
                   )}
                 </li>
@@ -611,16 +636,29 @@ export function CollaborationPanel(
               <div>
                 {inviteOpen ? (
                   <div data-testid="invite-form">
+                    {deps.inviteSharedMember ? (
+                      <label>
+                        {t('collab.invite.email')}
+                        <input
+                          type="email"
+                          data-testid="invite-email"
+                          value={inviteEmail}
+                          placeholder={t('collab.invite.emailPlaceholder')}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                        />
+                      </label>
+                    ) : (
+                      <label>
+                        {t('collab.invite.userId')}
+                        <input
+                          data-testid="invite-userid"
+                          value={inviteUserId}
+                          onChange={(e) => setInviteUserId(e.target.value)}
+                        />
+                      </label>
+                    )}
                     <label>
-                      User ID
-                      <input
-                        data-testid="invite-userid"
-                        value={inviteUserId}
-                        onChange={(e) => setInviteUserId(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Display name
+                      {deps.inviteSharedMember ? t('collab.invite.nameOptional') : t('collab.invite.name')}
                       <input
                         data-testid="invite-displayname"
                         value={inviteDisplayName}
@@ -628,7 +666,7 @@ export function CollaborationPanel(
                       />
                     </label>
                     <label>
-                      Role
+                      {t('collab.invite.role')}
                       <select
                         data-testid="invite-role"
                         value={inviteRole}
@@ -638,7 +676,7 @@ export function CollaborationPanel(
                           .filter((r) => !deps.inviteSharedMember || r !== 'owner')
                           .map((r) => (
                           <option key={r} value={r}>
-                            {r}
+                            {roleLabel(t, r)}
                           </option>
                           ))}
                       </select>
@@ -646,15 +684,16 @@ export function CollaborationPanel(
                     <button
                       type="button"
                       data-testid="invite-submit"
+                      disabled={deps.inviteSharedMember ? !inviteEmail.trim() : !inviteUserId.trim()}
                       onClick={() => void onInvite()}
                     >
-                      Invite
+                      {t('collab.invite.submit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setInviteOpen(false)}
                     >
-                      Cancel
+                      {t('collab.cancel')}
                     </button>
                   </div>
                 ) : (
@@ -663,7 +702,7 @@ export function CollaborationPanel(
                     data-testid="invite-open"
                     onClick={() => setInviteOpen(true)}
                   >
-                    Invite collaborator
+                    {t('collab.invite.open')}
                   </button>
                 )}
               </div>
@@ -675,20 +714,20 @@ export function CollaborationPanel(
             <section
               data-testid="conflicts-section"
               className="sk-collab-conflicts"
-              aria-label="Open conflicts"
+              aria-label={t('collab.conflicts.title')}
             >
-              <h3>Open conflicts ({snapshot.conflicts.length})</h3>
+              <h3>{t('collab.conflicts', { count: snapshot.conflicts.length })}</h3>
               {snapshot.conflicts.map((c) => (
                 <article key={c.id} data-testid={`conflict-${c.id}`}>
                   <p>
-                    <strong>{c.kind}</strong> on <code>{c.objectId}</code>
+                    {t('collab.conflict.on', { kind: c.kind, object: c.objectId })}
                   </p>
                   <p>
-                    Local ({c.local.actorDisplayName}, v{c.local.baseVersion}):{' '}
+                    {t('collab.conflict.local', { name: c.local.actorDisplayName, version: c.local.baseVersion })}{' '}
                     <em>{c.local.payload}</em>
                   </p>
                   <p>
-                    Remote ({c.remote.actorDisplayName}, v{c.remote.baseVersion}):{' '}
+                    {t('collab.conflict.remote', { name: c.remote.actorDisplayName, version: c.remote.baseVersion })}{' '}
                     <em>{c.remote.payload}</em>
                   </p>
                   {canResolveConflict && (
@@ -698,21 +737,21 @@ export function CollaborationPanel(
                         data-testid={`conflict-keep-local-${c.id}`}
                         onClick={() => void onResolveConflict(c, 'kept-local', '')}
                       >
-                        Keep local
+                        {t('collab.conflict.keepLocal')}
                       </button>
                       <button
                         type="button"
                         data-testid={`conflict-keep-remote-${c.id}`}
                         onClick={() => void onResolveConflict(c, 'kept-remote', '')}
                       >
-                        Keep remote
+                        {t('collab.conflict.keepRemote')}
                       </button>
                       <button
                         type="button"
                         data-testid={`conflict-merge-${c.id}`}
                         onClick={() => void onResolveConflict(c, 'merged', 'manual merge')}
                       >
-                        Mark merged
+                        {t('collab.conflict.merged')}
                       </button>
                     </div>
                   )}
@@ -721,7 +760,7 @@ export function CollaborationPanel(
                       type="button"
                       onClick={() => props.onViewConflictTarget?.(c)}
                     >
-                      View target
+                      {t('collab.conflict.view')}
                     </button>
                   )}
                 </article>
@@ -733,9 +772,9 @@ export function CollaborationPanel(
           <section
             data-testid="comments-section"
             className="sk-collab-comments"
-            aria-label="Comments"
+            aria-label={t('collab.comments.title')}
           >
-            <h3>Comments ({snapshot.comments.length})</h3>
+            <h3>{t('collab.comments', { count: snapshot.comments.length })}</h3>
             <ul>
               {snapshot.comments.map((c) => (
               <li key={c.id} data-testid={`comment-${c.id}`}>
@@ -765,26 +804,25 @@ export function CollaborationPanel(
                         setCommentReplyTo(c.id);
                       }}
                     >
-                      Reply
+                      {t('collab.comment.reply')}
                     </button>
                     <button
                       type="button"
                       data-testid={`comment-resolve-${c.id}`}
                       onClick={() => void onResolveComment(c)}
                     >
-                      Resolve
+                      {t('collab.comment.resolve')}
                     </button>
                   </>
                 )}
                 {c.resolvedAt !== null && (
                   <span data-testid={`comment-resolved-${c.id}`} className="sk-collab-pill">
-                    resolved
+                    {t('collab.comment.resolved')}
                   </span>
                 )}
                 {c.mentions.length > 0 && (
                   <span data-testid={`comment-mentions-${c.id}`}>
-                    mentions:{' '}
-                    {c.mentions.map((mm) => mm.displayName).join(', ')}
+                    {t('collab.comment.mentions', { names: c.mentions.map((mm) => mm.displayName).join(', ') })}
                   </span>
                 )}
                 {/* WP-08 Round 2: render replies under
@@ -812,10 +850,10 @@ export function CollaborationPanel(
               <div data-testid="comment-form">
                 {commentReplyTo !== null && (
                   <span>
-                    Replying to{' '}
+                    {t('collab.comment.replyingTo')}{' '}
                     <code data-testid="comment-reply-target">{commentReplyTo}</code>{' '}
                     <button type="button" onClick={() => setCommentReplyTo(null)}>
-                      Cancel
+                      {t('collab.cancel')}
                     </button>
                   </span>
                 )}
@@ -823,14 +861,15 @@ export function CollaborationPanel(
                   data-testid="comment-body"
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
-                  placeholder="Write a comment. Use @userId to mention."
+                  placeholder={t('collab.comment.placeholder')}
                 />
                 {parseMentions(commentBody).length > 0 && (
                   <p data-testid="comment-mention-preview">
-                    Will mention:{' '}
-                    {parseMentions(commentBody)
-                      .map((mm) => mm.userId)
-                      .join(', ')}
+                    {t('collab.comment.willMention', {
+                      names: parseMentions(commentBody)
+                        .map((mm) => mm.userId)
+                        .join(', '),
+                    })}
                   </p>
                 )}
                 <button
@@ -838,7 +877,7 @@ export function CollaborationPanel(
                   data-testid="comment-submit"
                   onClick={() => void onPostComment()}
                 >
-                  Post
+                  {t('collab.comment.post')}
                 </button>
               </div>
             )}
@@ -848,9 +887,9 @@ export function CollaborationPanel(
           <section
             data-testid="activity-section"
             className="sk-collab-activity"
-            aria-label="Activity"
+            aria-label={t('collab.activity.title')}
           >
-            <h3>Activity ({snapshot.activity.length})</h3>
+            <h3>{t('collab.activity', { count: snapshot.activity.length })}</h3>
             <ul>
               {snapshot.activity.slice(-10).reverse().map((a) => (
                 <li key={a.id} data-testid={`activity-${a.id}`}>
@@ -864,32 +903,33 @@ export function CollaborationPanel(
           <section
             data-testid="scratches-section"
             className="sk-collab-scratches"
-            aria-label="Private Scratch"
+            aria-label={t('collab.scratch.title')}
           >
-            <h3>My Private Scratch ({snapshot.scratches.filter((s) => s.ownerId === deps.localUserId).length})</h3>
+            <h3>{t('collab.scratches', { count: snapshot.scratches.filter((s) => s.ownerId === deps.localUserId).length })}</h3>
             <ul>
               {snapshot.scratches
                 .filter((s) => s.ownerId === deps.localUserId)
                 .map((s) => (
                   <li key={s.id} data-testid={`scratch-${s.id}`}>
-                    <strong>{s.title || '(untitled)'}</strong> ({s.kind}, {s.status})
+                    <strong>{s.title || t('collab.scratch.untitled')}</strong>{' '}
+                    {t('collab.scratch.meta', { kind: t(`collab.scratch.kind.${s.kind}` as MessageKey), status: t(`collab.scratch.status.${s.status}` as MessageKey) })}
                     {s.status === 'private' && canPublish(s) && props.resolveCanonicalId && (
                       <button
                         type="button"
                         data-testid={`scratch-publish-${s.id}`}
                         onClick={() => setPublishPreview(s)}
                       >
-                        Preview publish
+                        {t('collab.scratch.preview')}
                       </button>
                     )}
                     {s.status === 'private' && !canPublish(s) && (
                       <span data-testid={`scratch-publish-unsupported-${s.id}`} className="sk-collab-pill">
-                        Publish not yet supported for {s.kind}
+                        {t('collab.scratch.unsupported', { kind: t(`collab.scratch.kind.${s.kind}` as MessageKey) })}
                       </span>
                     )}
                     {s.status === 'private' && canPublish(s) && !props.resolveCanonicalId && (
                       <span data-testid={`scratch-publish-no-writer-${s.id}`} className="sk-collab-pill">
-                        No canonical writer wired
+                        {t('collab.scratch.noWriter')}
                       </span>
                     )}
                     {s.status === 'published' && s.publishedRef && (
@@ -898,7 +938,7 @@ export function CollaborationPanel(
                         className="sk-collab-pill"
                         data-published-ref={s.publishedRef}
                       >
-                        published → {s.publishedRef}
+                        {t('collab.scratch.publishedTo', { ref: s.publishedRef })}
                       </span>
                     )}
                   </li>
@@ -909,7 +949,7 @@ export function CollaborationPanel(
                 {showNewScratch ? (
                   <div data-testid="scratch-form">
                     <label>
-                      Kind
+                      {t('collab.scratch.kind')}
                       <select
                         data-testid="scratch-kind"
                         value={scratchKind}
@@ -917,13 +957,13 @@ export function CollaborationPanel(
                       >
                         {(['note', 'task', 'claim', 'evidence', 'output'] as const).map((k) => (
                           <option key={k} value={k}>
-                            {k}
+                            {t(`collab.scratch.kind.${k}` as MessageKey)}
                           </option>
                         ))}
                       </select>
                     </label>
                     <label>
-                      Title
+                      {t('collab.scratch.titleField')}
                       <input
                         data-testid="scratch-title"
                         value={scratchTitle}
@@ -931,7 +971,7 @@ export function CollaborationPanel(
                       />
                     </label>
                     <label>
-                      Body
+                      {t('collab.scratch.body')}
                       <textarea
                         data-testid="scratch-body"
                         value={scratchBody}
@@ -943,10 +983,10 @@ export function CollaborationPanel(
                       data-testid="scratch-save"
                       onClick={() => void onCreateScratch()}
                     >
-                      Save (still private)
+                      {t('collab.scratch.save')}
                     </button>
                     <button type="button" onClick={() => setShowNewScratch(false)}>
-                      Cancel
+                      {t('collab.cancel')}
                     </button>
                   </div>
                 ) : (
@@ -955,7 +995,7 @@ export function CollaborationPanel(
                     data-testid="scratch-new"
                     onClick={() => setShowNewScratch(true)}
                   >
-                    New private scratch
+                    {t('collab.scratch.new')}
                   </button>
                 )}
               </div>

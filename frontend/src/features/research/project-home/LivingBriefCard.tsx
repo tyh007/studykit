@@ -13,6 +13,7 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 
 export interface LivingBriefCardProps {
   readonly brief: string;
@@ -22,21 +23,22 @@ export interface LivingBriefCardProps {
 }
 
 export function LivingBriefCard(props: LivingBriefCardProps): React.ReactElement {
+  const t = useT();
   return (
     <Surface
       data-testid="project-home-living-brief"
       style={{ padding: '1rem', borderRadius: '0.5rem' }}
     >
-      <h2 className="rd-h3">Living Brief</h2>
-      <p className="rd-hint">Freeform goal. Refine it whenever you want.</p>
+      <h2 className="rd-h3">{t('research.home.brief')}</h2>
+      <p className="rd-hint">{t('ph.brief.hint')}</p>
       <textarea
         data-testid="project-home-brief-input"
         value={props.brief}
         onChange={(e) => props.onChange(e.currentTarget.value)}
-        placeholder="What is this project about?"
+        placeholder={t('research.home.briefPlaceholder')}
         rows={4}
         className="rd-textarea"
-        aria-label="Living brief"
+        aria-label={t('research.home.brief')}
       />
       <div className="rd-row-end" style={{ marginTop: '0.5rem' }}>
         <Button
@@ -46,7 +48,7 @@ export function LivingBriefCard(props: LivingBriefCardProps): React.ReactElement
           disabled={!props.dirty}
           data-testid="project-home-brief-save"
         >
-          {props.dirty ? 'Save brief' : 'Saved'}
+          {props.dirty ? t('ph.brief.save') : t('ph.brief.saved')}
         </Button>
       </div>
     </Surface>

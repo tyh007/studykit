@@ -41,8 +41,10 @@ export interface CollaborationDeps {
   readonly syncProjectMembers?: (projectId: string) => Promise<void>;
   readonly inviteSharedMember?: (input: {
     readonly projectId: string;
-    readonly userId: string;
-    readonly displayName: string;
+    /** v0.6: the email the person signed up with. */
+    readonly email: string;
+    /** Optional: defaults to the name they signed up with. */
+    readonly displayName?: string;
     readonly role: 'editor' | 'commenter' | 'viewer' | 'supervisor';
   }) => Promise<void>;
   readonly changeSharedMemberRole?: (input: {

@@ -14,6 +14,7 @@ import { verifyEvidence } from '../../../application/research/researchUseCases';
 import { isEvidenceReadyForVerification, type Evidence } from '../../../domain/research';
 import { excerptsOnPage, findQuoteRange, savedPageRects, toPageRects, type PageRect } from './highlightGeometry';
 import { CloseIcon } from '../../../components/ui/Icons';
+import { useT } from '../../../shared/i18n';
 
 export interface RenderedPage {
   readonly pageEl: HTMLElement;
@@ -56,6 +57,7 @@ export function PageHighlights(props: {
   readonly openId: string | null;
   readonly onOpen: (evidenceId: string) => void;
 }): React.ReactElement | null {
+  const t = useT();
   const placed = usePlacedExcerpts(props);
   // Numbered top to bottom, as they read on the page.
   const shown = placed
@@ -80,7 +82,7 @@ export function PageHighlights(props: {
               type="button"
               className={`reader-highlight-marker${checked ? ' reader-highlight-marker--checked' : ''}`}
               style={{ left: `${first.x * 100}%`, top: `${first.y * 100}%` }}
-              aria-label={`Excerpt ${i + 1}${checked ? ', checked' : ', not checked yet'}: ${evidence.exactQuote.slice(0, 80)}`}
+              aria-label={t(checked ? 'reader.hl.markerChecked' : 'reader.hl.marker', { n: i + 1, quote: evidence.exactQuote.slice(0, 80) })}
               data-testid={`reader-highlight-${evidence.id}`}
               onClick={() => props.onOpen(evidence.id)}
             >
@@ -128,6 +130,7 @@ export function PageExcerptsPanel(props: {
   /** Collapsed by the reader: only `before` is drawn. */
   readonly collapsed?: boolean;
 }): React.ReactElement | null {
+  const t = useT();
   const placed = usePlacedExcerpts(props);
   const open = placed.find((p) => p.evidence.id === props.openId)?.evidence ?? null;
   // Wait for the page before saying an excerpt can't be found on it.
@@ -138,15 +141,15 @@ export function PageExcerptsPanel(props: {
   return (
     <>
     {props.before}
-    <aside id="reader-page-excerpts" className="reader-excerpts" data-testid="reader-page-excerpts" aria-label={`Excerpts from page ${props.pageNumber}`}>
+    <aside id="reader-page-excerpts" className="reader-excerpts" data-testid="reader-page-excerpts" aria-label={t('reader.hl.panel', { page: props.pageNumber })}>
       <p className="reader-excerpts__count">
-        {placed.length === 1 ? '1 excerpt' : `${placed.length} excerpts`} from this page
-        {unchecked > 0 ? ` · ${unchecked} not checked yet` : ''}
+        {t('reader.hl.count', { count: placed.length })}
+        {unchecked > 0 ? ` · ${t('reader.hl.unchecked', { count: unchecked })}` : ''}
       </p>
       {open ? <ExcerptCard key={open.id} evidence={open} onClose={() => props.onOpen(null)} /> : null}
       {unplaced.length > 0 ? (
         <div className="reader-excerpts__unplaced">
-          <p className="reader-excerpts__hint">Not found word for word on this page:</p>
+          <p className="reader-excerpts__hint">{t('reader.hl.unplaced')}</p>
           <ul>
             {unplaced.map(({ evidence }) => (
               <li key={evidence.id}>
@@ -164,6 +167,7 @@ export function PageExcerptsPanel(props: {
 }
 
 function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () => void }): React.ReactElement {
+  const t = useT();
   const { repository } = useResearchDeps();
   const e = props.evidence;
   const checked = e.status === 'verified';
@@ -178,7 +182,7 @@ function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () 
     try {
       await verifyEvidence(repository, { evidenceId: e.id, userInterpretation: meaning.trim() });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t check this excerpt.');
+      setError(err instanceof Error ? err.message : t('reader.hl.checkFailed'));
     } finally {
       setBusy(false);
     }
@@ -187,8 +191,8 @@ function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () 
   return (
     <section className="reader-excerpt-card" data-testid="reader-excerpt-card">
       <header>
-        <span className={`reader-excerpt-card__status${checked ? ' is-checked' : ''}`}>{checked ? 'Checked by you' : 'Not checked yet'}</span>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={props.onClose} aria-label="Close excerpt">
+        <span className={`reader-excerpt-card__status${checked ? ' is-checked' : ''}`}>{checked ? t('reader.hl.checked') : t('reader.hl.notChecked')}</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={props.onClose} aria-label={t('reader.hl.close')}>
           <CloseIcon size="sm" />
         </button>
       </header>
@@ -199,12 +203,12 @@ function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () 
       ) : (
         <>
           <label className="reader-excerpt-card__label" htmlFor={`meaning-${e.id}`}>
-            Read it on the page. What does it show?
+            {t('reader.hl.meaning')}
           </label>
           <textarea id={`meaning-${e.id}`} rows={3} value={meaning} onChange={(ev) => setMeaning(ev.currentTarget.value)} />
-          {!e.locator.assetId ? <p className="reader-excerpt-card__note">This excerpt has no file to check against.</p> : null}
+          {!e.locator.assetId ? <p className="reader-excerpt-card__note">{t('reader.hl.noFile')}</p> : null}
           <button type="button" className="btn btn-primary btn-sm" disabled={!ready || busy} onClick={() => void check()}>
-            {busy ? 'Saving…' : 'Mark as checked'}
+            {busy ? t('reader.saving') : t('reader.hl.mark')}
           </button>
           {error ? <p role="alert">{error}</p> : null}
         </>

@@ -204,6 +204,12 @@ function makeMockDb() {
       return { rows: [] };
     }
 
+    if (/^SELECT id, email, display_name FROM users WHERE (id|email) = \$/i.test(sql)) {
+      const [key] = params;
+      const byEmail = /WHERE email/i.test(sql);
+      const u = byEmail ? userRows().find((x) => x.email === key) : tables.users.get(key);
+      return { rows: u ? [{ id: u.id, email: u.email, display_name: u.display_name }] : [] };
+    }
     if (/^SELECT id FROM users WHERE id = \$/i.test(sql)) {
       const [id] = params;
       const u = tables.users.get(id);

@@ -13,6 +13,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type { ResearchRisk, ResearchRiskKind } from '../../../domain/researchDesign';
 
 export interface RisksSectionProps {
@@ -34,13 +35,14 @@ export interface RisksSectionProps {
 }
 
 export function RisksSection(props: RisksSectionProps): React.ReactElement {
+  const t = useT();
   return (
     <Surface
       data-testid="project-home-risks"
       style={{ padding: '0.75rem', borderRadius: '0.5rem' }}
     >
       <header className="rd-row">
-        <h2 className="rd-h3">Risks &amp; assumptions</h2>
+        <h2 className="rd-h3">{t('ph.risk.title')}</h2>
         <div style={{ flex: 1 }} />
         {!props.showForm && (
           <Button
@@ -48,9 +50,9 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
             size="sm"
             onClick={props.onOpen}
             data-testid="project-home-new-risk"
-            aria-label="Add a risk or assumption"
+            aria-label={t('ph.risk.add')}
           >
-            Add
+            {t('common.add')}
           </Button>
         )}
       </header>
@@ -61,28 +63,28 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
             value={props.formKind}
             onChange={(e) => props.onKindChange(e.currentTarget.value as ResearchRiskKind)}
             data-testid="project-home-new-risk-kind"
-            aria-label="Risk kind"
+            aria-label={t('ph.risk.kind')}
           >
-            <option value="risk">Risk</option>
-            <option value="assumption">Assumption</option>
+            <option value="risk">{t('ph.risk.kind.risk')}</option>
+            <option value="assumption">{t('ph.risk.kind.assumption')}</option>
           </select>
           <input
             type="text"
             className="rd-input"
-            placeholder="Short title"
+            placeholder={t('ph.risk.titlePlaceholder')}
             value={props.formTitle}
             onChange={(e) => props.onTitleChange(e.currentTarget.value)}
             data-testid="project-home-new-risk-title"
-            aria-label="Risk title"
+            aria-label={t('ph.risk.titleLabel')}
           />
           <textarea
             className="rd-textarea"
-            placeholder="What is the risk? (or, for assumptions, what must hold true?)"
+            placeholder={t('ph.risk.bodyPlaceholder')}
             value={props.formBody}
             onChange={(e) => props.onBodyChange(e.currentTarget.value)}
             data-testid="project-home-new-risk-body"
             rows={2}
-            aria-label="Risk body"
+            aria-label={t('ph.risk.body')}
           />
           {props.formKind === 'risk' && (
             <select
@@ -90,21 +92,21 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
               value={props.formSeverity}
               onChange={(e) => props.onSeverityChange(e.currentTarget.value as 'low' | 'medium' | 'high')}
               data-testid="project-home-new-risk-severity"
-              aria-label="Risk severity"
+              aria-label={t('ph.risk.severity')}
             >
-              <option value="low">Low severity</option>
-              <option value="medium">Medium severity</option>
-              <option value="high">High severity</option>
+              <option value="low">{t('ph.risk.severity.low')}</option>
+              <option value="medium">{t('ph.risk.severity.medium')}</option>
+              <option value="high">{t('ph.risk.severity.high')}</option>
             </select>
           )}
           <input
             type="text"
             className="rd-input"
-            placeholder="Mitigation (optional)"
+            placeholder={t('ph.risk.mitigationPlaceholder')}
             value={props.formMitigation}
             onChange={(e) => props.onMitigationChange(e.currentTarget.value)}
             data-testid="project-home-new-risk-mitigation"
-            aria-label="Risk mitigation"
+            aria-label={t('ph.risk.mitigationLabel')}
           />
           <div className="rd-inline-form-actions">
             <Button
@@ -113,7 +115,7 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
               onClick={props.onCancel}
               data-testid="project-home-new-risk-cancel"
             >
-              Cancel
+              {t('research.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -122,13 +124,13 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
               disabled={props.formTitle.trim().length === 0}
               data-testid="project-home-new-risk-save"
             >
-              Save
+              {t('common.save')}
             </Button>
           </div>
         </div>
       )}
       {props.risks.length === 0 ? (
-        <p className="rd-dep-empty">No risks or assumptions recorded.</p>
+        <p className="rd-dep-empty">{t('ph.risk.empty')}</p>
       ) : (
         <ul className="rd-list">
           {props.risks.map((r) => (
@@ -140,13 +142,13 @@ export function RisksSection(props: RisksSectionProps): React.ReactElement {
               style={{ flexDirection: 'column', alignItems: 'flex-start' }}
             >
               <div className="rd-row" style={{ width: '100%' }}>
-                <Pill data-testid="project-home-risk-kind">{r.kind}</Pill>
-                {r.severity && <Pill data-testid="project-home-risk-severity">{r.severity}</Pill>}
+                <Pill data-testid="project-home-risk-kind">{t(`enum.riskKind.${r.kind}`)}</Pill>
+                {r.severity && <Pill data-testid="project-home-risk-severity">{t(`enum.severity.${r.severity}`)}</Pill>}
                 <span style={{ flex: 1 }}>{r.title}</span>
               </div>
               {r.body && <div className="rd-list-item-meta">{r.body}</div>}
               {r.mitigation && (
-                <div className="rd-list-item-sub">Mitigation: {r.mitigation}</div>
+                <div className="rd-list-item-sub">{t('ph.risk.mitigation', { text: r.mitigation })}</div>
               )}
             </li>
           ))}

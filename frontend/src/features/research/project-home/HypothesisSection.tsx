@@ -21,6 +21,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type {
   Hypothesis,
   HypothesisKind,
@@ -52,13 +53,14 @@ export interface HypothesisSectionProps {
 }
 
 export function HypothesisSection(props: HypothesisSectionProps): React.ReactElement {
+  const t = useT();
   return (
     <Surface
       data-testid="project-home-hypotheses"
       style={{ padding: '0.75rem', borderRadius: '0.5rem' }}
     >
       <header className="rd-row">
-        <h2 className="rd-h3">Hypotheses &amp; objectives</h2>
+        <h2 className="rd-h3">{t('ph.hyp.title')}</h2>
         <div style={{ flex: 1 }} />
         {!props.showForm && (
           <Button
@@ -66,9 +68,9 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
             size="sm"
             onClick={props.onOpen}
             data-testid="project-home-new-hypothesis"
-            aria-label="Add a hypothesis or objective"
+            aria-label={t('ph.hyp.add')}
           >
-            Add
+            {t('common.add')}
           </Button>
         )}
       </header>
@@ -79,10 +81,10 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
             value={props.formKind}
             onChange={(e) => props.onKindChange(e.currentTarget.value as HypothesisKind)}
             data-testid="project-home-new-hypothesis-kind"
-            aria-label="Hypothesis kind"
+            aria-label={t('ph.hyp.kind')}
           >
-            <option value="hypothesis">Hypothesis</option>
-            <option value="objective">Objective</option>
+            <option value="hypothesis">{t('ph.hyp.kind.hypothesis')}</option>
+            <option value="objective">{t('ph.hyp.kind.objective')}</option>
           </select>
           {props.questions.length > 0 && (
             <select
@@ -90,9 +92,9 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
               value={props.formQuestionId}
               onChange={(e) => props.onQuestionIdChange(e.currentTarget.value)}
               data-testid="project-home-new-hypothesis-question"
-              aria-label="Linked question"
+              aria-label={t('ph.hyp.question')}
             >
-              <option value="">(unlinked)</option>
+              <option value="">{t('ph.hyp.unlinked')}</option>
               {props.questions.map((q) => (
                 <option key={q.id} value={q.id}>
                   {q.question.length > 60
@@ -104,21 +106,21 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
           )}
           <textarea
             className="rd-textarea"
-            placeholder="What do you predict (or aim to do)?"
+            placeholder={t('ph.hyp.textPlaceholder')}
             value={props.formText}
             onChange={(e) => props.onTextChange(e.currentTarget.value)}
             data-testid="project-home-new-hypothesis-text"
             rows={2}
-            aria-label="Hypothesis text"
+            aria-label={t('ph.hyp.text')}
           />
           <input
             type="text"
             className="rd-input"
-            placeholder="Why this hypothesis? (optional)"
+            placeholder={t('ph.hyp.whyPlaceholder')}
             value={props.formRationale}
             onChange={(e) => props.onRationaleChange(e.currentTarget.value)}
             data-testid="project-home-new-hypothesis-rationale"
-            aria-label="Hypothesis rationale"
+            aria-label={t('ph.hyp.why')}
           />
           <div className="rd-inline-form-actions">
             <Button
@@ -127,7 +129,7 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
               onClick={props.onCancel}
               data-testid="project-home-new-hypothesis-cancel"
             >
-              Cancel
+              {t('research.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -136,13 +138,13 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
               disabled={props.formText.trim().length === 0}
               data-testid="project-home-new-hypothesis-save"
             >
-              Save
+              {t('common.save')}
             </Button>
           </div>
         </div>
       )}
       {props.hypotheses.length === 0 ? (
-        <p className="rd-dep-empty">No hypotheses or objectives yet.</p>
+        <p className="rd-dep-empty">{t('ph.hyp.empty')}</p>
       ) : (
         <ul className="rd-list">
           {props.hypotheses.map((h) => (
@@ -155,7 +157,7 @@ export function HypothesisSection(props: HypothesisSectionProps): React.ReactEle
               style={{ flexDirection: 'column', alignItems: 'flex-start' }}
             >
               <div className="rd-row" style={{ width: '100%' }}>
-                <Pill data-testid="project-home-hypothesis-kind">{h.kind}</Pill>
+                <Pill data-testid="project-home-hypothesis-kind">{t(`enum.hypothesisKind.${h.kind}`)}</Pill>
                 <span style={{ flex: 1 }}>{h.text}</span>
               </div>
               {h.rationale && <div className="rd-list-item-meta">{h.rationale}</div>}

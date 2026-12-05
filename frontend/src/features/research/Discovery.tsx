@@ -31,6 +31,7 @@ import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
+import { useT, type MessageKey } from '../../shared/i18n';
 import { useResearchDeps } from './researchContext';
 import {
   runSearch,
@@ -47,14 +48,15 @@ export interface DiscoveryProps {
   readonly onOpenLibrary: (projectId: string) => void;
 }
 
-const STRATEGY_OPTIONS: ReadonlyArray<{ value: QuerySpec['strategy']; label: string }> = [
-  { value: 'explore', label: 'Explore' },
-  { value: 'balanced', label: 'Balanced' },
-  { value: 'precise', label: 'Precise' },
-  { value: 'review', label: 'Review' },
+const STRATEGY_OPTIONS: ReadonlyArray<{ value: QuerySpec['strategy']; label: MessageKey }> = [
+  { value: 'explore', label: 'disc.strategy.explore' },
+  { value: 'balanced', label: 'disc.strategy.balanced' },
+  { value: 'precise', label: 'disc.strategy.precise' },
+  { value: 'review', label: 'disc.strategy.review' },
 ];
 
 export function Discovery(props: DiscoveryProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [project, setProject] = React.useState<ResearchProject | null>(null);
   const [question, setQuestion] = React.useState('');
@@ -138,7 +140,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
   const handleRun = async (): Promise<void> => {
     if (busy) return;
     if (!question.trim()) {
-      setError('Add a question or paste a Research Question first.');
+      setError(t('disc.needQuestion'));
       return;
     }
     setBusy(true);
@@ -172,7 +174,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
       const list = await deps.repository.listRuns({ projectId: props.projectId });
       setRuns(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Search failed.');
+      setError(err instanceof Error ? err.message : t('disc.failed'));
     } finally {
       setBusy(false);
     }
@@ -203,7 +205,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
         ...(excludeReason ? { excludeReason } : {}),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save verdict.');
+      setError(err instanceof Error ? err.message : t('disc.verdictFailed'));
     }
   };
 
@@ -214,7 +216,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
       style={{ padding: '1rem', maxWidth: 1024, margin: '0 auto' }}
     >
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Discovery</h1>
+        <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{t('disc.title')}</h1>
         <Pill data-testid="discovery-project-name">{project?.name ?? '…'}</Pill>
         <span style={{ flex: 1 }} />
         <Button
@@ -223,7 +225,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
           onClick={() => props.onClose(props.projectId)}
           data-testid="discovery-close"
         >
-          Close
+          {t('lib.close')}
         </Button>
         <Button
           variant="ghost"
@@ -231,7 +233,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
           onClick={() => props.onOpenLibrary(props.projectId)}
           data-testid="discovery-open-library"
         >
-          Open library
+          {t('disc.openLibrary')}
         </Button>
       </header>
 
@@ -245,9 +247,8 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
             fontSize: '0.85rem',
           }}
         >
-          OpenAlex is not reachable right now. You can still edit the QuerySpec and
-          re-run when the provider comes back.
-          {probe.reason ? ` Reason: ${probe.reason}` : ''}
+          {t('disc.unreachable')}
+          {probe.reason ? ` ${t('disc.reason', { reason: probe.reason })}` : ''}
         </p>
       ) : null}
 
@@ -255,13 +256,13 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
         data-testid="discovery-query-spec"
         style={{ padding: '1rem', margin: '0.5rem 0', borderRadius: '0.5rem' }}
       >
-        <h2 style={{ margin: 0, fontSize: '1rem' }}>Query</h2>
+        <h2 style={{ margin: 0, fontSize: '1rem' }}>{t('disc.query')}</h2>
         <label
           htmlFor="discovery-question"
           style={{ display: 'block', marginTop: '0.5rem' }}
         >
           <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-            Natural-language question
+            {t('disc.question')}
           </span>
           <textarea
             id="discovery-question"
@@ -284,29 +285,29 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
         <div style={{ display: 'grid', gap: '0.5rem', gridTemplateColumns: '2fr 2fr 1fr', marginTop: '0.5rem' }}>
           <label>
             <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-              Include (comma separated)
+              {t('disc.include')}
             </span>
             <Input
               data-testid="discovery-include"
               value={include}
               onChange={(e) => setInclude(e.currentTarget.value)}
-              placeholder="sleep, memory"
+              placeholder={t('disc.includePlaceholder')}
             />
           </label>
           <label>
             <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-              Exclude (comma separated)
+              {t('disc.exclude')}
             </span>
             <Input
               data-testid="discovery-exclude"
               value={exclude}
               onChange={(e) => setExclude(e.currentTarget.value)}
-              placeholder="review of reviews"
+              placeholder={t('disc.excludePlaceholder')}
             />
           </label>
           <label>
             <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-              Strategy
+              {t('disc.strategy')}
             </span>
             <select
               data-testid="discovery-strategy"
@@ -324,7 +325,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
             >
               {STRATEGY_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
@@ -338,7 +339,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
             disabled={busy}
             data-testid="discovery-run"
           >
-            {busy ? 'Running…' : 'Run / re-run'}
+            {busy ? t('disc.running') : t('disc.run')}
           </Button>
           {busy ? (
             <Button
@@ -347,7 +348,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
               onClick={handleAbort}
               data-testid="discovery-abort"
             >
-              Cancel
+              {t('research.cancel')}
             </Button>
           ) : null}
           {error ? (
@@ -364,7 +365,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
           data-testid="discovery-search-summary"
           style={{ margin: '0.5rem 0 0 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem' }}
         >
-          Search clause: <code>{buildSearchClause(buildQuerySpec()) || '(empty)'}</code>
+          {t('disc.clause')} <code>{buildSearchClause(buildQuerySpec()) || t('disc.clauseEmpty')}</code>
         </p>
       </Surface>
 
@@ -374,7 +375,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
       >
         {runs.length === 0 ? (
           <span data-testid="discovery-runs-empty" style={{ color: 'var(--color-text-secondary, #666)' }}>
-            No runs yet.
+            {t('disc.noRuns')}
           </span>
         ) : (
           runs.map((r) => (
@@ -387,7 +388,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
               data-run-id={r.id}
               data-run-status={r.status}
             >
-              Run #{r.runNumber} · {r.status} · {r.totalHits} hits
+              {t('disc.runLabel', { run: r.runNumber, status: t(`search.runStatus.${r.status}`), hits: r.totalHits })}
             </Button>
           ))
         )}
@@ -396,7 +397,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
       <section data-testid="discovery-candidates" style={{ marginTop: '0.5rem' }}>
         {candidates.length === 0 ? (
           <p data-testid="discovery-candidates-empty" style={{ color: 'var(--color-text-secondary, #666)' }}>
-            No candidates in this run.
+            {t('disc.noCandidates')}
           </p>
         ) : (
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
@@ -422,6 +423,7 @@ function CandidateRow(props: {
     excludeReason?: string,
   ) => void | Promise<void>;
 }): React.ReactElement {
+  const t = useT();
   const c = props.candidate;
   const [excludeReason, setExcludeReason] = React.useState('');
   return (
@@ -451,7 +453,7 @@ function CandidateRow(props: {
             data-testid="discovery-candidate-id"
             style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.75rem' }}
           >
-            {c.work.identifiers.doi ? `DOI: ${c.work.identifiers.doi}` : c.work.id}
+            {c.work.identifiers.doi ? t('lib.doi', { doi: c.work.identifiers.doi }) : c.work.id}
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'flex-end' }}>
@@ -463,7 +465,7 @@ function CandidateRow(props: {
             ))}
           </span>
           <span data-testid="discovery-candidate-verdict" style={{ fontSize: '0.8rem' }}>
-            Verdict: <strong>{c.verdict}</strong>
+            {t('disc.verdict')} <strong>{t(`disc.verdict.${c.verdict}`)}</strong>
           </span>
         </div>
       </div>
@@ -482,7 +484,7 @@ function CandidateRow(props: {
           data-testid="discovery-candidate-exclude-reason"
           style={{ margin: '0.5rem 0 0 0', fontSize: '0.8rem', color: 'var(--color-text-secondary, #666)' }}
         >
-          Exclude reason: {c.excludeReason}
+          {t('disc.excludeReason', { reason: c.excludeReason })}
         </p>
       ) : null}
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.5rem' }}>
@@ -492,7 +494,7 @@ function CandidateRow(props: {
           onClick={() => props.onVerdict(c, 'saved')}
           data-testid="discovery-candidate-save"
         >
-          Save
+          {t('common.save')}
         </Button>
         <Button
           variant="ghost"
@@ -500,21 +502,21 @@ function CandidateRow(props: {
           onClick={() => props.onVerdict(c, 'maybe')}
           data-testid="discovery-candidate-maybe"
         >
-          Maybe
+          {t('disc.maybe')}
         </Button>
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => props.onVerdict(c, 'excluded', excludeReason || 'no reason given')}
+          onClick={() => props.onVerdict(c, 'excluded', excludeReason || t('disc.noReason'))}
           data-testid="discovery-candidate-exclude"
         >
-          Exclude
+          {t('disc.excludeAction')}
         </Button>
         <Input
           data-testid="discovery-candidate-exclude-reason-input"
           value={excludeReason}
           onChange={(e) => setExcludeReason(e.currentTarget.value)}
-          placeholder="exclude reason (optional)"
+          placeholder={t('disc.excludeReasonPlaceholder')}
         />
         {c.verdict !== 'pending' ? (
           <Button
@@ -523,7 +525,7 @@ function CandidateRow(props: {
             onClick={() => props.onVerdict(c, 'maybe')}
             data-testid="discovery-candidate-restore"
           >
-            Restore to Maybe
+            {t('disc.restore')}
           </Button>
         ) : null}
       </div>

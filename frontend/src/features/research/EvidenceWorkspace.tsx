@@ -27,6 +27,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
+import { useT } from '../../shared/i18n';
 import { useResearchDeps } from './researchContext';
 import {
   acceptClaimDraft,
@@ -75,6 +76,7 @@ const EVIDENCE_TYPE_OPTIONS: ReadonlyArray<EvidenceType> = [
 ];
 
 export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [project, setProject] = React.useState<ResearchProject | null>(null);
   const [works, setWorks] = React.useState<readonly Work[]>([]);
@@ -160,7 +162,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
     try {
       await verifyEvidence(deps.repository, { evidenceId: e.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to verify evidence.');
+      setError(err instanceof Error ? err.message : t('ev.fail.verify'));
     } finally {
       setBusy(false);
     }
@@ -172,7 +174,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
     try {
       await rejectEvidence(deps.repository, { evidenceId: e.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reject evidence.');
+      setError(err instanceof Error ? err.message : t('ev.fail.reject'));
     } finally {
       setBusy(false);
     }
@@ -184,7 +186,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       return;
     }
     if (selected.size < 3) {
-      setError('Select at least three verified Evidence from three different Works.');
+      setError(t('ev.needThree'));
       return;
     }
     setBusy(true);
@@ -193,7 +195,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       const selectedEvidence = verified.filter((e) => selected.has(e.id));
       const uniqueWorks = new Set(selectedEvidence.map((e) => e.workId));
       if (uniqueWorks.size < 3) {
-        setError('Selected Evidence must come from at least three different Works.');
+        setError(t('ev.needWorks'));
         setBusy(false);
         return;
       }
@@ -231,7 +233,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       // AI accept path uses.
       void reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create claim.');
+      setError(err instanceof Error ? err.message : t('ev.fail.claim'));
     } finally {
       setBusy(false);
     }
@@ -240,13 +242,13 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
   const handleSuggestClaim = async (): Promise<void> => {
     if (!project) return;
     if (selected.size < 3) {
-      setError('Select at least three verified Evidence from three different Works before suggesting a Claim.');
+      setError(t('ev.needThreeAi'));
       return;
     }
     const selectedEvidence = verified.filter((e) => selected.has(e.id));
     const uniqueWorks = new Set(selectedEvidence.map((e) => e.workId));
     if (uniqueWorks.size < 3) {
-      setError('Selected Evidence must come from at least three different Works.');
+      setError(t('ev.needWorks'));
       return;
     }
     setAiBusy(true);
@@ -314,7 +316,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       setAiContext('');
       void reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to accept claim draft.');
+      setError(err instanceof Error ? err.message : t('ev.fail.accept'));
     } finally {
       setAiBusy(false);
     }
@@ -335,7 +337,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       style={{ padding: '1rem', maxWidth: 1024, margin: '0 auto' }}
     >
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Evidence &amp; Claim</h1>
+        <h1 style={{ margin: 0, fontSize: '1.25rem' }}>{t('ev.title')}</h1>
         <Pill data-testid="evidence-workspace-project-name">{project?.name ?? '…'}</Pill>
         <span style={{ flex: 1 }} />
         <Button
@@ -344,7 +346,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
           onClick={() => props.onBackToProject(props.projectId)}
           data-testid="evidence-workspace-back"
         >
-          Back to project
+          {t('src.back')}
         </Button>
       </header>
 
@@ -359,11 +361,11 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       ) : null}
 
       <section data-testid="evidence-list" style={{ marginTop: '0.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Evidence</h2>
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('ev.list')}</h2>
         {verified.length === 0 ? (
-          <div data-testid="evidence-empty-state" className="research-empty-state" role="region" aria-label="No evidence yet">
+          <div data-testid="evidence-empty-state" className="research-empty-state" role="region" aria-label={t('ev.emptyLabel')}>
             <p data-testid="evidence-empty" style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
-              No Evidence yet. Add a source and capture a passage — the Claim form unlocks once you have Evidence.
+              {t('ev.empty')}
             </p>
             <div className="research-empty-state-actions" data-testid="evidence-empty-actions">
               <Button
@@ -372,7 +374,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                 onClick={() => props.onOpenLibrary?.(props.projectId)}
                 data-testid="evidence-empty-add-sources"
               >
-                Add sources
+                {t('src.add')}
               </Button>
               <Button
                 variant="secondary"
@@ -380,7 +382,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                 onClick={() => props.onOpenLibrary?.(props.projectId)}
                 data-testid="evidence-empty-open-source"
               >
-                Open a source
+                {t('ev.openSource')}
               </Button>
             </div>
           </div>
@@ -400,7 +402,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                       checked={selected.has(e.id)}
                       onChange={() => toggleSelected(e.id)}
                       data-testid="evidence-select"
-                      aria-label="Select evidence for claim"
+                      aria-label={t('ev.select')}
                     />
                     <div style={{ flex: 1 }}>
                       <div
@@ -413,13 +415,13 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                         data-testid="evidence-interpretation"
                         style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem', marginTop: '0.25rem' }}
                       >
-                        Reading: {e.userInterpretation}
+                        {t('ev.reading', { text: e.userInterpretation })}
                       </div>
                       <div
                         data-testid="evidence-work"
                         style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.75rem' }}
                       >
-                        {worksById.get(e.workId)?.title ?? e.workId} · {e.evidenceType}
+                        {worksById.get(e.workId)?.title ?? e.workId} · {t(`enum.evidenceType.${e.evidenceType}`)}
                       </div>
                     </div>
                     <label
@@ -432,7 +434,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                         color: 'var(--color-text-secondary, #666)',
                       }}
                     >
-                      Relation
+                      {t('ev.relation')}
                       <select
                         id={`evidence-relation-${e.id}`}
                         data-testid="evidence-relation"
@@ -449,9 +451,9 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                           font: 'inherit',
                         }}
                       >
-                        <option value="supports">supports</option>
-                        <option value="contradicts">contradicts</option>
-                        <option value="qualifies">qualifies</option>
+                        <option value="supports">{t('enum.relation.supports')}</option>
+                        <option value="contradicts">{t('enum.relation.contradicts')}</option>
+                        <option value="qualifies">{t('enum.relation.qualifies')}</option>
                       </select>
                     </label>
                     <Button
@@ -460,7 +462,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                       onClick={() => props.onOpenWork({ projectId: props.projectId, workId: e.workId })}
                       data-testid="evidence-open-work"
                     >
-                      Open paper
+                      {t('ev.openPaper')}
                     </Button>
                     <Button
                       variant="ghost"
@@ -469,7 +471,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                       disabled={busy}
                       data-testid="evidence-reject"
                     >
-                      Reject
+                      {t('ev.reject')}
                     </Button>
                   </div>
                 </Surface>
@@ -493,16 +495,16 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
         data-testid="claim-creator"
         style={{ marginTop: '1.5rem' }}
       >
-        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Create Claim</h2>
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('ev.create')}</h2>
         <p
           data-testid="claim-creator-summary"
           style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}
         >
-          {selected.size} selected · {multiWorkCount} distinct works (need ≥ 3)
+          {t('ev.summary', { selected: selected.size, works: multiWorkCount })}
         </p>
         <label htmlFor="claim-title" style={{ display: 'block', marginTop: '0.5rem' }}>
           <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-            Title
+            {t('ph.task.titlePlaceholder')}
           </span>
           <input
             id="claim-title"
@@ -522,7 +524,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
         </label>
         <label htmlFor="claim-body" style={{ display: 'block', marginTop: '0.5rem' }}>
           <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-            Body
+            {t('ev.body')}
           </span>
           <textarea
             id="claim-body"
@@ -550,7 +552,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
             disabled={busy || selected.size < 3 || multiWorkCount < 3}
             data-testid="claim-create"
           >
-            Create Claim
+            {t('ev.create')}
           </Button>
         </div>
       </section>
@@ -561,18 +563,18 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
         data-testid="claim-ai-draft"
         style={{ marginTop: '1.5rem' }}
       >
-        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>AI-suggested Claim</h2>
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('ev.ai.title')}</h2>
         <p
           data-testid="claim-ai-help"
           style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}
         >
           {deps.providerRouter
-            ? 'Pick three or more verified Evidence and ask the AI for a Claim draft. The draft is never canonical until you Accept; Reject keeps the Evidence + selection intact.'
-            : 'AI is not configured in this workspace. You can still create a Claim manually above. To enable AI, sign in to a sync workspace or turn on the AI assistant.'}
+            ? t('ev.ai.help')
+            : t('ev.ai.off')}
         </p>
         <label htmlFor="claim-ai-context" style={{ display: 'block', marginTop: '0.5rem' }}>
           <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-            Context (optional)
+            {t('ev.ai.context')}
           </span>
           <textarea
             id="claim-ai-context"
@@ -581,7 +583,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
             onChange={(e) => setAiContext(e.currentTarget.value)}
             rows={2}
             disabled={!deps.providerRouter}
-            placeholder="Any extra context the AI should know about the Claim scope."
+            placeholder={t('ev.ai.contextPlaceholder')}
             style={{
               width: '100%',
               padding: '0.5rem 0.625rem',
@@ -602,7 +604,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
             disabled={!deps.providerRouter || aiBusy || selected.size < 3 || multiWorkCount < 3}
             data-testid="claim-ai-suggest"
           >
-            {aiBusy ? 'Drafting…' : 'Suggest Claim'}
+            {aiBusy ? t('ev.ai.drafting') : t('ev.ai.suggest')}
           </Button>
         </div>
         {aiFailure ? (
@@ -618,9 +620,9 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
               fontSize: '0.85rem',
             }}
           >
-            <p style={{ margin: 0 }}>AI could not draft a Claim: {aiFailure.message}</p>
+            <p style={{ margin: 0 }}>{t('ev.ai.failed', { message: aiFailure.message })}</p>
             <p style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
-              Your Evidence, selection, and focus are kept. Retry, or create the Claim manually above.
+              {t('ev.ai.kept')}
             </p>
             <Button
               variant="ghost"
@@ -630,7 +632,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
               data-testid="claim-ai-retry"
               style={{ marginTop: '0.5rem' }}
             >
-              Retry
+              {t('ev.ai.retry')}
             </Button>
           </div>
         ) : null}
@@ -648,7 +650,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
               data-testid="claim-ai-draft-scope"
               style={{ margin: 0, color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem' }}
             >
-              Draft from {selected.size} Evidence across {multiWorkCount} Works
+              {t('ev.ai.scope', { count: selected.size, works: multiWorkCount })}
             </p>
             <p
               data-testid="claim-ai-draft-provenance"
@@ -656,7 +658,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
               data-model={aiDraft.draft.provenance.model ?? ''}
               style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.75rem' }}
             >
-              via {aiDraft.draft.provenance.provider}
+              {t('ev.ai.via', { provider: aiDraft.draft.provenance.provider })}
               {aiDraft.draft.provenance.model ? ` (${aiDraft.draft.provenance.model})` : ''}
             </p>
             <p
@@ -679,7 +681,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                 disabled={aiBusy}
                 data-testid="claim-ai-accept"
               >
-                Accept
+                {t('ev.ai.accept')}
               </Button>
               <Button
                 variant="ghost"
@@ -688,7 +690,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                 disabled={aiBusy}
                 data-testid="claim-ai-reject"
               >
-                Reject
+                {t('ev.reject')}
               </Button>
             </div>
           </div>
@@ -697,10 +699,10 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       )}
 
       <section data-testid="claims-list" style={{ marginTop: '1.5rem' }}>
-        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Claims</h2>
+        <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('ev.claims')}</h2>
         {claims.length === 0 ? (
           <p data-testid="claims-empty" style={{ color: 'var(--color-text-secondary, #666)' }}>
-            No Claims yet.
+            {t('ph.lineage.claimsEmpty')}
           </p>
         ) : (
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
@@ -739,7 +741,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
                             data-relation={l.relation}
                             style={{ fontSize: '0.85rem' }}
                           >
-                            <Pill data-testid="claim-link-relation">{l.relation}</Pill>{' '}
+                            <Pill data-testid="claim-link-relation">{t(`enum.relation.${l.relation}`)}</Pill>{' '}
                             <span data-testid="claim-link-target">
                               {w?.title ?? ev?.workId ?? '?'}
                             </span>

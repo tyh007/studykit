@@ -504,9 +504,9 @@ export function CollaborationWiring(
       : async (input) => {
           await gateway.inviteMember({
             projectId: input.projectId,
-            user_id: input.userId,
+            email: input.email,
             role: input.role,
-            display_name: input.displayName,
+            ...(input.displayName ? { display_name: input.displayName } : {}),
           });
           await syncProjectMembers(input.projectId);
         },

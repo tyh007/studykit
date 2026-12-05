@@ -468,7 +468,9 @@ router.post('/projects', asyncHandler(async (req, res) => {
 // Memberships
 // ---------------------------------------------------------------------------
 
-// POST /api/collab/projects/:id/memberships — invite a user.
+// POST /api/collab/projects/:id/memberships — invite a user,
+// by `email` (v0.6) or `user_id`; `display_name` is optional
+// (defaults to the name they signed up with).
 // Only the project's `owner` may invite. The
 // role is constrained to a non-owner value
 // (the `owner` role is reserved for the
@@ -477,21 +479,29 @@ router.post('/projects', asyncHandler(async (req, res) => {
 router.post('/projects/:id/memberships', asyncHandler(async (req, res) => {
   const projectId = req.params.id;
   await requireOwner(req, projectId);
-  const { user_id, role, display_name } = req.body;
-  if (!user_id || !role || !display_name) {
-    return res.status(400).json({ error: 'user_id, role, display_name are required' });
+  const { role } = req.body;
+  // v0.6: invite by the email someone signed up with (or, as before, by user id).
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if ((!req.body.user_id && !email) || !role) {
+    return res.status(400).json({ error: 'email (or user_id) and role are required' });
   }
   if (!INVITABLE_ROLES.has(role)) {
     return res.status(400).json({ error: `role must be one of ${Array.from(INVITABLE_ROLES).join('|')}`, code: 'INVALID_ROLE' });
   }
-  // The invitee must exist. (We don't require
-  // a registration step in v0.4 Beta; the
-  // server creates the user on register. If
-  // the user does not exist, the FK fails.)
-  const userCheck = await db.query('SELECT id FROM users WHERE id = $1', [user_id]);
+  // The invitee must already have an account.
+  const userCheck = email
+    ? await db.query('SELECT id, email, display_name FROM users WHERE email = $1', [email])
+    : await db.query('SELECT id, email, display_name FROM users WHERE id = $1', [req.body.user_id]);
   if (userCheck.rows.length === 0) {
-    return res.status(400).json({ error: 'user_id does not exist', code: 'USER_NOT_FOUND' });
+    return res.status(404).json({ error: 'no account with that email', code: 'USER_NOT_FOUND' });
   }
+  const invitee = userCheck.rows[0];
+  const user_id = invitee.id;
+  if (user_id === req.user.id) {
+    return res.status(400).json({ error: 'you are already in this project', code: 'ALREADY_MEMBER' });
+  }
+  const given = typeof req.body.display_name === 'string' ? req.body.display_name.trim().slice(0, 80) : '';
+  const display_name = given || invitee.display_name || String(invitee.email || '').split('@')[0] || 'Member';
   // Idempotent: ON CONFLICT DO NOTHING + read
   // back. We use the (project_id, user_id)
   // primary key as the conflict target.

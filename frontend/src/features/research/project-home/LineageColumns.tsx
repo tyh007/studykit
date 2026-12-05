@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type { Claim, Evidence, Work } from '../../../domain/research';
 
 export interface LineageColumnsProps {
@@ -18,6 +19,7 @@ export interface LineageColumnsProps {
 }
 
 export function LineageColumns(props: LineageColumnsProps): React.ReactElement {
+  const t = useT();
   return (
     <section
       data-testid="project-home-lineage"
@@ -25,8 +27,8 @@ export function LineageColumns(props: LineageColumnsProps): React.ReactElement {
       style={{ marginTop: '0.5rem' }}
     >
       <LineageColumn
-        title="Recent Evidence"
-        emptyText="No Evidence yet."
+        title={t('ph.lineage.evidence')}
+        emptyText={t('ph.lineage.evidenceEmpty')}
         testIdPrefix="project-home-evidence"
         rows={props.recentEvidence.map((e) => ({
           id: e.id,
@@ -34,13 +36,13 @@ export function LineageColumns(props: LineageColumnsProps): React.ReactElement {
             e.exactQuote.length > 80
               ? `${e.exactQuote.slice(0, 80).trim()}…`
               : e.exactQuote,
-          secondary: `${e.evidenceType} · ${e.status} · ${props.worksById.get(e.workId)?.title ?? 'unknown'}`,
+          secondary: `${t(`enum.evidenceType.${e.evidenceType}`)} · ${t(`enum.evidenceStatus.${e.status}`)} · ${props.worksById.get(e.workId)?.title ?? t('ph.lineage.unknown')}`,
           onOpen: () => props.onOpenReader(e.workId),
         }))}
       />
       <LineageColumn
-        title="Recent Claims"
-        emptyText="No Claims yet."
+        title={t('ph.lineage.claims')}
+        emptyText={t('ph.lineage.claimsEmpty')}
         testIdPrefix="project-home-claim"
         rows={props.recentClaims.map((c) => ({
           id: c.id,

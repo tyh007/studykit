@@ -52,7 +52,7 @@ import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
 import { PaneSeparator, usePaneLayout, type PaneSpec } from '../../shared/layout';
-import { useT } from '../../shared/i18n';
+import { useT, type MessageKey } from '../../shared/i18n';
 
 /** The column of the page's excerpts beside the PDF (plan §3.5). */
 export const READER_EXCERPTS_PANE: PaneSpec = { id: 'reader.excerpts', defaultWidth: 260, min: 180, max: 520, collapsible: true };
@@ -293,15 +293,15 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
         ...(relation ? { relation } : {}),
         ...(note ? { note } : {}),
       });
-      const verb = relation === 'contradicts' ? 'against' : relation === 'qualifies' ? 'as a limit on' : 'to';
+      const page = snapshot.page + 1;
       setNotice(
         result.claim
-          ? `Excerpt from page ${snapshot.page + 1} added ${verb} “${result.claim.title}”.`
-          : `Excerpt from page ${snapshot.page + 1} saved. Connect it to a point when you’re ready.`,
+          ? t(relation === 'contradicts' ? 'reader.notice.against' : relation === 'qualifies' ? 'reader.notice.limit' : 'reader.notice.to', { page, point: result.claim.title })
+          : t('reader.notice.saved', { page }),
       );
       clearSelection();
     } catch (err) {
-      setCaptureError(err instanceof Error ? err.message : 'Couldn’t save this excerpt.');
+      setCaptureError(err instanceof Error ? err.message : t('reader.saveFailed'));
     } finally {
       setCaptureBusy(false);
     }
@@ -372,7 +372,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
         data-work-id={props.workId}
         style={{ padding: '1rem' }}
       >
-        Loading paper…
+        {t('reader.loading')}
       </div>
     );
   }
@@ -392,7 +392,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
         }}
       >
         <h1 style={{ margin: 0, fontSize: '1.1rem' }}>{work.title}</h1>
-        <Pill data-testid="research-reader-work-status">{work.readingStatus}</Pill>
+        <Pill data-testid="research-reader-work-status">{t(`enum.reading.${work.readingStatus}`)}</Pill>
         <span style={{ flex: 1 }} />
         <Button
           variant="ghost"
@@ -400,7 +400,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
           onClick={() => props.onBackToLibrary(props.projectId)}
           data-testid="research-reader-back"
         >
-          Back to library
+          {t('reader.back')}
         </Button>
         <Button
           variant="ghost"
@@ -408,7 +408,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
           onClick={() => props.onOpenEvidence(props.projectId)}
           data-testid="research-reader-open-evidence"
         >
-          Open Evidence workspace
+          {t('reader.openEvidence')}
         </Button>
       </header>
       {notice ? (
@@ -545,6 +545,7 @@ function SelectionActionBar(props: {
   readonly onPick: () => void;
   readonly onDismiss: () => void;
 }): React.ReactElement | null {
+  const t = useT();
   if (!props.rect) return null;
   const style: React.CSSProperties = {
     top: Math.max(8, props.rect.top - 44),
@@ -553,7 +554,7 @@ function SelectionActionBar(props: {
   return (
     <div
       role="toolbar"
-      aria-label="Use this passage"
+      aria-label={t('reader.bar')}
       data-testid="selection-action-bar"
       className="selection-action-bar"
       style={style}
@@ -567,7 +568,7 @@ function SelectionActionBar(props: {
         disabled={props.busy}
         data-testid="selection-action-point"
       >
-        Add to a point…
+        {t('reader.bar.point')}
       </Button>
       <Button
         variant="ghost"
@@ -576,23 +577,23 @@ function SelectionActionBar(props: {
         disabled={props.busy}
         data-testid="selection-action-save"
       >
-        Save excerpt
+        {t('reader.bar.save')}
       </Button>
       <Button
         variant="ghost"
         size="sm"
         onClick={props.onPick}
         data-testid="selection-action-evidence"
-        title="Open the full form (type, interpretation)"
+        title={t('reader.bar.detailsTitle')}
       >
-        Details…
+        {t('reader.bar.details')}
       </Button>
       <Button
         variant="ghost"
         size="sm"
         onClick={props.onDismiss}
         data-testid="selection-action-dismiss"
-        aria-label="Dismiss"
+        aria-label={t('reader.bar.dismiss')}
       >
         <CloseIcon size="sm" />
       </Button>
@@ -600,10 +601,10 @@ function SelectionActionBar(props: {
   );
 }
 
-const RELATIONS: readonly { value: ClaimEvidenceRelation; label: string }[] = [
-  { value: 'supports', label: 'Supports' },
-  { value: 'contradicts', label: 'Contradicts' },
-  { value: 'qualifies', label: 'Limits' },
+const RELATIONS: readonly { value: ClaimEvidenceRelation; label: MessageKey }[] = [
+  { value: 'supports', label: 'reader.rel.supports' },
+  { value: 'contradicts', label: 'reader.rel.contradicts' },
+  { value: 'qualifies', label: 'reader.rel.qualifies' },
 ];
 
 /**
@@ -620,6 +621,7 @@ export function PointPicker(props: {
   readonly onPick: (point: CapturePointTarget, relation: ClaimEvidenceRelation, note: string) => void;
   readonly onClose: () => void;
 }): React.ReactElement {
+  const t = useT();
   const [query, setQuery] = React.useState('');
   const [relation, setRelation] = React.useState<ClaimEvidenceRelation>('supports');
   const [note, setNote] = React.useState('');
@@ -642,7 +644,7 @@ export function PointPicker(props: {
   return (
     <div
       role="dialog"
-      aria-label="Add excerpt to a point"
+      aria-label={t('reader.pp.label')}
       data-testid="point-picker"
       className="point-picker"
       style={{ top, left }}
@@ -657,9 +659,9 @@ export function PointPicker(props: {
         {props.excerpt.length > 180 ? `${props.excerpt.slice(0, 180)}…` : props.excerpt}
       </blockquote>
       {props.truncated ? (
-        <p className="point-picker-hint">Long selection: only the first 2,000 characters are kept.</p>
+        <p className="point-picker-hint">{t('reader.pp.truncated')}</p>
       ) : null}
-      <div className="point-picker-relations" role="radiogroup" aria-label="This passage">
+      <div className="point-picker-relations" role="radiogroup" aria-label={t('reader.pp.relation')}>
         {RELATIONS.map((r) => (
           <button
             key={r.value}
@@ -670,7 +672,7 @@ export function PointPicker(props: {
             onClick={() => setRelation(r.value)}
             data-testid={`point-picker-relation-${r.value}`}
           >
-            {r.label}
+            {t(r.label)}
           </button>
         ))}
       </div>
@@ -685,8 +687,8 @@ export function PointPicker(props: {
             submitQuery();
           }
         }}
-        placeholder={props.points.length > 0 ? 'Find a point, or write a new one' : 'Write the point this passage speaks to'}
-        aria-label="Point"
+        placeholder={props.points.length > 0 ? t('reader.pp.find') : t('reader.pp.write')}
+        aria-label={t('reader.pp.point')}
         data-testid="point-picker-input"
       />
       <ul className="point-picker-list" data-testid="point-picker-list">
@@ -712,20 +714,20 @@ export function PointPicker(props: {
               onClick={submitQuery}
               data-testid="point-picker-new"
             >
-              New point: “{query.trim()}”
+              {t('reader.pp.new', { text: query.trim() })}
             </button>
           </li>
         ) : null}
         {!q && props.points.length === 0 ? (
-          <li className="point-picker-hint">Your points will appear here.</li>
+          <li className="point-picker-hint">{t('reader.pp.empty')}</li>
         ) : null}
       </ul>
       <input
         className="research-input point-picker-note"
         value={note}
         onChange={(e) => setNote(e.currentTarget.value)}
-        placeholder="Why, in your words (optional)"
-        aria-label="Why, in your words (optional)"
+        placeholder={t('reader.pp.why')}
+        aria-label={t('reader.pp.why')}
         data-testid="point-picker-note"
       />
       {props.error ? (
@@ -735,7 +737,7 @@ export function PointPicker(props: {
       ) : null}
       <div className="point-picker-footer">
         <Button variant="ghost" size="sm" onClick={props.onClose} data-testid="point-picker-cancel">
-          Cancel
+          {t('research.cancel')}
         </Button>
       </div>
     </div>
@@ -748,6 +750,7 @@ function EmptyPdfState(props: {
   readonly importing: boolean;
   readonly importError: string | null;
 }): React.ReactElement {
+  const t = useT();
   const syncOnly = props.error?.kind === 'sync-only';
   return (
     <Surface
@@ -759,8 +762,8 @@ function EmptyPdfState(props: {
         style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}
       >
         {syncOnly
-          ? 'This Work has no local PDF. The DOI match needs the sync workspace.'
-          : 'No PDF attached yet. Import a local PDF to read it and create Evidence.'}
+          ? t('reader.empty.syncOnly')
+          : t('reader.empty.noPdf')}
       </p>
       {props.error ? (
         <p
@@ -780,7 +783,7 @@ function EmptyPdfState(props: {
             disabled={props.importing}
             data-testid="research-reader-import"
           >
-            {props.importing ? 'Importing…' : 'Import PDF'}
+            {props.importing ? t('lib.importing') : t('src.importPdf')}
           </Button>
         </div>
       )}
@@ -805,6 +808,7 @@ function EvidenceDraftDrawer(props: {
   readonly excerpt: string;
   readonly onClose: () => void;
 }): React.ReactElement {
+  const t = useT();
   const deps = useResearchDeps();
   const [interpretation, setInterpretation] = React.useState('');
   const [evidenceType, setEvidenceType] = React.useState<EvidenceType>('finding');
@@ -850,7 +854,7 @@ function EvidenceDraftDrawer(props: {
       });
       setSaved(draft);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The excerpt could not be saved.');
+      setError(err instanceof Error ? err.message : t('reader.draft.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -864,7 +868,7 @@ function EvidenceDraftDrawer(props: {
       const verified = await verifyEvidence(deps.repository, { evidenceId: saved.id });
       setSaved(verified);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The excerpt could not be checked.');
+      setError(err instanceof Error ? err.message : t('reader.draft.checkFailed'));
     } finally {
       setBusy(false);
     }
@@ -874,7 +878,7 @@ function EvidenceDraftDrawer(props: {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="New excerpt"
+      aria-label={t('reader.draft.title')}
       data-testid="evidence-draft-drawer"
       style={{
         position: 'fixed',
@@ -893,19 +897,19 @@ function EvidenceDraftDrawer(props: {
         style={{ width: '100%', maxWidth: 720, padding: '1rem', borderRadius: '0.5rem 0.5rem 0 0' }}
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>New excerpt</h2>
+          <h2 style={{ margin: 0, fontSize: '1rem' }}>{t('reader.draft.title')}</h2>
           <Pill data-testid="evidence-draft-work">{props.work.title}</Pill>
           <span style={{ flex: 1 }} />
           <Button variant="ghost" size="sm" onClick={props.onClose} data-testid="evidence-draft-close">
-            Close
+            {t('lib.close')}
           </Button>
         </header>
         <p
           data-testid="evidence-draft-locator"
           style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem', margin: '0.5rem 0' }}
         >
-          Page {props.pageNumber}
-          {assetId ? '' : ' · no PDF in this workspace'}
+          {t('reader.draft.page', { page: props.pageNumber })}
+          {assetId ? '' : ` · ${t('reader.draft.noPdf')}`}
         </p>
         {!assetId ? (
           <p
@@ -913,12 +917,11 @@ function EvidenceDraftDrawer(props: {
             data-testid="evidence-draft-locator-incomplete"
             style={{ color: 'var(--color-warning, #b80)', fontSize: '0.85rem' }}
           >
-            This source has no PDF in this workspace, so the excerpt can’t point to its page.
-            Import the PDF first; until then it can be saved but not checked.
+            {t('reader.draft.incomplete')}
           </p>
         ) : null}
         <label htmlFor="evidence-draft-quote" style={{ display: 'block', marginTop: '0.5rem' }}>
-          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>Excerpt</span>
+          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('reader.draft.excerpt')}</span>
           <textarea
             id="evidence-draft-quote"
             data-testid="evidence-draft-quote"
@@ -939,7 +942,7 @@ function EvidenceDraftDrawer(props: {
         </label>
         <label htmlFor="evidence-draft-interpretation" style={{ display: 'block', marginTop: '0.5rem' }}>
           <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-            Your interpretation
+            {t('reader.draft.meaning')}
           </span>
           <textarea
             id="evidence-draft-interpretation"
@@ -947,7 +950,7 @@ function EvidenceDraftDrawer(props: {
             value={interpretation}
             onChange={(e) => setInterpretation(e.currentTarget.value)}
             rows={3}
-            placeholder="What does this passage say? In your own words."
+            placeholder={t('reader.draft.meaningPlaceholder')}
             style={{
               width: '100%',
               padding: '0.5rem 0.625rem',
@@ -961,7 +964,7 @@ function EvidenceDraftDrawer(props: {
           />
         </label>
         <label htmlFor="evidence-draft-type" style={{ display: 'block', marginTop: '0.5rem' }}>
-          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>What kind of passage</span>
+          <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t('reader.draft.kind')}</span>
           <select
             id="evidence-draft-type"
             data-testid="evidence-draft-type"
@@ -976,9 +979,9 @@ function EvidenceDraftDrawer(props: {
               font: 'inherit',
             }}
           >
-            {(['finding', 'method', 'definition', 'theory', 'limitation', 'context'] as EvidenceType[]).map((t) => (
-              <option key={t} value={t}>
-                {t.charAt(0).toUpperCase() + t.slice(1)}
+            {(['finding', 'method', 'definition', 'theory', 'limitation', 'context'] as EvidenceType[]).map((kind) => (
+              <option key={kind} value={kind}>
+                {t(`evidenceTypeLabel.${kind}`)}
               </option>
             ))}
           </select>
@@ -994,7 +997,7 @@ function EvidenceDraftDrawer(props: {
         ) : null}
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', justifyContent: 'flex-end' }}>
           <Button variant="ghost" size="sm" onClick={props.onClose} data-testid="evidence-draft-cancel">
-            Cancel
+            {t('research.cancel')}
           </Button>
           {!saved ? (
             <Button
@@ -1004,7 +1007,7 @@ function EvidenceDraftDrawer(props: {
               disabled={busy || props.excerpt.trim().length === 0}
               data-testid="evidence-draft-save"
             >
-              Save draft
+              {t('reader.draft.save')}
             </Button>
           ) : (
             <Button
@@ -1014,7 +1017,7 @@ function EvidenceDraftDrawer(props: {
               disabled={busy || !ready}
               data-testid="evidence-draft-verify"
             >
-              Check against the page
+              {t('reader.draft.check')}
             </Button>
           )}
         </div>
@@ -1024,10 +1027,10 @@ function EvidenceDraftDrawer(props: {
             style={{ margin: '0.5rem 0 0 0', color: 'var(--color-text-secondary, #666)', fontSize: '0.8rem' }}
           >
             {saved.status === 'verified'
-              ? 'Saved and checked.'
+              ? t('reader.draft.savedChecked')
               : saved.status === 'candidate'
-                ? 'Saved, not checked yet. Add what it says in your own words, then check it against the page.'
-                : `Saved (${saved.status}).`}
+                ? t('reader.draft.savedUnchecked')
+                : t('reader.draft.savedOther', { status: t(`enum.evidenceStatus.${saved.status}`) })}
           </p>
         ) : null}
       </Surface>

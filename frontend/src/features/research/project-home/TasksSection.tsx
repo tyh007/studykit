@@ -26,6 +26,7 @@ import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
+import { useT } from '../../../shared/i18n';
 import type { ResearchTask } from '../../../domain/researchDesign';
 
 export interface TaskAssigneeMember {
@@ -80,6 +81,7 @@ export interface TasksSectionProps {
 }
 
 export function TasksSection(props: TasksSectionProps): React.ReactElement {
+  const tr = useT();
   const canAssign = props.canAssign ?? false;
   const members = props.members ?? [];
   return (
@@ -88,7 +90,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
       style={{ padding: '0.75rem', borderRadius: '0.5rem' }}
     >
       <header className="rd-row">
-        <h2 className="rd-h3">Tasks</h2>
+        <h2 className="rd-h3">{tr('ph.task.title')}</h2>
         <div style={{ flex: 1 }} />
         {!props.showForm && (
           <Button
@@ -97,7 +99,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
             onClick={props.onOpen}
             data-testid="project-home-new-task"
           >
-            Create a task
+            {tr('ph.task.create')}
           </Button>
         )}
       </header>
@@ -109,29 +111,29 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
           <input
             type="text"
             className="rd-input"
-            placeholder="Title"
+            placeholder={tr('ph.task.titlePlaceholder')}
             value={props.formTitle}
             onChange={(e) => props.onTitleChange(e.currentTarget.value)}
             data-testid="project-home-new-task-title"
-            aria-label="Task title"
+            aria-label={tr('ph.task.titleLabel')}
           />
           <textarea
             className="rd-textarea"
-            placeholder="Why does this task exist?"
+            placeholder={tr('ph.task.whyPlaceholder')}
             value={props.formWhy}
             onChange={(e) => props.onWhyChange(e.currentTarget.value)}
             data-testid="project-home-new-task-why"
             rows={2}
-            aria-label="Why this task"
+            aria-label={tr('ph.task.why')}
           />
           <textarea
             className="rd-textarea"
-            placeholder="How do you know it is done?"
+            placeholder={tr('ph.task.dodPlaceholder')}
             value={props.formDod}
             onChange={(e) => props.onDodChange(e.currentTarget.value)}
             data-testid="project-home-new-task-dod"
             rows={2}
-            aria-label="Definition of done"
+            aria-label={tr('ph.task.dod')}
           />
           <div className="rd-inline-form-actions">
             <Button
@@ -140,7 +142,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
               onClick={props.onCancel}
               data-testid="project-home-new-task-cancel"
             >
-              Cancel
+              {tr('research.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -153,14 +155,14 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
               }
               data-testid="project-home-new-task-save"
             >
-              Save task
+              {tr('ph.task.save')}
             </Button>
           </div>
         </div>
       )}
       {props.tasks.length === 0 ? (
         <p data-testid="project-home-tasks-empty" className="rd-dep-empty">
-          No tasks yet. Create one above, or start from an open question.
+          {tr('ph.task.empty')}
         </p>
       ) : (
         <ul className="rd-list">
@@ -184,14 +186,14 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
                   tone={t.status === 'done' ? 'success' : t.status === 'blocked' ? 'warning' : 'neutral'}
                   data-testid="project-home-task-status"
                 >
-                  {t.status}
+                  {tr(`enum.taskStatus.${t.status}`)}
                 </Pill>
                 {t.sourceRef.kind !== 'manual' && (
-                  <Pill data-testid="project-home-task-source">from {t.sourceRef.kind}</Pill>
+                  <Pill data-testid="project-home-task-source">{tr('ph.task.from', { kind: tr(`enum.taskSource.${t.sourceRef.kind}`) })}</Pill>
                 )}
                 {t.origin.kind === 'ai-accepted' && (
                   <Pill data-testid="project-home-task-origin" tone="info">
-                    AI
+                    {tr('ph.task.ai')}
                   </Pill>
                 )}
                 {t.publishedFromScratchId && (
@@ -200,7 +202,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
                     data-scratch-id={t.publishedFromScratchId}
                     tone="info"
                   >
-                    from scratch
+                    {tr('ph.task.fromScratch')}
                   </Pill>
                 )}
                 {/* P0-5: assignee control. The
@@ -249,7 +251,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
                     }}
                   >
                     <option value="" disabled>
-                      Assign…
+                      {tr('ph.task.assign')}
                     </option>
                     {members.map((m) => (
                       <option key={m.userId} value={m.userId}>
@@ -267,7 +269,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
                       props.onUnassign?.(t.id);
                     }}
                   >
-                    Unassign
+                    {tr('ph.task.unassign')}
                   </button>
                 )}
                 {status && (
@@ -276,7 +278,7 @@ export function TasksSection(props: TasksSectionProps): React.ReactElement {
                     data-outbox-status={status}
                     tone={status === 'failed' ? 'warning' : 'neutral'}
                   >
-                    {status}
+                    {tr(`enum.outbox.${status}`)}
                   </Pill>
                 )}
               </li>

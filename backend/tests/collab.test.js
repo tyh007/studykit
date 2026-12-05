@@ -197,6 +197,46 @@ test('P0-1: POST /projects/:id/memberships allows the owner to invite, but only 
   assert.equal(bad.body.code, 'INVALID_ROLE');
 });
 
+test('v0.6: the owner invites by email; the name defaults to the one they signed up with', async () => {
+  const { mockDb, router } = makeHarness();
+  seedUsers(mockDb, [
+    { id: 'u-a', display_name: 'A' },
+    { id: 'u-b', display_name: 'Ben', email: 'ben@example.test' },
+  ]);
+  seedWorkspace(mockDb, 'u-a');
+  const app = makeMockApp();
+  app.use('/api/collab', router);
+  await postJson(app, '/api/collab/projects', {
+    id: 'p-1', name: 'P1', kind: 'empirical', owner_user_id: 'u-a',
+  }, { 'x-test-user': 'u-a' });
+
+  const invite = await postJson(app, '/api/collab/projects/p-1/memberships', {
+    email: '  Ben@Example.TEST ', role: 'editor',
+  }, { 'x-test-user': 'u-a' });
+  assert.equal(invite.status, 200);
+  assert.equal(invite.body.membership.user_id, 'u-b');
+  assert.equal(invite.body.membership.display_name, 'Ben');
+  assert.equal(invite.body.membership.role, 'editor');
+
+  const nobody = await postJson(app, '/api/collab/projects/p-1/memberships', {
+    email: 'nobody@example.test', role: 'commenter',
+  }, { 'x-test-user': 'u-a' });
+  assert.equal(nobody.status, 404);
+  assert.equal(nobody.body.code, 'USER_NOT_FOUND');
+
+  const self = await postJson(app, '/api/collab/projects/p-1/memberships', {
+    email: 'u-a@example.test', role: 'commenter',
+  }, { 'x-test-user': 'u-a' });
+  assert.equal(self.status, 400);
+  assert.equal(self.body.code, 'ALREADY_MEMBER');
+
+  // Only the owner may invite.
+  const notOwner = await postJson(app, '/api/collab/projects/p-1/memberships', {
+    email: 'u-a@example.test', role: 'commenter',
+  }, { 'x-test-user': 'u-b' });
+  assert.equal(notOwner.status, 403);
+});
+
 test('P0-1: a duplicate (project, user) invite is idempotent — no second row is created', async () => {
   const { mockDb, router } = makeHarness();
   seedUsers(mockDb, [
