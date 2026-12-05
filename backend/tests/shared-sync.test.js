@@ -350,3 +350,24 @@ test('W4: a paragraph changed meanwhile by someone else is kept aside, with the 
   const chosen = await t.push('u-own', [t.op('entity-saved', save('research/output_statement', paragraph('st1', 'u-own', { body: 'Owner version, written offline.' })), { baseVersion: String(stale.body.conflicts[0].rev) })]);
   assert.deepEqual([chosen.body.rejected, chosen.body.conflicts], [[], []]);
 });
+
+test('W5: a writing-alone area keeps who started it; a reveal is never undone; a card stays in its area', async () => {
+  const t = setup();
+  await project(t);
+  const zone = card('bg1', 'u-ed', { name: 'Methods', bounds: { x: 0, y: 0, w: 880, h: 560 }, aloneBy: 'u-ed' });
+  delete zone.text;
+  delete zone.hintRole;
+  const started = await t.push('u-ed', [t.op('entity-saved', save('board/group', zone))]);
+  assert.deepEqual(started.body.rejected, []);
+  const revealed = { ...zone, revealedAt: '2026-12-04T11:00:00.000Z' };
+  assert.deepEqual((await t.push('u-ed', [t.op('entity-saved', save('board/group', revealed))])).body.rejected, []);
+  const hidden = await t.push('u-ed', [t.op('entity-saved', save('board/group', { ...zone, revealedAt: null }))]);
+  assert.match(hidden.body.rejected[0].reason, /revealedAt cannot change once set/);
+  const taken = await t.push('u-ed', [t.op('entity-saved', save('board/group', { ...revealed, aloneBy: 'u-own' }))]);
+  assert.match(taken.body.rejected[0].reason, /aloneBy cannot change/);
+
+  const written = card('fc1', 'u-com', { aloneIn: 'bg1' });
+  assert.deepEqual((await t.push('u-com', [t.op('entity-saved', save('board/free_card', written))], 'c-com')).body.rejected, []);
+  const moved = await t.push('u-com', [t.op('entity-saved', save('board/free_card', { ...written, aloneIn: 'bg2' }))], 'c-com');
+  assert.match(moved.body.rejected[0].reason, /aloneIn cannot change/);
+});

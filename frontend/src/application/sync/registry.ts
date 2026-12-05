@@ -136,7 +136,8 @@ export const SYNC_REGISTRY: Readonly<Record<string, SyncRule>> = {
     conflict: 'locked-text',
     scope: 'container',
     write: own('board.contribute', 'board.edit'),
-    immutable: ENVELOPE_IMMUTABLE,
+    // W5: a card written in a "writing alone" area stays in it.
+    immutable: [...ENVELOPE_IMMUTABLE, 'aloneIn'],
     monotonic: [],
     maxPayloadBytes: 64 * KIB,
   },
@@ -144,8 +145,9 @@ export const SYNC_REGISTRY: Readonly<Record<string, SyncRule>> = {
     conflict: 'lww',
     scope: 'container',
     write: own('board.contribute', 'board.edit'),
-    immutable: ENVELOPE_IMMUTABLE,
-    monotonic: [],
+    // W5: who started a "writing alone" area is fixed; its reveal is one-way.
+    immutable: [...ENVELOPE_IMMUTABLE, 'aloneBy'],
+    monotonic: [{ field: 'revealedAt', kind: 'set-once' }],
     maxPayloadBytes: 16 * KIB,
   },
   'board/link': {

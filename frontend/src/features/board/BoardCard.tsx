@@ -50,6 +50,12 @@ export interface BoardCardProps {
   /** Open a writing card in place, as text or source report (W4). */
   readonly onOpenWriting?: (itemId: string, view: 'write' | 'report') => void;
   readonly names?: Readonly<Record<string, string>>;
+  /** Open a disagreement card in place (W5). */
+  readonly onOpenDisagreement?: (itemId: string) => void;
+  /** On an agenda card: the meeting is over, keep a snapshot of the board (W5). */
+  readonly onMeetingDone?: () => void;
+  /** W5: a card of mine in a writing-alone area, not yet revealed (others do not see it). */
+  readonly alone?: boolean;
 }
 
 const FREE_MARK_LABEL: Record<NonNullable<FreeCard['mark']>, MessageKey> = {
@@ -57,6 +63,7 @@ const FREE_MARK_LABEL: Record<NonNullable<FreeCard['mark']>, MessageKey> = {
   todo: 'board.card.mark.todo',
   quote: 'board.card.mark.quote',
   parked: 'board.card.mark.parked',
+  agenda: 'board.card.mark.agenda',
 };
 
 function BoardCardImpl(props: BoardCardProps): React.ReactElement {
@@ -69,7 +76,7 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
 
   return (
     <div
-      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}`}
+      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}${props.alone ? ' is-alone' : ''}`}
       data-item-id={item.id}
       data-testid="board-card"
       role="group"
@@ -90,6 +97,11 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
         ) : (
           <>
             {freeCard.mark && <p className={`board-card__kind board-card__kind--${freeCard.mark}`}>{t(FREE_MARK_LABEL[freeCard.mark])}</p>}
+            {props.alone && (
+              <p className="board-card__kind board-card__kind--alone" data-testid="board-card-alone">
+                {t('board.alone.onlyYou')}
+              </p>
+            )}
             <p className={`board-card__text${text.trim() ? '' : ' is-empty'}`}>{text.trim() ? text : t('board.card.placeholder')}</p>
             {freeCard.fromMessages && freeCard.fromMessages.length > 0 && props.onShowMessage && detail === 'full' && (
               <button
@@ -100,6 +112,17 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
                 data-testid="board-card-from"
               >
                 {t('board.card.fromConversation')}
+              </button>
+            )}
+            {freeCard.mark === 'agenda' && props.onMeetingDone && detail === 'full' && (
+              <button
+                type="button"
+                className="board-card__from"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={props.onMeetingDone}
+                data-testid="board-agenda-done"
+              >
+                {t('board.meeting.done')}
               </button>
             )}
           </>
@@ -113,6 +136,7 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
           {...(props.onShowMessage ? { onShowMessage: props.onShowMessage } : {})}
           {...(props.onOpenWriting ? { onOpenWriting: (view: 'write' | 'report') => props.onOpenWriting!(item.id, view) } : {})}
           {...(props.names ? { names: props.names } : {})}
+          {...(props.onOpenDisagreement ? { onOpenDisagreement: () => props.onOpenDisagreement!(item.id) } : {})}
         />
       )}
       {(props.discussed ?? 0) > 0 && props.onDiscuss && !reading && detail === 'full' && (

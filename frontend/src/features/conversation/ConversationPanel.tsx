@@ -49,6 +49,7 @@ import {
   type MessageDragData,
 } from '../board/boardBridge';
 import { DiscussionStatus } from './DiscussionStatus';
+import type { Clash, OpenDisagreement } from './status';
 import { SkillMenu, skillName, TIDY_CHOICE, type SkillMenuChoice } from './SkillMenu';
 import { markRead, useNotices } from './unread';
 import { mentions } from './notifications';
@@ -87,6 +88,10 @@ export interface ConversationPanelProps {
   readonly onTyping?: () => void;
   /** W3: the local user's role in the shared project; null when not shared. */
   readonly role?: string | null;
+  /** W5: the project's disagreements, for the status. */
+  readonly disagreements?: readonly OpenDisagreement[];
+  /** W5: raise a disagreement guessed from the conversation as a card. */
+  readonly onRaiseClash?: (clash: Clash) => Promise<CanvasObjectRef>;
 }
 
 const MARK_KINDS: readonly MarkKind[] = ['decision', 'question', 'todo'];
@@ -412,6 +417,8 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
           onShowCard={showCard}
           group={!solo}
           role={props.role ?? null}
+          {...(props.disagreements ? { disagreements: props.disagreements } : {})}
+          {...(props.onRaiseClash ? { onRaiseClash: props.onRaiseClash } : {})}
         />
       )}
 

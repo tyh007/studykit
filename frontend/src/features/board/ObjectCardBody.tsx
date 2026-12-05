@@ -7,7 +7,7 @@
 import React from 'react';
 import { useT, type Translate } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
-import { BOARD_REF_MIME, encodeDraggedRef, familyNames, type BoardExcerpt, type BoardOutput, type BoardPoint, type BoardSource } from './content';
+import { BOARD_REF_MIME, encodeDraggedRef, familyNames, type BoardDisagreement, type BoardExcerpt, type BoardOutput, type BoardPoint, type BoardSource } from './content';
 import { knowledgeRef } from '../../domain/canvas';
 
 export type ObjectView =
@@ -16,6 +16,7 @@ export type ObjectView =
   | { readonly kind: 'point'; readonly point: BoardPoint | null }
   | { readonly kind: 'decision'; readonly decision: BoardDecisionView | null }
   | { readonly kind: 'output'; readonly output: BoardOutput | null }
+  | { readonly kind: 'disagreement'; readonly disagreement: BoardDisagreement | null }
   | { readonly kind: 'other' };
 
 /** A decision card (plan §4.3): read from the board's own records. */
@@ -39,6 +40,8 @@ export interface ObjectCardBodyProps {
   readonly onOpenWriting?: (view: 'write' | 'report') => void;
   /** Members' names by user id. */
   readonly names?: Readonly<Record<string, string>>;
+  /** Open a disagreement in its card (W5). */
+  readonly onOpenDisagreement?: () => void;
 }
 
 /** How many tucked-in excerpts a source card lists before "and N more". */
@@ -70,12 +73,14 @@ export function objectLabel(t: Translate, view: ObjectView): string {
       return view.decision ? t('board.decision.label', { statement: view.decision.statement }) : t('board.card.gone');
     case 'output':
       return view.output ? t('board.output.label', { title: view.output.title }) : t('board.card.gone');
+    case 'disagreement':
+      return view.disagreement ? t('board.dispute.label', { question: view.disagreement.question }) : t('board.card.gone');
     default:
       return t('board.card.object');
   }
 }
 
-export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onShowMessage, onOpenWriting, names }: ObjectCardBodyProps): React.ReactElement {
+export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onShowMessage, onOpenWriting, names, onOpenDisagreement }: ObjectCardBodyProps): React.ReactElement {
   const t = useT();
   if (view.kind === 'decision') {
     // Decisions live with the board, so they never wait for research content.
@@ -220,6 +225,37 @@ export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onSho
             <button type="button" className="board-object__read" onPointerDown={(e) => e.stopPropagation()} onClick={() => onOpenWriting('report')} data-testid="board-output-report">
               <Icon name="log" size="sm" />
               <span>{t('board.output.report')}</span>
+            </button>
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (view.kind === 'disagreement') {
+    const d = view.disagreement;
+    if (!d) return <Gone />;
+    const backed = d.positions.reduce((n, p) => n + p.evidence.length, 0);
+    return (
+      <div className={`board-object board-object--disagreement${d.status === 'settled' ? ' is-settled' : ''}`} data-testid="board-disagreement">
+        <p className="board-object__kind">
+          <Icon name="people" size="sm" />
+          <span>{t('board.dispute.kind')}</span>
+          <span className="board-object__count">{d.status === 'settled' ? t('board.dispute.settled') : t('board.dispute.open')}</span>
+        </p>
+        <p className="board-object__title">{d.question}</p>
+        {d.outcome ? (
+          <p className="board-object__note">{t('board.dispute.outcome', { summary: d.outcome.summary })}</p>
+        ) : (
+          <p className="board-object__meta">
+            {[t('board.dispute.views', { count: d.positions.length }), t('board.dispute.backed', { count: backed })].join(' · ')}
+          </p>
+        )}
+        {onOpenDisagreement && (
+          <p className="board-object__actions">
+            <button type="button" className="board-object__read" onPointerDown={(e) => e.stopPropagation()} onClick={onOpenDisagreement} data-testid="board-disagreement-open">
+              <Icon name="read" size="sm" />
+              <span>{t('board.dispute.open.action')}</span>
             </button>
           </p>
         )}

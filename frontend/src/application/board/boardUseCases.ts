@@ -93,6 +93,8 @@ export interface AddFreeCardInput {
   readonly hintRole?: CognitiveRole;
   /** Defaults to shared (private in a personal container). */
   readonly visibility?: Visibility;
+  /** W5: written in this "writing alone" area (must be one, not yet revealed). */
+  readonly aloneIn?: string;
 }
 
 /** Double-click on the board: a new card with text, where you clicked. */
@@ -104,10 +106,17 @@ export async function addFreeCard(
   return deps.repository.transact(container, (tx) => {
     ensureBoardIn(tx, deps, container);
     const at = now(deps);
+    let aloneIn: string | undefined;
+    if (input.aloneIn) {
+      const zone = tx.get('group', input.aloneIn);
+      // Revealed (or gone) by the time the card was made: it is simply a card.
+      if (zone?.aloneBy && !zone.revealedAt) aloneIn = zone.id;
+    }
     const card: FreeCard = {
       ...newEntityMeta({ id: newId(deps, 'fc'), container, actor: deps.actor, now: at, visibility: input.visibility }),
       text: plainText(input.text ?? ''),
       hintRole: input.hintRole ?? 'free',
+      ...(aloneIn ? { aloneIn } : {}),
     };
     const ref = freeRef(card.id);
     const item: BoardItem = {

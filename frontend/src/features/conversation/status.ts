@@ -12,6 +12,11 @@
  *                  on the board with nothing connected to them
  *   to-dos         messages marked as a to-do, while their card is on
  *                  the board, with whom each is given to (W3)
+ *   disagreements  W5, in a group: open disagreements on the board, and
+ *                  guesses — a message disagreeing with another member's,
+ *                  each side linked to its message. "Make a disagreement
+ *                  card" raises it; "not a disagreement" stops it coming
+ *                  back
  *   off topic      W3, in a group: the last few messages share no words
  *                  with the focus (or the project question). A reminder,
  *                  never a block: "park it on the board" or "not off
@@ -22,7 +27,7 @@
  * can replace `agreementGuesses` later without changing anything else.
  */
 
-import { decisionRef, freeRef, type CanvasObjectRef } from '../../domain/canvas';
+import { decisionRef, disagreementRef, freeRef, type CanvasObjectRef } from '../../domain/canvas';
 import type { ConversationMessage, Decision, DraftCard, MessageMark } from '../../domain/conversation';
 import { readText } from '../../domain/text';
 import type { BoardState } from '../../repositories/board';
@@ -45,6 +50,26 @@ export interface TodoRow extends StatusRow {
   readonly assignee: string | null;
 }
 
+/** One side of a clash: who said what, where. */
+export interface ClashSide {
+  readonly userId: string;
+  readonly text: string;
+  readonly messageId: string;
+}
+
+/** W5: two members seem to disagree (a guess until someone raises it). */
+export interface Clash extends StatusRow {
+  readonly sides: readonly [ClashSide, ClashSide];
+}
+
+/** W5: an open disagreement, for the status (from the research store). */
+export interface OpenDisagreement {
+  readonly id: string;
+  readonly question: string;
+  readonly status: 'open' | 'settled';
+  readonly fromMessages?: readonly string[];
+}
+
 export interface OffTopic {
   /** Also the subject of the verdict that answers it. */
   readonly id: string;
@@ -63,6 +88,9 @@ export interface DiscussionStatusData {
   readonly openQuestions: readonly StatusRow[];
   readonly todos: readonly TodoRow[];
   readonly offTopic: OffTopic | null;
+  /** W5: open disagreements on the board (rows) and guessed ones (clashes); empty alone. */
+  readonly disagreements: readonly StatusRow[];
+  readonly clashes: readonly Clash[];
 }
 
 /** How many messages in a row, with nothing in common with the focus, make a reminder. */
@@ -124,6 +152,9 @@ export function offTopicGuess(state: BoardState, focus: string | null, judged: R
 
 const AGREEMENT = /(^|[\s,.!，。！])(agreed|agree|sounds good|let'?s (go with|do) (that|it)|ok,? let'?s|同意|赞成|就这么定|就这样定|定了|可以，就|没问题，就)/i;
 const QUESTION = /[?？]\s*$/;
+// English phrases need a word boundary; Chinese has no spaces, so its phrases match anywhere.
+const DISAGREEMENT =
+  /(^|[\s,.!，。！])(i disagree|disagree|i don'?t (think so|agree)|i'?m not (sure|convinced) (that|about)|that'?s not (right|true)|on the contrary|not really,)|不同意|不这么(看|认为|觉得)|不太对|我觉得不是|恰恰相反|但我觉得|可我觉得|我反对/i;
 
 export function isQuestion(text: string): boolean {
   return QUESTION.test(text.trim());
@@ -140,7 +171,9 @@ export function agreementGuesses(messages: readonly ConversationMessage[]): Seem
   const people = messages.filter((m) => m.createdBy.kind === 'user');
   for (let i = 1; i < people.length; i += 1) {
     const message = people[i]!;
-    if (!AGREEMENT.test(readText(message.body))) continue;
+    const body = readText(message.body);
+    // "I don't agree" / "不同意" contain the words for agreeing.
+    if (!AGREEMENT.test(body) || DISAGREEMENT.test(body)) continue;
     const target = message.replyTo ? people.find((m) => m.id === message.replyTo) : people[i - 1];
     if (!target || target.createdBy.userId === message.createdBy.userId || isQuestion(readText(target.body))) continue;
     out.push({
@@ -149,6 +182,35 @@ export function agreementGuesses(messages: readonly ConversationMessage[]): Seem
       messageIds: [target.id, message.id],
       card: null,
       source: { type: 'agreement' },
+    });
+  }
+  return out;
+}
+
+/**
+ * A message disagreeing with another member's message: the one it
+ * replies to, or the member message just before it. Each side keeps its
+ * message, so a disagreement card links both back.
+ */
+export function clashGuesses(messages: readonly ConversationMessage[]): Clash[] {
+  const out: Clash[] = [];
+  const people = messages.filter((m) => m.createdBy.kind === 'user');
+  for (let i = 1; i < people.length; i += 1) {
+    const message = people[i]!;
+    const body = readText(message.body);
+    if (!DISAGREEMENT.test(body)) continue;
+    const target = message.replyTo ? people.find((m) => m.id === message.replyTo) : people[i - 1];
+    if (!target || target.createdBy.userId === message.createdBy.userId) continue;
+    const said = readText(target.body);
+    out.push({
+      id: `clash:${target.id}`,
+      text: clip(said),
+      messageIds: [target.id, message.id],
+      card: null,
+      sides: [
+        { userId: target.createdBy.userId, text: clip(said, 400), messageId: target.id },
+        { userId: message.createdBy.userId, text: clip(body, 400), messageId: message.id },
+      ],
     });
   }
   return out;
@@ -163,7 +225,10 @@ function decisionRow(d: Decision): StatusRow {
   };
 }
 
-export function discussionStatus(state: BoardState, options: { readonly projectQuestion?: string; readonly group?: boolean } = {}): DiscussionStatusData {
+export function discussionStatus(
+  state: BoardState,
+  options: { readonly projectQuestion?: string; readonly group?: boolean; readonly disagreements?: readonly OpenDisagreement[] } = {},
+): DiscussionStatusData {
   const messages = state.messages;
   const answered = new Set<string>();
   for (const m of messages) {
@@ -223,8 +288,19 @@ export function discussionStatus(state: BoardState, options: { readonly projectQ
       };
     });
 
+  // W5: disagreements need two people.
+  const raised = new Set((options.disagreements ?? []).flatMap((d) => d.fromMessages ?? []));
+  const disagreements: StatusRow[] = options.group
+    ? (options.disagreements ?? [])
+        .filter((d) => d.status === 'open' && onBoard.has(`disagreement:${d.id}`))
+        .map((d) => ({ id: `disagreement:${d.id}`, text: clip(d.question), messageIds: d.fromMessages ?? [], card: disagreementRef(d.id) }))
+    : [];
+  const clashes = options.group ? clashGuesses(messages).filter((c) => !judged.has(c.id) && !c.messageIds.some((id) => raised.has(id))) : [];
+
   const focusText = state.conversation?.focus ? readText(state.conversation.focus) : null;
   return {
+    disagreements,
+    clashes,
     focus: focusText,
     focusSetBy: state.conversation?.focusSetBy?.userId ?? null,
     settled,

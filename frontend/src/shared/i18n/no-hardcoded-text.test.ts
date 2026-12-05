@@ -41,6 +41,8 @@ const MIGRATED = [
   'src/features/board/BoardGroupFrame.tsx',
   'src/features/board/RelationChooser.tsx',
   'src/features/board/BoardGapsPanel.tsx',
+  'src/features/board/DisagreementReader.tsx',
+  'src/features/board/SnapshotCompare.tsx',
   'src/features/conversation/ConversationPanel.tsx',
   'src/features/conversation/SkillMenu.tsx',
   'src/features/conversation/DiscussionStatus.tsx',

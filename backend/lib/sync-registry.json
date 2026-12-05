@@ -91,7 +91,8 @@
         "id",
         "container",
         "createdBy",
-        "createdAt"
+        "createdAt",
+        "aloneIn"
       ],
       "monotonic": [],
       "maxPayloadBytes": 65536
@@ -110,9 +111,15 @@
         "id",
         "container",
         "createdBy",
-        "createdAt"
+        "createdAt",
+        "aloneBy"
       ],
-      "monotonic": [],
+      "monotonic": [
+        {
+          "field": "revealedAt",
+          "kind": "set-once"
+        }
+      ],
       "maxPayloadBytes": 16384
     },
     "board/link": {

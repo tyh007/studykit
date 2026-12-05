@@ -385,7 +385,7 @@ async function requireOpen(repository: ResearchRepository, disagreementId: strin
 
 export async function openDisagreement(
   repository: ResearchRepository,
-  input: { projectId: string; question: string; claimId?: string | null },
+  input: { projectId: string; question: string; claimId?: string | null; fromMessages?: readonly string[] },
   deps: P5Deps,
 ): Promise<Disagreement> {
   const question = input.question.trim();
@@ -403,6 +403,7 @@ export async function openDisagreement(
     claimId: input.claimId ?? null,
     ...(pointTitle ? { pointTitle } : {}),
     question,
+    ...(input.fromMessages?.length ? { fromMessages: [...input.fromMessages] } : {}),
     status: 'open',
     createdBy: deps.userId,
     createdAt: now,
@@ -414,7 +415,7 @@ export async function openDisagreement(
 
 export async function addPosition(
   repository: ResearchRepository,
-  input: { disagreementId: string; stance: string; holder?: string },
+  input: { disagreementId: string; stance: string; holder?: string; holderId?: string; fromMessages?: readonly string[] },
   deps: P5Deps,
 ): Promise<DisagreementPosition> {
   const d = await requireOpen(repository, input.disagreementId);
@@ -429,6 +430,8 @@ export async function addPosition(
     evidenceIds: [],
     authorId: deps.userId,
     holder: input.holder?.trim() ?? '',
+    ...(input.holderId ? { holderId: input.holderId } : {}),
+    ...(input.fromMessages?.length ? { fromMessages: [...input.fromMessages] } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -489,6 +492,15 @@ export async function detachEvidence(
       updatedAt: nowIso(),
     }),
   );
+}
+
+/** W5: the decision made when a settled disagreement was turned into one. Set once. */
+export async function linkDecision(repository: ResearchRepository, input: { disagreementId: string; decisionId: string }): Promise<void> {
+  const d = await repository.getDisagreement(input.disagreementId);
+  if (!d) throw new Error(`disagreement ${input.disagreementId} not found.`);
+  if (d.status !== 'settled') throw new Error('linkDecision: settle the disagreement first.');
+  if (d.decisionId) return;
+  await repository.transact(async (tx) => tx.putDisagreement({ ...d, decisionId: input.decisionId, updatedAt: nowIso() }));
 }
 
 /**

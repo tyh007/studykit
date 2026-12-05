@@ -74,6 +74,10 @@ export interface Disagreement {
   /** P5b: the point's title when it was raised, so members without the
    *  point on their device (and the record) still know what it was about. */
   readonly pointTitle?: string;
+  /** v0.6 W5: the conversation messages it was raised from (plan §4.3). */
+  readonly fromMessages?: readonly string[];
+  /** v0.6 W5: the decision made when it was settled, if one was made. */
+  readonly decisionId?: string;
   /** Required when settled: what was decided and why. */
   readonly outcome?: {
     readonly summary: string;
@@ -101,6 +105,10 @@ export interface DisagreementPosition {
   readonly authorId: string;
   /** Who holds it, when the user records someone else's view (e.g. a supervisor). */
   readonly holder: string;
+  /** v0.6 W5: the member who holds it (a user id), when raised from the conversation. */
+  readonly holderId?: string;
+  /** v0.6 W5: the messages where this view was put. */
+  readonly fromMessages?: readonly string[];
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -167,6 +175,8 @@ export function isDisagreement(value: unknown): value is Disagreement {
   if (!(str(v.id) && str(v.projectId) && str(v.createdBy) && iso(v.createdAt) && iso(v.updatedAt))) return false;
   if (v.claimId !== null && !str(v.claimId)) return false;
   if (v.pointTitle !== undefined && typeof v.pointTitle !== 'string') return false;
+  if (!messageIds(v.fromMessages)) return false;
+  if (v.decisionId !== undefined && !str(v.decisionId)) return false;
   if (typeof v.question !== 'string' || !v.question.trim()) return false;
   if (v.status !== 'open' && v.status !== 'settled') return false;
   if (v.status === 'settled') {
@@ -194,9 +204,15 @@ export function isDisagreementPosition(value: unknown): value is DisagreementPos
     (v.citations === undefined || (Array.isArray(v.citations) && v.citations.every(isCitation))) &&
     str(v.authorId) &&
     typeof v.holder === 'string' &&
+    (v.holderId === undefined || str(v.holderId)) &&
+    messageIds(v.fromMessages) &&
     iso(v.createdAt) &&
     iso(v.updatedAt)
   );
+}
+
+function messageIds(v: unknown): boolean {
+  return v === undefined || (Array.isArray(v) && v.length <= 200 && v.every(str));
 }
 
 function isCitation(v: unknown): v is PositionCitation {

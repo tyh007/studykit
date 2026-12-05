@@ -23,6 +23,9 @@ import { useBoardResearchContent } from './boardResearchContent';
 import { useBoardRepository } from './boardWiring';
 import { conversationIdFor } from '../../domain/conversation';
 import { sendTyping, useProjectRoom } from './realtime';
+import { hideUnrevealed } from '../../application/board/aloneZones';
+import { raiseFromClash } from '../../application/board/disagreementCards';
+import type { Clash } from '../../features/conversation/status';
 
 export interface ConversationAsideProps {
   readonly projectId: string;
@@ -76,7 +79,26 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
   const load = useBoardState(props.deps, props.container);
   const content = useBoardResearchContent(props.projectId);
   const { router, ai } = useAiAvailability();
-  const state = load.status === 'ready' ? load.state : null;
+  const { repository: research } = useResearchDeps();
+  const me = props.deps.actor.userId;
+  // W5: others' cards in an unrevealed "writing alone" area are not shown, nor given to the AI.
+  const state = React.useMemo(() => (load.status === 'ready' ? hideUnrevealed(load.state, me).state : null), [load, me]);
+  const disagreements = React.useMemo(
+    () => [...(content.disagreementsById?.values() ?? [])].map((d) => ({ id: d.id, question: d.question, status: d.status, ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}) })),
+    [content.disagreementsById],
+  );
+  const names = props.names;
+  const projectIdForRaise = props.projectId;
+  const onRaiseClash = React.useCallback(
+    async (clash: Clash): Promise<CanvasObjectRef> =>
+      (
+        await raiseFromClash(
+          { board: props.deps, container: props.container, research, projectId: projectIdForRaise },
+          { clash, names: names ?? {}, at: { inbox: 'other', name: t('conversation.inbox') } },
+        )
+      ).card,
+    [props.deps, props.container, research, projectIdForRaise, names, t],
+  );
   // W3: who is here and who is typing, from the real-time channel.
   const room = useProjectRoom(props.projectId);
   const conversationId = conversationIdFor(props.container);
@@ -91,6 +113,12 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
         if (!card) return null;
         const text = readText(card.text);
         return { label: text.split('\n')[0]?.slice(0, 80) || t('conversation.card.free'), text: `Card: ${text}` };
+      }
+      if (ref.kind === 'disagreement') {
+        const d = content.disagreementsById?.get(ref.id);
+        if (!d) return null;
+        const views = d.positions.map((p) => `- ${p.holder ? `${p.holder}: ` : ''}${p.stance}`).join('\n');
+        return { label: d.question.slice(0, 80), text: `Disagreement (${d.status}): ${d.question}${views ? `\n${views}` : ''}${d.outcome ? `\nOutcome: ${d.outcome.summary}` : ''}` };
       }
       if (ref.kind === 'decision') {
         const decision = state?.decisions.find((d) => d.id === ref.id);
@@ -141,6 +169,8 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
       typing={typing}
       onTyping={onTyping}
       role={props.role ?? null}
+      disagreements={disagreements}
+      onRaiseClash={onRaiseClash}
       {...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {})}
       onClose={props.onClose}
       onOpenBoard={props.onOpenBoard}

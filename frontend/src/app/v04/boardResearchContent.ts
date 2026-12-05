@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { Claim, ClaimEvidenceLink, Evidence, Work } from '../../domain/research';
-import type { Disagreement } from '../../domain/brainstorm';
+import type { Disagreement, DisagreementPosition } from '../../domain/brainstorm';
 import { knowledgeRef } from '../../domain/canvas';
 import { buildArgument, type ArgumentCite } from '../../application/research/argument';
 import type { ResearchRepository } from '../../application/research/researchRepository';
@@ -17,6 +17,7 @@ import type { StatementCitation } from '../../domain/citation';
 import { stableSectionOrder } from '../../domain/output';
 import {
   EMPTY_BOARD_CONTENT,
+  type BoardDisagreement,
   type BoardOutput,
   type BoardArgumentCite,
   type BoardArgumentPoint,
@@ -126,6 +127,42 @@ export function buildBoardOutputs(input: BoardWritingInput): Map<string, BoardOu
   return out;
 }
 
+/** Disagreements as their cards show them (W5). */
+export function buildBoardDisagreements(disagreements: readonly Disagreement[], positions: readonly DisagreementPosition[]): Map<string, BoardDisagreement> {
+  const byDisagreement = new Map<string, DisagreementPosition[]>();
+  for (const p of [...positions].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
+    byDisagreement.set(p.disagreementId, [...(byDisagreement.get(p.disagreementId) ?? []), p]);
+  }
+  const out = new Map<string, BoardDisagreement>();
+  for (const d of disagreements) {
+    out.set(d.id, {
+      id: d.id,
+      question: d.question,
+      ...(d.pointTitle ? { pointTitle: d.pointTitle } : {}),
+      claimId: d.claimId,
+      status: d.status,
+      createdBy: d.createdBy,
+      createdAt: d.createdAt,
+      ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}),
+      ...(d.outcome ? { outcome: d.outcome } : {}),
+      ...(d.decisionId ? { decisionId: d.decisionId } : {}),
+      positions: (byDisagreement.get(d.id) ?? []).map((p) => ({
+        id: p.id,
+        stance: p.stance,
+        holder: p.holder,
+        ...(p.holderId ? { holderId: p.holderId } : {}),
+        authorId: p.authorId,
+        ...(p.fromMessages ? { fromMessages: p.fromMessages } : {}),
+        evidence: p.evidenceIds.map((id) => {
+          const c = p.citations?.find((x) => x.evidenceId === id);
+          return { evidenceId: id, quote: c?.quote ?? '', source: c?.source ?? '', ...(c?.pageNumber ? { page: c.pageNumber } : {}) };
+        }),
+      })),
+    });
+  }
+  return out;
+}
+
 export function buildBoardContent(
   works: readonly Work[],
   evidence: readonly Evidence[],
@@ -133,6 +170,7 @@ export function buildBoardContent(
   links: readonly ClaimEvidenceLink[] = [],
   disagreements: readonly Disagreement[] = [],
   writing?: BoardWritingInput,
+  positions?: readonly DisagreementPosition[],
 ): BoardContent {
   const sources: BoardSource[] = works
     .map((w) => ({
@@ -153,6 +191,7 @@ export function buildBoardContent(
       quote: e.exactQuote.trim(),
       note: e.userInterpretation.trim(),
       ...(e.locator.pageNumber !== undefined ? { page: e.locator.pageNumber } : {}),
+      verified: e.status === 'verified',
       createdAt: e.createdAt,
       start: e.locator.start ?? 0,
     }))
@@ -180,6 +219,7 @@ export function buildBoardContent(
     gaps: buildResearchGaps(argument, excerpts, links, disagreements),
     relations: links.map((l) => ({ id: l.id, pointId: l.claimId, excerptId: l.evidenceId, relation: l.relation })),
     ...(writing ? { outputsById: buildBoardOutputs(writing) } : {}),
+    ...(positions ? { disagreementsById: buildBoardDisagreements(disagreements, positions) } : {}),
   };
 }
 
@@ -195,8 +235,11 @@ async function readContent(repository: ResearchRepository, projectId: string): P
     repository.listStatementSupports({ projectId }),
     repository.listStatementCitations({ projectId }),
   ]);
-  const sections = (await Promise.all(outputs.map((o) => repository.listOutputSections({ outputId: o.id })))).flat();
-  return buildBoardContent(works, evidence, claims, links, disagreements, { outputs, sections, statements, supports, citations });
+  const [sections, positions] = await Promise.all([
+    Promise.all(outputs.map((o) => repository.listOutputSections({ outputId: o.id }))).then((x) => x.flat()),
+    disagreements.length > 0 ? repository.listDisagreementPositions({ projectId }) : Promise.resolve([]),
+  ]);
+  return buildBoardContent(works, evidence, claims, links, disagreements, { outputs, sections, statements, supports, citations }, positions);
 }
 
 /** Live board content for a project; re-read after every research commit. */

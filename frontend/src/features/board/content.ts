@@ -30,6 +30,8 @@ export interface BoardExcerpt {
   readonly note: string;
   /** 1-based page, when the excerpt has one. */
   readonly page?: number;
+  /** Checked against the source (only checked excerpts can back a view in a disagreement). */
+  readonly verified?: boolean;
 }
 
 export interface BoardPoint {
@@ -105,6 +107,34 @@ export interface BoardGap {
   readonly title: string;
 }
 
+/** A disagreement as its card shows it (plan §4.3, W5). */
+export interface BoardDisagreement {
+  readonly id: string;
+  readonly question: string;
+  /** The point it is about, if any. */
+  readonly pointTitle?: string;
+  readonly claimId: string | null;
+  readonly status: 'open' | 'settled';
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly fromMessages?: readonly string[];
+  readonly positions: readonly BoardDisagreementPosition[];
+  readonly outcome?: { readonly summary: string; readonly positionId: string | null; readonly settledBy: string; readonly settledAt: string };
+  readonly decisionId?: string;
+}
+
+export interface BoardDisagreementPosition {
+  readonly id: string;
+  readonly stance: string;
+  /** Who holds it: a member's id when known, else the name written down. */
+  readonly holderId?: string;
+  readonly holder: string;
+  readonly authorId: string;
+  readonly fromMessages?: readonly string[];
+  /** The checked excerpts behind it, as copied when attached (kept even if the excerpt goes). */
+  readonly evidence: readonly { readonly evidenceId: string; readonly quote: string; readonly source: string; readonly page?: number }[];
+}
+
 export interface BoardContent {
   /** False until the first read finishes; cards show nothing rather than "gone". */
   readonly loaded: boolean;
@@ -117,6 +147,8 @@ export interface BoardContent {
   readonly pointsById: ReadonlyMap<string, BoardPoint>;
   /** The project's writing (W4); absent where there is none to show. */
   readonly outputsById?: ReadonlyMap<string, BoardOutput>;
+  /** The project's disagreements (W5), for disagreement cards and the status. */
+  readonly disagreementsById?: ReadonlyMap<string, BoardDisagreement>;
   /**
    * The argument, for the outline lens (plan §3.4): every point of the
    * project in argument order, with its four slots. Its order is the
@@ -200,6 +232,9 @@ export interface CardWriterProps {
 /** Card size while writing: a wide page, so a paragraph and its sources fit side by side. */
 export const WRITING_CARD_SIZE = { w: 920, h: 880 } as const;
 export const OUTPUT_CARD_SIZE = { w: 300, h: 190 } as const;
+/** W5: a disagreement card, and opened in place. */
+export const DISAGREEMENT_CARD_SIZE = { w: 300, h: 200 } as const;
+export const DISAGREEMENT_OPEN_SIZE = { w: 720, h: 760 } as const;
 
 /** Card size while reading, in board units: a page at 100% plus the reader's bars. */
 export const READING_CARD_SIZE = { w: 700, h: 860 } as const;
@@ -268,6 +303,30 @@ export interface BoardActions {
   readonly writeFromPoints?: (pointIds: readonly string[]) => Promise<string>;
   /** Members' names by user id, for who looks after what (W4). */
   readonly names?: Readonly<Record<string, string>>;
+  /** W5: other members share the project (writing-alone areas, disagreements from the conversation). */
+  readonly group?: boolean;
+  /** W5: disagreement cards: open, add views, back them, settle. Absent: cards are read only. */
+  readonly disagreements?: DisagreementOps;
+}
+
+/** W5: what the board may do with disagreements (kept in the research store, plan §4.3). */
+export interface DisagreementOps {
+  /** May open and settle disagreements (owner, editor). */
+  readonly canManage: boolean;
+  /** May add views and back them (owner, editor, commenter). */
+  readonly canContribute: boolean;
+  raise(input: { readonly question: string; readonly claimId?: string | null; readonly at: { readonly x: number; readonly y: number } }): Promise<CanvasObjectRef>;
+  addPosition(input: { readonly disagreementId: string; readonly stance: string; readonly holderId: string | null }): Promise<void>;
+  attach(input: { readonly disagreementId: string; readonly positionId: string; readonly evidenceId: string }): Promise<void>;
+  detach(input: { readonly disagreementId: string; readonly positionId: string; readonly evidenceId: string }): Promise<void>;
+  settle(input: {
+    readonly disagreementId: string;
+    readonly summary: string;
+    readonly positionId: string | null;
+    /** Also make a decision card from it. */
+    readonly decide: boolean;
+    readonly at: { readonly x: number; readonly y: number };
+  }): Promise<void>;
 }
 
 export function sourceRef(workId: string): CanvasObjectRef {

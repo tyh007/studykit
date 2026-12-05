@@ -49,6 +49,7 @@ import {
 } from '../../application/board/boardUseCases';
 import { itemIdFor, type BoardGroup, type BoardItem, type BoardLens, type BoardLink, type BoardViewport, type Bounds, type FreeCard } from '../../domain/board';
 import { readText } from '../../domain/text';
+import type { MessageKey } from '../../shared/i18n';
 import { containerKey, type EntityContainer } from '../../domain/entityMeta';
 import { quoteToBoard } from '../../application/conversation/conversationUseCases';
 import {
@@ -73,6 +74,8 @@ import {
   EXCERPT_CARD_SIZE,
   OUTPUT_CARD_SIZE,
   WRITING_CARD_SIZE,
+  DISAGREEMENT_CARD_SIZE,
+  DISAGREEMENT_OPEN_SIZE,
   readingCardSize,
   READING_MARGIN,
   READING_BOTTOM_RESERVE,
@@ -81,6 +84,7 @@ import {
   decodeDraggedRef,
   type BoardActions,
   type BoardContent,
+  type BoardGap,
   type CardWriterProps,
   type BoardRelateProblem,
   type BoardRelation,
@@ -90,7 +94,13 @@ import { pairKey, relationIdOfLine, relationLineId, relationPair, relationsByPai
 import { RELATION_LABEL, RelationChooser, RelationNotice } from './RelationChooser';
 import { BoardGapsPanel, GAP_LABEL } from './BoardGapsPanel';
 import { boardGaps } from './gaps';
-import { knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
+import { decisionRef, disagreementRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
+import { aloneZoneAt, ALONE_ZONE_SIZE, hideUnrevealed, isUnrevealed, revealZone, startAloneZone, type ZoneTallies } from '../../application/board/aloneZones';
+import { describeBoardCards, lastSnapshot, momentNow, takeSnapshot, type DescribeCard } from '../../application/board/snapshots';
+import { addAgendaCard, agendaText, AGENDA_CARD_SIZE, buildMeetingAgenda, type AgendaSectionKind } from '../../application/board/meetingAgenda';
+import { discussionStatus } from '../conversation/status';
+import { DisagreementReader } from './DisagreementReader';
+import { SnapshotCompare } from './SnapshotCompare';
 import { createSpatialIndex } from './spatialIndex';
 import { useBoardState } from './useBoardState';
 import {
@@ -161,10 +171,12 @@ function sizeFor(ref: CanvasObjectRef): { w: number; h: number } {
   if (ref.kind === 'knowledge' && ref.objectKind === 'source') return { ...SOURCE_CARD_SIZE };
   if (ref.kind === 'knowledge' && ref.objectKind === 'output') return { ...OUTPUT_CARD_SIZE };
   if (ref.kind === 'knowledge' && ref.objectKind === 'evidence') return { ...EXCERPT_CARD_SIZE };
+  if (ref.kind === 'disagreement') return { ...DISAGREEMENT_CARD_SIZE };
   return { ...DEFAULT_CARD_SIZE };
 }
 
 function objectViewFor(ref: CanvasObjectRef, content: BoardContent): ObjectView | null {
+  if (ref.kind === 'disagreement') return { kind: 'disagreement', disagreement: content.disagreementsById?.get(ref.id) ?? null };
   if (ref.kind !== 'knowledge') return null;
   switch (ref.objectKind) {
     case 'source':
@@ -219,9 +231,39 @@ interface Preview {
   readonly group?: { readonly id: string; readonly bounds: Bounds };
 }
 
+const NO_TALLIES: ZoneTallies = new Map();
+
+const AGENDA_HEADING: Record<AgendaSectionKind, MessageKey> = {
+  disagreements: 'board.meeting.section.disagreements',
+  questions: 'board.meeting.section.questions',
+  decided: 'board.meeting.section.decided',
+  overturned: 'board.meeting.section.overturned',
+  todos: 'board.meeting.section.todos',
+  gaps: 'board.meeting.section.gaps',
+};
+
+/**
+ * What the research still lacks, for the agenda: one line a card with
+ * every kind of gap it has. Open questions and disagreements have
+ * sections of their own.
+ */
+function agendaGaps(gaps: readonly BoardGap[], t: ReturnType<typeof useT>): string[] {
+  const byTitle = new Map<string, BoardGap['kind'][]>();
+  for (const g of gaps) {
+    if (g.kind === 'open-question' || g.kind === 'open-disagreement') continue;
+    const kinds = byTitle.get(g.title) ?? [];
+    if (!kinds.includes(g.kind)) kinds.push(g.kind);
+    byTitle.set(g.title, kinds);
+  }
+  return [...byTitle].map(([title, kinds]) => t('board.meeting.gapLine', { title, kinds: kinds.map((k) => t(GAP_LABEL[k])).join(t('board.meeting.gapJoin')) }));
+}
+
 export function BoardView({ deps, container, content, actions }: BoardViewProps): React.ReactElement {
   const t = useT();
   const load = useBoardState(deps, container);
+  const me = deps.actor.userId;
+  // W5: others' cards in an unrevealed "writing alone" area are not shown, only counted.
+  const seen = React.useMemo(() => (load.status === 'ready' ? hideUnrevealed(load.state, me) : null), [load, me]);
   if (load.status === 'loading') {
     return (
       <p className="board-status sk-delayed-fallback" role="status">
@@ -236,7 +278,7 @@ export function BoardView({ deps, container, content, actions }: BoardViewProps)
       </p>
     );
   }
-  return <BoardSurface deps={deps} container={container} state={load.state} content={content} actions={actions} />;
+  return <BoardSurface deps={deps} container={container} state={seen?.state ?? load.state} tallies={seen?.tallies ?? NO_TALLIES} content={content} actions={actions} />;
 }
 
 function errorText(error: unknown): string {
@@ -253,7 +295,8 @@ function BoardSurface({
   state,
   content = EMPTY_BOARD_CONTENT,
   actions = {},
-}: BoardViewProps & { state: BoardState }): React.ReactElement {
+  tallies,
+}: BoardViewProps & { state: BoardState; tallies: ZoneTallies }): React.ReactElement {
   const t = useT();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState<Size>(FALLBACK_SIZE);
@@ -278,6 +321,8 @@ function BoardSurface({
 
   const viewportRef = React.useRef(viewport);
   viewportRef.current = viewport;
+  const stateRef = React.useRef(state);
+  stateRef.current = state;
   const sizeRef = React.useRef(size);
   sizeRef.current = size;
 
@@ -351,8 +396,10 @@ function BoardSurface({
    * writing shown as text or as its source report (W4). Not saved: reading
    * and writing are a moment, not a layout.
    */
-  const [reading, setReading] = React.useState<{ readonly itemId: string; readonly page: number; readonly count: number; readonly mode?: 'read' | CardWriterProps['view'] } | null>(null);
+  const [reading, setReading] = React.useState<{ readonly itemId: string; readonly page: number; readonly count: number; readonly mode?: 'read' | CardWriterProps['view'] | 'dispute' } | null>(null);
   const writingMode = reading?.mode === 'write' || reading?.mode === 'report' ? reading.mode : null;
+  /** W5: a disagreement open in its card. */
+  const disputeOpen = reading?.mode === 'dispute';
 
   /** Reading order for Tab: top to bottom, then left to right. */
   const readingOrder = React.useMemo(
@@ -556,8 +603,14 @@ function BoardSurface({
   const typedAhead = React.useRef<string | null>(null);
   const createCardAt = React.useCallback(async (at: Point) => {
     typedAhead.current = '';
+    const zone = aloneZoneAt(stateRef.current.groups, at);
     const created = await run(
-      addFreeCard(deps, container, { x: Math.round(at.x - DEFAULT_CARD_SIZE.w / 2), y: Math.round(at.y - DEFAULT_CARD_SIZE.h / 2) }),
+      addFreeCard(deps, container, {
+        x: Math.round(at.x - DEFAULT_CARD_SIZE.w / 2),
+        y: Math.round(at.y - DEFAULT_CARD_SIZE.h / 2),
+        // W5: written in a writing-alone area, it stays the author's until the reveal.
+        ...(zone ? { aloneIn: zone.id } : {}),
+      }),
     );
     const early = typedAhead.current ?? '';
     typedAhead.current = null;
@@ -659,6 +712,22 @@ function BoardSurface({
     });
     return true;
   }, [itemsById, renderWriter, select]);
+
+  /** Open a disagreement in its card (W5), at 100%, its top in view. */
+  const startDispute = React.useCallback((itemId: string) => {
+    const item = itemsById.get(itemId);
+    if (!item) return false;
+    setEditingId(null);
+    select([itemId], false);
+    setReading({ itemId, page: 1, count: 0, mode: 'dispute' });
+    const s = sizeRef.current;
+    setLocalViewport((v) => {
+      const atFull = zoomAt(v, { x: s.width / 2, y: s.height / 2 }, 1);
+      const card = { x: item.x, y: item.y, ...readingCardSize(s, READING_MARGIN, DISAGREEMENT_OPEN_SIZE) };
+      return { ...revealBounds(atFull, s, card, READING_MARGIN), y: card.y - READING_MARGIN };
+    });
+    return true;
+  }, [itemsById, select]);
 
   const setWritingView = React.useCallback((view: CardWriterProps['view']) => {
     setReading((prev) => (prev && prev.mode && prev.mode !== 'read' ? { ...prev, mode: view } : prev));
@@ -808,6 +877,12 @@ function BoardSurface({
 
   const removeSelected = React.useCallback(() => {
     if (selectedGroup) {
+      const zone = groupsById.get(selectedGroup);
+      // Removing an unrevealed area would show its cards: only whoever started it may.
+      if (zone && isUnrevealed(zone) && zone.aloneBy !== deps.actor.userId) {
+        setNotice({ text: t('board.alone.cannotRemove') });
+        return;
+      }
       void run(removeGroup(deps, container, selectedGroup)).then(() => setAnnouncement(t('board.announce.groupRemoved')));
       setSelectedGroup(null);
       return;
@@ -926,6 +1001,123 @@ function BoardSurface({
       setWritingUp(false);
     }
   }, [writeFromPoints, selectedPoints, writingUp, selection, itemsById, run, container, placeRef, t]);
+
+  // ---- W5: writing alone, disagreements, meetings ------------------------------------
+
+  const viewCentre = React.useCallback((): Point => {
+    const s = sizeRef.current;
+    return screenToBoard(viewportRef.current, { x: s.width / 2, y: s.height / 2 });
+  }, []);
+
+  const startZone = React.useCallback(async () => {
+    const c = viewCentre();
+    const group = await run(
+      startAloneZone(deps, container, {
+        name: t('board.alone.name'),
+        bounds: { x: Math.round(c.x - ALONE_ZONE_SIZE.w / 2), y: Math.round(c.y - ALONE_ZONE_SIZE.h / 2), ...ALONE_ZONE_SIZE },
+      }),
+    );
+    if (group) setAnnouncement(t('board.alone.started'));
+  }, [deps, container, run, t, viewCentre]);
+
+  const onReveal = React.useCallback((groupId: string) => {
+    void run(revealZone(deps, container, groupId)).then((g) => g && setAnnouncement(t('board.alone.revealedNow')));
+  }, [deps, container, run, t]);
+
+  /** What each card says, for snapshots and comparisons. */
+  const describeCard = React.useMemo<DescribeCard>(
+    () =>
+      describeBoardCards(state, (ref) => {
+        if (ref.kind === 'disagreement') {
+          const d = content.disagreementsById?.get(ref.id);
+          return d ? { title: d.question, state: d.status } : null;
+        }
+        if (ref.kind !== 'knowledge') return null;
+        switch (ref.objectKind) {
+          case 'claim': {
+            const p = content.pointsById.get(ref.id);
+            return p ? { title: p.title } : null;
+          }
+          case 'evidence': {
+            const e = content.excerptsById.get(ref.id);
+            return e ? { title: e.quote || e.note } : null;
+          }
+          case 'source': {
+            const src = content.sourcesById.get(ref.id);
+            return src ? { title: src.title } : null;
+          }
+          case 'output': {
+            const o = content.outputsById?.get(ref.id);
+            return o ? { title: o.title } : null;
+          }
+          default:
+            return null;
+        }
+      }),
+    [state, content],
+  );
+
+  const disagreementOps = actions.disagreements;
+  const raiseDispute = React.useCallback(async () => {
+    if (!disagreementOps || selection.size !== 1) return;
+    const item = itemsById.get([...selection][0]!);
+    if (!item) return;
+    const free = item.ref.kind === 'free' ? freeById.get(item.ref.id) : undefined;
+    const point = item.ref.kind === 'knowledge' && item.ref.objectKind === 'claim' ? content.pointsById.get(item.ref.id) : undefined;
+    const question = point ? t('board.dispute.aboutQuestion', { point: point.title }) : free ? readText(free.text).trim() : '';
+    if (!question) return;
+    const ref = await run(
+      disagreementOps.raise({ question, ...(point ? { claimId: point.id } : {}), at: { x: item.x + item.w + 48, y: item.y } }),
+    );
+    if (ref) {
+      openWhenPlacedDispute.current = itemIdFor(container, ref);
+      setAnnouncement(t('board.dispute.raised'));
+    }
+  }, [disagreementOps, selection, itemsById, freeById, content.pointsById, run, container, t]);
+  /** A disagreement just raised opens once its card arrives. */
+  const openWhenPlacedDispute = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    const id = openWhenPlacedDispute.current;
+    if (id && itemsById.has(id)) {
+      openWhenPlacedDispute.current = null;
+      startDispute(id);
+    }
+  }, [itemsById, startDispute]);
+
+  const makeAgenda = React.useCallback(async () => {
+    const open = [...(content.disagreementsById?.values() ?? [])].filter((d) => d.status === 'open');
+    const status = discussionStatus(state, {
+      group: Boolean(actions.group),
+      disagreements: open.map((d) => ({ id: d.id, question: d.question, status: d.status, ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}) })),
+    });
+    const last = lastSnapshot(state);
+    const agenda = buildMeetingAgenda({
+      status,
+      openDisagreements: open,
+      decisions: state.decisions,
+      lastMeeting: last,
+      gaps: agendaGaps(content.gaps ?? [], t),
+    });
+    const text = agendaText(agenda, {
+      title: t('board.meeting.title', { date: new Date().toLocaleDateString() }),
+      since: (label) => (label ? t('board.meeting.since', { label }) : t('board.meeting.first')),
+      heading: (kind) => t(AGENDA_HEADING[kind]),
+      more: (count) => t('board.meeting.more', { count }),
+      nothing: t('board.meeting.nothing'),
+    });
+    const c = viewCentre();
+    const created = await run(addAgendaCard(deps, container, { text, at: { x: Math.round(c.x - AGENDA_CARD_SIZE.w / 2), y: Math.round(c.y - AGENDA_CARD_SIZE.h / 2) } }));
+    if (!created) return;
+    select([created.item.id], false);
+    setAnnouncement(t('board.meeting.agendaMade'));
+  }, [content, state, actions.group, t, viewCentre, run, deps, container, select]);
+
+  const meetingDone = React.useCallback(() => {
+    const label = t('board.meeting.snapshotLabel', { date: new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) });
+    void run(takeSnapshot(deps, container, { label, describe: describeCard })).then((snap) => snap && setNotice({ text: t('board.meeting.saved', { label }) }));
+  }, [t, run, deps, container, describeCard]);
+
+  const [comparing, setComparing] = React.useState(false);
 
   const onRenameGroup = React.useCallback((groupId: string, name: string) => {
     void run(renameGroup(deps, container, groupId, name));
@@ -1203,6 +1395,7 @@ function BoardSurface({
     }
     if (view.kind === 'excerpt' && view.excerpt && view.source?.readable) readSource(view.source.id, view.excerpt.page);
     if (view.kind === 'output' && view.output) startWriting(item.id, 'write');
+    if (view.kind === 'disagreement' && view.disagreement) startDispute(item.id);
   };
 
   const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -1444,6 +1637,13 @@ function BoardSurface({
     items.push(command('new-card', 'add', t('board.add'), createCardInView, t('board.palette.keyEnter')));
     items.push(command('group', 'group', t(selection.size > 0 ? 'board.group.wrap' : 'board.group.new'), () => void createGroup(), SHORTCUT_GROUP));
     if (writeFromPoints && selectedPoints.length > 0) items.push(command('write-up', 'pen', t('board.output.writeUp', { count: selectedPoints.length }), () => void writeUp()));
+    if (actions.group) items.push(command('alone-zone', 'pen', t('board.alone.start'), () => void startZone()));
+    if (disagreementOps?.canManage && selection.size === 1) {
+      const only = itemsById.get([...selection][0]!);
+      if (only && (only.ref.kind === 'free' || (only.ref.kind === 'knowledge' && only.ref.objectKind === 'claim'))) {
+        items.push(command('dispute', 'people', t('board.dispute.raise'), () => void raiseDispute()));
+      }
+    }
     if (state.items.length > 0) items.push(command('fit', 'fit', t('board.zoom.fit'), fitAll, SHORTCUT_FIT));
     items.push(command('zoom-reset', 'zoomIn', t('board.zoom.reset'), resetZoom, SHORTCUT_ZOOM_RESET));
     items.push(
@@ -1460,6 +1660,10 @@ function BoardSurface({
     if (lens !== 'board') items.push(command('lens-board', 'board', t('board.lens.toBoard'), () => switchLens('board')));
     if (lens !== 'outline') items.push(command('lens-outline', 'outline', t('board.lens.toOutline'), () => switchLens('outline')));
     if (lens !== 'gaps') items.push(command('lens-gaps', 'gap', t('board.lens.toGaps'), () => switchLens('gaps')));
+    // Meetings: the agenda, a snapshot at the end, and what changed since one.
+    items.push(command('agenda', 'task', t('board.meeting.agenda'), () => void makeAgenda()));
+    items.push(command('snapshot', 'save', t('board.meeting.snapshot'), meetingDone));
+    if (state.snapshots.length > 0) items.push(command('compare', 'restore', t('board.compare.open'), () => setComparing(true)));
     // Going to a card, placing one or a view command happens on the surface: leave the outline first.
     const stays = new Set(['lens-board', 'lens-outline', 'lens-gaps', 'drawer', 'add-sources', 'ask', 'export']);
     return items.map((item) =>
@@ -1473,7 +1677,7 @@ function BoardSurface({
             },
           },
     );
-  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp]);
+  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length]);
 
   // ---- Outline lens ------------------------------------------------------------------------
 
@@ -1543,8 +1747,8 @@ function BoardSurface({
       if (e.key === 'Escape') {
         e.preventDefault();
         stopReading();
-      } else if (writingMode) {
-        // A piece of writing has no pages: its own keys are its own.
+      } else if (writingMode || disputeOpen) {
+        // A piece of writing or a disagreement has no pages: its own keys are its own.
       } else if (e.target === e.currentTarget && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
         e.preventDefault();
         turnPage(reading.page - 1);
@@ -1696,10 +1900,11 @@ function BoardSurface({
 
   const readingSize = readingCardSize(size);
   const writingSize = readingCardSize(size, READING_MARGIN, WRITING_CARD_SIZE);
+  const disputeSize = readingCardSize(size, READING_MARGIN, DISAGREEMENT_OPEN_SIZE);
   const offsetOf = (id: string) => (preview.offset?.ids.has(id) ? preview.offset : null);
   const shownBounds = (item: BoardItem): Bounds => {
     const o = offsetOf(item.id);
-    const s = reading?.itemId === item.id ? (writingMode ? writingSize : readingSize) : preview.size?.id === item.id ? preview.size : null;
+    const s = reading?.itemId === item.id ? (writingMode ? writingSize : disputeOpen ? disputeSize : readingSize) : preview.size?.id === item.id ? preview.size : null;
     return { x: item.x + (o?.dx ?? 0), y: item.y + (o?.dy ?? 0), w: s?.w ?? item.w, h: s?.h ?? item.h };
   };
 
@@ -1708,6 +1913,20 @@ function BoardSurface({
   const shownItems = state.items.filter((i) => nearby.has(i.id) || offsetOf(i.id) || i.id === editingId || i.id === reading?.itemId);
   const detail = viewport.zoom < COMPACT_ZOOM ? 'compact' : 'full';
   const single = selection.size === 1 ? [...selection][0]! : null;
+
+  const zoneView = (group: BoardGroup) => {
+    const counts = tallies.get(group.id);
+    let others = 0;
+    for (const [user, n] of counts ?? []) if (user !== deps.actor.userId) others += n;
+    return {
+      revealed: Boolean(group.revealedAt),
+      mine: counts?.get(deps.actor.userId) ?? 0,
+      others,
+      starter: group.aloneBy === deps.actor.userId ? t('conversation.author.you') : actions.names?.[group.aloneBy!] ?? t('board.dispute.someone'),
+      canReveal: group.aloneBy === deps.actor.userId,
+    };
+  };
+  const openZones = new Set(state.groups.filter(isUnrevealed).map((g) => g.id));
 
   const shownGroups = state.groups.flatMap((group) => {
     const bounds = preview.group?.id === group.id ? preview.group.bounds : group.bounds;
@@ -1842,6 +2061,7 @@ function BoardSurface({
               {...(renamingGroup === group.id && groupDraft !== undefined ? { draft: groupDraft } : {})}
               onRename={onRenameGroup}
               onRenameEnd={onRenameGroupEnd}
+              {...(group.aloneBy ? { zone: zoneView(group), onReveal } : {})}
             />
           ))}
           <svg className="board__links" aria-hidden={linkLines.length + relationLines.length === 0}>
@@ -1899,8 +2119,29 @@ function BoardSurface({
                 {...(openSource || renderReader ? { onOpenSource: readSource } : {})}
                 {...(renderWriter ? { onOpenWriting: openWriting } : {})}
                 {...(actions.names ? { names: actions.names } : {})}
+                onOpenDisagreement={startDispute}
+                {...(item.ref.kind === 'free' && freeById.get(item.ref.id)?.mark === 'agenda' ? { onMeetingDone: meetingDone } : {})}
+                {...(item.ref.kind === 'free' && openZones.has(freeById.get(item.ref.id)?.aloneIn ?? '') ? { alone: true } : {})}
                 reader={
-                  reading?.itemId === item.id && writingMode && renderWriter && item.ref.kind === 'knowledge'
+                  reading?.itemId === item.id && disputeOpen && item.ref.kind === 'disagreement'
+                    ? (
+                        <DisagreementReader
+                          disagreement={content.disagreementsById?.get(item.ref.id) ?? null}
+                          content={content}
+                          names={actions.names ?? {}}
+                          me={deps.actor.userId}
+                          {...(disagreementOps ? { ops: disagreementOps } : {})}
+                          decisionAt={{ x: item.x + disputeSize.w + 48, y: item.y }}
+                          onClose={stopReading}
+                          {...(openSource || renderReader ? { onOpenSource: readSource } : {})}
+                          onShowMessage={showMessage}
+                          onShowDecision={(id) => {
+                            stopReading();
+                            showRef(decisionRef(id));
+                          }}
+                        />
+                      )
+                    : reading?.itemId === item.id && writingMode && renderWriter && item.ref.kind === 'knowledge'
                     ? renderWriter({ outputId: item.ref.id, view: writingMode, onView: setWritingView, onClose: stopReading, ...(openSource || renderReader ? { onOpenSource: readSource } : {}) })
                     : reading?.itemId === item.id && renderReader && item.ref.kind === 'knowledge'
                     ? renderReader({
@@ -1942,6 +2183,16 @@ function BoardSurface({
           </p>
         )}
       </div>
+      {comparing && (
+        <SnapshotCompare
+          snapshots={state.snapshots}
+          now={momentNow(state, describeCard)}
+          decisions={state.decisions}
+          onBoard={(ref) => itemsById.has(itemIdFor(container, ref))}
+          onShowCard={(ref) => void showRef(ref)}
+          onClose={() => setComparing(false)}
+        />
+      )}
       {lens === 'gaps' && (
         <BoardGapsPanel
           loaded={content.loaded}

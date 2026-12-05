@@ -773,3 +773,11 @@ button.conversation-chip:hover {
 .conversation-toggle__count--notice {
   font-weight: 700;
 }
+
+/* W5: a guessed disagreement, both sides. */
+.status__clash {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 100%;
+}

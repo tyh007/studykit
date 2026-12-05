@@ -22,7 +22,7 @@ import type { CanvasObjectRef } from '../../domain/canvas';
 import type { EntityContainer } from '../../domain/entityMeta';
 import type { BoardState } from '../../repositories/board';
 import { useT } from '../../shared/i18n';
-import { discussionStatus, type SeemsSettled, type StatusRow, type TodoRow } from './status';
+import { discussionStatus, type Clash, type OpenDisagreement, type SeemsSettled, type StatusRow, type TodoRow } from './status';
 
 export interface DiscussionStatusProps {
   readonly deps: ConversationDeps;
@@ -36,6 +36,10 @@ export interface DiscussionStatusProps {
   readonly group?: boolean;
   /** The local user's role in the shared project; null when not shared. */
   readonly role?: string | null;
+  /** W5: the project's disagreements (open ones on the board are listed). */
+  readonly disagreements?: readonly OpenDisagreement[];
+  /** W5: raise a guessed disagreement as a card; absent where that cannot be done. */
+  readonly onRaiseClash?: (clash: Clash) => Promise<CanvasObjectRef>;
 }
 
 const COLLAPSED_KEY = 'studykit.conversation.statusCollapsed';
@@ -44,8 +48,13 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
   const t = useT();
   const { deps, container } = props;
   const status = React.useMemo(
-    () => discussionStatus(props.state, { projectQuestion: props.projectQuestion, group: Boolean(props.group) }),
-    [props.state, props.projectQuestion, props.group],
+    () =>
+      discussionStatus(props.state, {
+        projectQuestion: props.projectQuestion,
+        group: Boolean(props.group),
+        ...(props.disagreements ? { disagreements: props.disagreements } : {}),
+      }),
+    [props.state, props.projectQuestion, props.group, props.disagreements],
   );
   const [collapsed, setCollapsed] = React.useState(() => {
     try {
@@ -112,6 +121,15 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
         ? dismissDraft(deps, container, { messageId: row.source.messageId, draftId: row.source.draftId })
         : answerJudgement(deps, container, { subject: row.id, verdict: 'not-settled', messageIds: row.messageIds }),
     );
+
+  // W5: opening a disagreement is for those who run them (owner, editor), as on the server.
+  const mayRaise = Boolean(props.onRaiseClash) && (!props.role || roleCan(props.role, 'board.edit'));
+  const raise = (clash: Clash): void =>
+    run(async () => {
+      const card = await props.onRaiseClash!(clash);
+      props.onShowCard(card);
+    });
+  const notAClash = (clash: Clash): void => run(() => answerJudgement(deps, container, { subject: clash.id, verdict: 'dismissed', messageIds: clash.messageIds }));
 
   const focusText = status.focus ?? (props.projectQuestion ? t('status.focus.project', { question: props.projectQuestion }) : null);
   const setter = status.focusSetBy && status.focusSetBy !== deps.actor.userId ? props.names[status.focusSetBy] : null;
@@ -224,6 +242,46 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
                   </span>
                 </li>
               ))}
+            </StatusGroup>
+          )}
+
+          {props.group && (status.disagreements.length > 0 || status.clashes.length > 0) && (
+            <StatusGroup title={t('status.disagreements')} hint={status.clashes.length > 0 ? t('status.clashRule') : undefined} testId="status-disagreements" kind="disagreements">
+              {[
+                ...status.disagreements.map((row) => (
+                  <li key={row.id} className="status__row">
+                    {rowText(row)}
+                    {sourceLink(row)}
+                  </li>
+                )),
+                ...status.clashes.map((clash) => (
+                  <li key={clash.id} className="status__row status__row--guess" data-testid="status-clash">
+                    <span className="status__clash">
+                      {clash.sides.map((side) => (
+                        <button
+                          key={side.messageId}
+                          type="button"
+                          className="status__text status__text--link"
+                          onClick={() => props.onShowMessage(side.messageId)}
+                          data-testid="status-clash-side"
+                        >
+                          {t('status.clash.side', { name: memberName(side.userId), text: side.text })}
+                        </button>
+                      ))}
+                    </span>
+                    <span className="status__actions">
+                      {mayRaise && (
+                        <button type="button" className="conversation-button conversation-button--primary" onClick={() => raise(clash)} data-testid="status-raise">
+                          {t('status.clash.raise')}
+                        </button>
+                      )}
+                      <button type="button" className="conversation-button" onClick={() => notAClash(clash)} data-testid="status-not-clash">
+                        {t('status.clash.dismiss')}
+                      </button>
+                    </span>
+                  </li>
+                )),
+              ]}
             </StatusGroup>
           )}
 

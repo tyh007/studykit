@@ -13,7 +13,7 @@
  */
 
 import { itemIdFor, type BoardGroup, type BoardItem, type Bounds, type FreeCard } from '../../domain/board';
-import { decisionRef, freeRef, type CanvasObjectRef, type CognitiveRole } from '../../domain/canvas';
+import { decisionRef, disagreementRef, freeRef, type CanvasObjectRef, type CognitiveRole } from '../../domain/canvas';
 import {
   conversationIdFor,
   type AiAnswer,
@@ -536,19 +536,58 @@ export async function undoDraftOutcome(deps: ConversationDeps, container: Entity
 export async function confirmDecision(
   deps: ConversationDeps,
   container: EntityContainer,
-  input: { readonly statement: string; readonly messageIds: readonly string[]; readonly subject?: string; readonly at: Spot },
+  input: {
+    readonly statement: string;
+    readonly messageIds: readonly string[];
+    readonly subject?: string;
+    readonly at: Spot;
+    /** W5: cards it rests on too, e.g. the disagreement it settles. */
+    readonly cards?: readonly CanvasObjectRef[];
+    /** W5: who took part, besides the authors of `messageIds`. */
+    readonly participants?: readonly string[];
+  },
 ): Promise<Decision> {
   requirePerson(deps.actor);
   return deps.repository.transact(container, (tx) => {
     const stamp = now(deps);
-    const participants = input.messageIds
-      .map((id) => tx.get('message', id)?.createdBy)
-      .filter((a): a is Actor => a?.kind === 'user')
-      .map((a) => a.userId);
-    const decision = decisionIn(tx, deps, container, { statement: input.statement, reasons: input.messageIds.map((id) => ({ type: 'message', id })), participants }, stamp);
+    const participants = [
+      ...new Set([
+        ...input.messageIds
+          .map((id) => tx.get('message', id)?.createdBy)
+          .filter((a): a is Actor => a?.kind === 'user')
+          .map((a) => a.userId),
+        ...(input.participants ?? []),
+      ]),
+    ];
+    const reasons: DecisionReason[] = [...input.messageIds.map((id) => ({ type: 'message' as const, id })), ...(input.cards ?? []).map((ref) => ({ type: 'card' as const, ref }))];
+    const decision = decisionIn(tx, deps, container, { statement: input.statement, reasons, participants }, stamp);
     placeIn(tx, deps, container, decisionRef(decision.id), resolveSpot(tx, deps, container, input.at, stamp), stamp);
     if (input.subject) saveVerdict(tx, deps, container, { subject: input.subject, verdict: 'confirmed', messageIds: input.messageIds }, stamp);
     return decision;
+  });
+}
+
+/**
+ * W5: a disagreement (kept in the research store) as a card on the
+ * board. From the discussion status, the guess it came from is answered
+ * so it is not raised again.
+ */
+export async function placeDisagreement(
+  deps: ConversationDeps,
+  container: EntityContainer,
+  input: { readonly disagreementId: string; readonly at: Spot; readonly subject?: string; readonly messageIds?: readonly string[] },
+): Promise<CanvasObjectRef> {
+  requirePerson(deps.actor);
+  return deps.repository.transact(container, (tx) => {
+    const stamp = now(deps);
+    const ref = disagreementRef(input.disagreementId);
+    if (!tx.get('item', itemIdFor(container, ref))) {
+      const item = placeIn(tx, deps, container, ref, resolveSpot(tx, deps, container, input.at, stamp), stamp);
+      // Room for the question and how many views and excerpts it has.
+      tx.save('item', { ...item, h: Math.max(item.h, 200) });
+    }
+    if (input.subject) saveVerdict(tx, deps, container, { subject: input.subject, verdict: 'confirmed', messageIds: input.messageIds ?? [] }, stamp);
+    return ref;
   });
 }
 

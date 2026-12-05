@@ -72,15 +72,17 @@ export { KNOWLEDGE_OBJECT_KINDS } from './repository';
 export type CanvasObjectRef =
   | { readonly kind: 'free'; readonly id: string }
   | { readonly kind: 'knowledge'; readonly id: string; readonly objectKind: KnowledgeObjectKind }
-  | { readonly kind: 'decision'; readonly id: string };
+  | { readonly kind: 'decision'; readonly id: string }
+  /** v0.6 W5: a disagreement (`research/disagreement`, plan §4.3) as a card. */
+  | { readonly kind: 'disagreement'; readonly id: string };
 
-export const CANVAS_OBJECT_REF_KINDS = ['free', 'knowledge', 'decision'] as const;
+export const CANVAS_OBJECT_REF_KINDS = ['free', 'knowledge', 'decision', 'disagreement'] as const;
 export type CanvasObjectRefKind = (typeof CANVAS_OBJECT_REF_KINDS)[number];
 
 export function isCanvasObjectRef(value: unknown): value is CanvasObjectRef {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
-  if (v.kind === 'free' || v.kind === 'decision') return typeof v.id === 'string' && v.id.length > 0;
+  if (v.kind === 'free' || v.kind === 'decision' || v.kind === 'disagreement') return typeof v.id === 'string' && v.id.length > 0;
   if (v.kind === 'knowledge') {
     if (typeof v.id !== 'string' || v.id.length === 0) return false;
     if (typeof v.objectKind !== 'string') return false;
@@ -105,6 +107,11 @@ export function freeRef(id: string): CanvasObjectRef {
 /** A decision card (plan §4.3). Only the v0.6 board shows decisions. */
 export function decisionRef(id: string): CanvasObjectRef {
   return { kind: 'decision', id };
+}
+
+/** A disagreement card (plan §4.3, W5). */
+export function disagreementRef(id: string): CanvasObjectRef {
+  return { kind: 'disagreement', id };
 }
 
 export function knowledgeRef(
@@ -469,6 +476,7 @@ export function parseRefKey(key: string): CanvasObjectRef | null {
   const id = key.slice(idx + 1);
   if (kind === 'free') return freeRef(id);
   if (kind === 'decision') return decisionRef(id);
+  if (kind === 'disagreement') return disagreementRef(id);
   if (kind === 'knowledge') {
     // Object kind is not recoverable from the key alone.
     // The summary map is the source of truth.
@@ -485,6 +493,7 @@ export function sameRef(a: CanvasObjectRef, b: CanvasObjectRef): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'free' && b.kind === 'free') return a.id === b.id;
   if (a.kind === 'decision' && b.kind === 'decision') return a.id === b.id;
+  if (a.kind === 'disagreement' && b.kind === 'disagreement') return a.id === b.id;
   if (a.kind === 'knowledge' && b.kind === 'knowledge') {
     return a.id === b.id && a.objectKind === b.objectKind;
   }

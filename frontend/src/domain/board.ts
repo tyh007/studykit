@@ -13,6 +13,10 @@
  *              points at a real research link or disagreement
  *   snapshot   positions saved at a meeting, for "what changed since"
  *
+ * v0.6 W5: a group can be a "writing alone" area (plan §5): cards
+ * written in it are shown only to their author, with how many the
+ * others wrote, until the person who started it reveals them all.
+ *
  * Position is never meaning: moving a card changes nothing about what
  * it is or what it supports.
  *
@@ -103,14 +107,30 @@ export interface FreeCard extends EntityMeta {
    */
   readonly fromMessages?: readonly string[];
   /** For a card that came from marking a message: question or to-do. */
-  readonly mark?: 'question' | 'todo' | 'quote' | 'parked';
+  readonly mark?: FreeCardMark;
   /** v0.6 W3: for a to-do, the member it is given to (a user id). */
   readonly assignee?: string;
+  /**
+   * v0.6 W5: written in a "writing alone" area (the group's id). Until
+   * the area is revealed only its author sees it. Fixed when written.
+   */
+  readonly aloneIn?: string;
 }
+
+/** What a free card was made as: from a message, or a meeting agenda (W5). */
+export const FREE_CARD_MARKS = ['question', 'todo', 'quote', 'parked', 'agenda'] as const;
+export type FreeCardMark = (typeof FREE_CARD_MARKS)[number];
 
 export interface BoardGroup extends EntityMeta {
   readonly name: string;
   readonly bounds: Bounds;
+  /**
+   * v0.6 W5: a "writing alone" area, started by this member, who alone
+   * reveals it. Set when the group is made; never changed.
+   */
+  readonly aloneBy?: string;
+  /** When the area was revealed. One-way. */
+  readonly revealedAt?: string;
 }
 
 export const BOARD_LINK_STYLES = ['line', 'arrow', 'dashed'] as const;
@@ -137,6 +157,10 @@ export interface SnapshotPosition {
   readonly ref: CanvasObjectRef;
   readonly x: number;
   readonly y: number;
+  /** v0.6 W5: what the card said then, so a comparison reads in words. */
+  readonly title?: string;
+  /** v0.6 W5: e.g. a disagreement's 'open' / 'settled', a decision's status. */
+  readonly state?: string;
 }
 
 /**
@@ -303,7 +327,8 @@ const VALIDATORS: { [T in BoardEntityType]: (v: Record<string, unknown>) => stri
     ) {
       problems.push('fromMessages must be a list of message ids');
     }
-    if (v.mark !== undefined && !['question', 'todo', 'quote', 'parked'].includes(v.mark as string)) problems.push('mark is not known');
+    if (v.mark !== undefined && !(FREE_CARD_MARKS as readonly unknown[]).includes(v.mark)) problems.push('mark is not known');
+    if (v.aloneIn !== undefined && !(typeof v.aloneIn === 'string' && v.aloneIn.length > 0 && v.aloneIn.length <= 200)) problems.push('aloneIn must be a group id');
     if (v.assignee !== undefined && !(typeof v.assignee === 'string' && v.assignee.length > 0 && v.assignee.length <= 200)) problems.push('assignee must be a user id');
     return problems;
   },
@@ -311,6 +336,9 @@ const VALIDATORS: { [T in BoardEntityType]: (v: Record<string, unknown>) => stri
     const problems: string[] = [];
     if (!name(v.name)) problems.push('name is too long or missing');
     problems.push(...boundsProblems(v.bounds, 'bounds'));
+    if (v.aloneBy !== undefined && !(typeof v.aloneBy === 'string' && v.aloneBy.length > 0 && v.aloneBy.length <= 200)) problems.push('aloneBy must be a user id');
+    if (v.revealedAt !== undefined && !(typeof v.revealedAt === 'string' && !Number.isNaN(Date.parse(v.revealedAt)))) problems.push('revealedAt is not a date');
+    if (v.revealedAt !== undefined && v.aloneBy === undefined) problems.push('only a writing-alone area is revealed');
     return problems;
   },
   link(v) {
@@ -334,7 +362,13 @@ const VALIDATORS: { [T in BoardEntityType]: (v: Record<string, unknown>) => stri
       problems.push(`items must be a list of at most ${MAX_SNAPSHOT_ITEMS}`);
     } else if (!v.items.every((p: unknown) => {
       const pos = (p ?? {}) as Record<string, unknown>;
-      return isCanvasObjectRef(pos.ref) && finite(pos.x) && finite(pos.y);
+      return (
+        isCanvasObjectRef(pos.ref) &&
+        finite(pos.x) &&
+        finite(pos.y) &&
+        (pos.title === undefined || (typeof pos.title === 'string' && pos.title.length <= 300)) &&
+        (pos.state === undefined || (typeof pos.state === 'string' && pos.state.length <= 40))
+      );
     })) {
       problems.push('every snapshot position needs a ref and finite x, y');
     }

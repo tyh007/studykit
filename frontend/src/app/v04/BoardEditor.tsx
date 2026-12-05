@@ -26,6 +26,10 @@ import { useThinkingCollab } from '../../features/research/thinkingCollab';
 import { composeFromPoints } from '../../application/output/writingUseCases';
 import { sectionTask } from '../../application/conversation/conversationUseCases';
 import type { WritingCollab } from '../../features/writing/collab';
+import type { DisagreementOps } from '../../features/board/content';
+import { raiseDisagreement, settleWithDecision, type DisagreementCardDeps } from '../../application/board/disagreementCards';
+import { addPosition, attachEvidence, detachEvidence } from '../../application/research/brainstorm';
+import { roleCan } from '../../application/sync/registry';
 
 /** Projects whose old canvases and brainstorms were already looked at this session. */
 const migrated = new Set<string>();
@@ -56,8 +60,8 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   const repository = useBoardRepository();
   const userId = useCurrentUserId();
   const people = useThinkingCollab();
-  const latest = React.useRef({ onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people });
-  latest.current = { onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people };
+  const latest = React.useRef({ onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people, content });
+  latest.current = { onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people, content };
   const names = people.memberNames;
   const role = people.role ?? null;
   const hasFull = Boolean(onOpenOutput);
@@ -111,6 +115,45 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         return output.id;
       },
       names,
+      // W5: shared with others: writing-alone areas, disagreements from the conversation.
+      group: Boolean(role),
+      disagreements: (() => {
+        const cardDeps = (): DisagreementCardDeps => {
+          const board = latest.current.boardRepository;
+          if (!board) throw new Error('board storage is not ready');
+          return { board: { repository: board, actor: userActor(latest.current.userId) }, container: projectContainer(null, projectId), research: research.repository, projectId };
+        };
+        const me = () => ({ userId: latest.current.userId });
+        const ops: DisagreementOps = {
+          // As the server allows: owners and editors open and settle; commenters add and back their own views.
+          canManage: !role || roleCan(role, 'board.edit'),
+          canContribute: !role || roleCan(role, 'board.contribute'),
+          raise: async (input) => (await raiseDisagreement(cardDeps(), { question: input.question, claimId: input.claimId ?? null, at: input.at })).card,
+          addPosition: async (input) => {
+            const holder = input.holderId && input.holderId !== latest.current.userId ? names[input.holderId] ?? '' : '';
+            await addPosition(
+              research.repository,
+              { disagreementId: input.disagreementId, stance: input.stance, holder, ...(input.holderId ? { holderId: input.holderId } : {}) },
+              me(),
+            );
+          },
+          attach: (input) => attachEvidence(research.repository, input),
+          detach: (input) => detachEvidence(research.repository, input),
+          settle: async (input) => {
+            const d = latest.current.content.disagreementsById?.get(input.disagreementId);
+            await settleWithDecision(cardDeps(), {
+              disagreementId: input.disagreementId,
+              summary: input.summary,
+              positionId: input.positionId,
+              decide: input.decide,
+              messageIds: [...(d?.fromMessages ?? []), ...(d?.positions.flatMap((p) => p.fromMessages ?? []) ?? [])],
+              participants: d?.positions.flatMap((p) => (p.holderId ? [p.holderId] : [])) ?? [],
+              at: input.at,
+            });
+          },
+        };
+        return ops;
+      })(),
       renderWriter: (writer: CardWriterProps) => {
         // A section given to someone becomes their to-do on this board.
         const ownerSet: NonNullable<WritingCollab['ownerSet']> = (input) => {

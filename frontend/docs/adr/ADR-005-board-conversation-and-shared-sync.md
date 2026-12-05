@@ -282,6 +282,21 @@ Not yet done from the W3 row: a manual two-person test in two real browsers, and
 
 Not yet done from the W4 row: the manual two-browser acceptance run.
 
+### W5 group features: delivered 2026-12-04, with these refinements
+
+| ADR / plan text | As built | Why |
+|---|---|---|
+| Plan §5 "writing alone" areas | A `board/group` with `aloneBy` (immutable) and `revealedAt` (set-once); a card written in it carries `FreeCard.aloneIn` (immutable). Cards sync like any other; `hideUnrevealed(state, me)` leaves other members' cards out of the board, the AI context, the status and snapshots, and counts them per member | As in P5b brainwriting: the aim is to think before seeing others' ideas, not secrecy, so no server-side filtering. |
+| Who reveals | The board offers reveal (and removing the area before the reveal) only to the member who started it; the server checks `board.edit` on the group, not the starter | The server rules are per type and role; an editor can still tidy a stale area. Set-once keeps any reveal final. |
+| §4 disagreement entity | No new board type: a disagreement card is the ref kind `disagreement` pointing at the P5a record, synced by the legacy thinking sync with its rules (creator fixed, a settled disagreement never reopens, managers are owner and editor). New optional fields: `Disagreement.fromMessages`, `decisionId`; `Position.holderId`, `fromMessages` | Reuses checked rules and history instead of a second copy of the same record; the Rust IPC validates entity types, not ref kinds, so the desktop needed no change. |
+| Plan §4.6 status "disagreements" block | Open disagreements on the board, plus guesses from the group conversation: a message in disagreeing words paired with the message it replies to (or the previous member message). "Make a disagreement card" saves verdict `confirmed`; "Not a disagreement" saves `dismissed` | Phrase matching, like the agreement guess; a model can replace `clashGuesses` later without other changes. Only owners and editors raise one, as on the server. |
+| Settling | Settling can also make a decision card whose reasons are the disagreement card and the messages its views came from; participants are the members who held views; the disagreement keeps `decisionId` | The record of why something was decided stays linked both ways. |
+| Plan §5 meeting agenda | Built from the status and put on the board as an ordinary free card with `mark: 'agenda'`; its "Meeting over" button keeps a snapshot | An agenda the group can edit and cross off needs no new type. |
+| Snapshot comparison | `SnapshotPosition` gains `title` and `state`; the comparison reads in words (decided, overturned, changed state, reworded, added, removed, moved count). `headSeq` stays null | Positions alone cannot say what changed for a card since removed; titles are short and the snapshot is never edited. |
+| Live cursors | Not built | Left until the two-week group test shows they are wanted (plan §9 W5). |
+
+Not yet done from the W5 row: the manual two-browser acceptance run (writing-alone areas need a shared project).
+
 ## Tests required
 
 - Sync: an offline device pushes ops with old client timestamps after others have pulled; every member receives them (regression for the cursor bug).
