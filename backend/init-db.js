@@ -44,6 +44,7 @@ async function initDatabase() {
 
 const SYNC_SEQ_MARKER = '-- ===== SYNC OPERATIONS SERVER SEQUENCE =====';
 const SHARED_SYNC_MARKER = '-- ===== SHARED ENTITY SYNC (v0.6 W3) =====';
+const PERSONAL_SHELF_MARKER = '-- ===== PERSONAL SHELF (v0.6 W7) =====';
 
 // Incremental migrations for existing databases
 async function migrateDatabase(pool) {
@@ -296,11 +297,23 @@ async function migrateDatabase(pool) {
     const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
     const idx = schema.indexOf(SHARED_SYNC_MARKER);
     if (idx < 0) throw new Error('shared entity sync section not found in schema.sql');
-    await pool.query(schema.slice(idx + SHARED_SYNC_MARKER.length));
+    const end = schema.indexOf(PERSONAL_SHELF_MARKER, idx);
+    await pool.query(schema.slice(idx + SHARED_SYNC_MARKER.length, end < 0 ? undefined : end));
     const chained = await backfillChains(pool);
     console.log(`✅ Shared entity sync applied${chained ? ` (${chained} earlier ops chained)` : ''}`);
   } catch (sharedErr) {
     console.warn('⚠️  Shared entity sync migration warning (non-fatal):', sharedErr.message);
+  }
+
+  // v0.6 W7: the user's own memory and skills, kept with the account.
+  try {
+    const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    const idx = schema.indexOf(PERSONAL_SHELF_MARKER);
+    if (idx < 0) throw new Error('personal shelf section not found in schema.sql');
+    await pool.query(schema.slice(idx + PERSONAL_SHELF_MARKER.length));
+    console.log('✅ Personal shelf applied');
+  } catch (shelfErr) {
+    console.warn('⚠️  Personal shelf migration warning (non-fatal):', shelfErr.message);
   }
 }
 

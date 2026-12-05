@@ -7,7 +7,7 @@ import { projectContainer } from '../../domain/workspace';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import { placeObject, type BoardDeps } from '../../application/board/boardUseCases';
 import { BoardView } from './BoardView';
-import { BOARD_REF_MIME, encodeDraggedRef, sourceRef, type BoardContent, type BoardExcerpt, type BoardSource, type CardReaderProps } from './content';
+import { BOARD_REF_MIME, LIBRARY_EXCERPT_MIME, encodeDraggedRef, sourceRef, type BoardContent, type BoardExcerpt, type BoardSource, type CardReaderProps } from './content';
 
 const P = projectContainer(null, 'p1');
 
@@ -370,6 +370,50 @@ describe('my evidence library in the drawer (W7)', () => {
 
     fireEvent.click(within(drawer).getByTestId('board-drawer-tab-sources'));
     expect(within(drawer).getAllByTestId('board-drawer-item')).toHaveLength(2);
+  });
+
+  it('an excerpt dragged from the library onto the board is brought in and placed', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    let n = 0;
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (prefix) => `${prefix}_${++n}` };
+    let here = false;
+    const evidenceLibrary = {
+      load: vi.fn(async () => [{ id: 'e-old', quote: 'Recall rose after sleep', reading: '', workTitle: 'Walker 2004', projectName: 'Sleep 2025', page: 4, here }]),
+      reuse: vi.fn(async () => {
+        here = true;
+        return 'e-new';
+      }),
+    };
+    render(<BoardView deps={deps} container={P} content={content()} actions={{ evidenceLibrary }} />);
+    const drawer = await screen.findByTestId('board-drawer');
+    fireEvent.click(within(drawer).getByTestId('board-drawer-tab-library'));
+    const item = await within(drawer).findByTestId('board-library-item');
+    expect(item).toHaveAttribute('draggable', 'true');
+    expect(drawer).toHaveTextContent('Drag an excerpt onto the board');
+
+    const set = vi.fn();
+    fireEvent.dragStart(item, { dataTransfer: { setData: set, effectAllowed: 'none' } });
+    expect(set).toHaveBeenCalledWith(LIBRARY_EXCERPT_MIME, 'e-old');
+
+    const surface = screen.getByTestId('board-surface');
+    const dataTransfer = { types: [LIBRARY_EXCERPT_MIME], getData: (type: string) => (type === LIBRARY_EXCERPT_MIME ? 'e-old' : ''), dropEffect: 'none' };
+    // Accepted: the board takes the drag over (prevents the default).
+    expect(fireEvent.dragOver(surface, { dataTransfer, clientX: 500, clientY: 400 })).toBe(false);
+    fireEvent.drop(surface, { dataTransfer, clientX: 500, clientY: 400 });
+    await waitFor(() => expect(evidenceLibrary.reuse).toHaveBeenCalledWith('e-old'));
+    await waitFor(async () => expect((await repository.load(P)).items.map((i) => i.ref)).toEqual([knowledgeRef('e-new', 'evidence')]));
+    // The list catches up: it is here now.
+    expect(await within(drawer).findByText('Show')).toBeTruthy();
+  });
+
+  it('a library excerpt dropped on a board without a library is ignored', async () => {
+    const { items } = setup();
+    const surface = await screen.findByTestId('board-surface');
+    const dataTransfer = { types: [LIBRARY_EXCERPT_MIME], getData: () => 'e-old', dropEffect: 'none' };
+    expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(true);
+    fireEvent.drop(surface, { dataTransfer });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await items()).toEqual([]);
   });
 
   it('no library tab without one', async () => {

@@ -13,7 +13,7 @@ import React from 'react';
 import type { CanvasObjectRef } from '../../domain/canvas';
 import { useT } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
-import { BOARD_REF_MIME, encodeDraggedRef, sourceRef, type BoardContent, type BoardLibraryExcerpt, type EvidenceLibraryOps } from './content';
+import { BOARD_REF_MIME, LIBRARY_EXCERPT_MIME, encodeDraggedRef, sourceRef, type BoardContent, type BoardLibraryExcerpt, type EvidenceLibraryOps } from './content';
 import { authorLine } from './ObjectCardBody';
 
 export interface SourcesDrawerProps {
@@ -27,6 +27,8 @@ export interface SourcesDrawerProps {
   readonly onClose: () => void;
   /** W7: the user's evidence library; no tab without it. */
   readonly library?: EvidenceLibraryOps;
+  /** W7: changes when an excerpt was brought in by dragging, so the list shows it as here. */
+  readonly libraryVersion?: number;
   /** W7: bring a library excerpt into this project and show it on the board. */
   readonly onUseExcerpt?: (id: string) => Promise<void>;
 }
@@ -80,7 +82,7 @@ export function SourcesDrawer(props: SourcesDrawerProps): React.ReactElement {
       )}
 
       {tab === 'library' && props.library ? (
-        <LibraryList library={props.library} onUse={props.onUseExcerpt} />
+        <LibraryList library={props.library} onUse={props.onUseExcerpt} version={props.libraryVersion ?? 0} />
       ) : (
         <SourcesList {...props} query={query} setQuery={setQuery} needle={needle} shown={shown} />
       )}
@@ -171,20 +173,21 @@ function SourcesList(
   );
 }
 
-function LibraryList(props: { library: EvidenceLibraryOps; onUse?: ((id: string) => Promise<void>) | undefined }): React.ReactElement {
+function LibraryList(props: { library: EvidenceLibraryOps; onUse?: ((id: string) => Promise<void>) | undefined; version: number }): React.ReactElement {
   const t = useT();
   const [items, setItems] = React.useState<readonly BoardLibraryExcerpt[] | null>(null);
   const [failed, setFailed] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState('');
-  const { library } = props;
+  const { library, version } = props;
   const reload = React.useCallback(() => {
     setFailed(false);
     library
       .load()
       .then(setItems)
       .catch(() => setFailed(true));
-  }, [library]);
+    // `version`: reload after an excerpt is dragged onto the board.
+  }, [library, version]);
   React.useEffect(reload, [reload]);
 
   const needle = query.trim().toLocaleLowerCase();
@@ -224,7 +227,16 @@ function LibraryList(props: { library: EvidenceLibraryOps; onUse?: ((id: string)
         <ul className="board-drawer__list" aria-label={t('board.drawer.tabLibrary')}>
           {shown.map((x) => (
             <li key={x.id}>
-              <div className={`board-drawer__item board-drawer__item--excerpt${x.here ? ' is-placed' : ''}`} data-testid="board-library-item">
+              <div
+                className={`board-drawer__item board-drawer__item--excerpt${x.here ? ' is-placed' : ''}`}
+                data-testid="board-library-item"
+                draggable={props.onUse !== undefined}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(LIBRARY_EXCERPT_MIME, x.id);
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+              >
+                {props.onUse && <Icon name="drag" size="sm" className="board-drawer__grip" />}
                 <div className="board-drawer__text">
                   <p className="board-drawer__quote">{x.quote}</p>
                   <p className="board-drawer__item-meta">
@@ -257,7 +269,7 @@ function LibraryList(props: { library: EvidenceLibraryOps; onUse?: ((id: string)
           ))}
         </ul>
       )}
-      <p className="board-drawer__footnote">{t('board.library.keeps')}</p>
+      <p className="board-drawer__footnote">{props.onUse ? `${t('board.library.dragHint')} ${t('board.library.keeps')}` : t('board.library.keeps')}</p>
     </>
   );
 }

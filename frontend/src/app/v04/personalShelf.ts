@@ -3,10 +3,12 @@
  * (plan §5A.1, §7.7; ADR-005 §5).
  *
  * They live in the user's personal container, in the same board
- * repository as projects. The sync registry has no rule for personal
- * containers, so nothing here leaves the device: other members, and a
- * supervisor, never see it. Whether the AI may use personal memory is a
- * per-device switch, kept with the user's id.
+ * repository as projects. Shared-project sync has no rule for personal
+ * containers: other members, and a supervisor, never see them. When
+ * signed in to an account they are also kept on the account's private
+ * shelf, so they follow the user to other devices (`personalShelfSync`).
+ * Whether the AI may use personal memory is a per-device switch, kept
+ * with the user's id.
  */
 
 import React from 'react';
@@ -95,3 +97,4 @@ export function useUserBoardDeps(): BoardDeps | null {
   const userId = useCurrentUserId();
   return React.useMemo<BoardDeps | null>(() => (repository ? { repository, actor: userActor(userId) } : null), [repository, userId]);
 }
+

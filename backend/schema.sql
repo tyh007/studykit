@@ -863,3 +863,25 @@ CREATE TABLE IF NOT EXISTS collab_entities (
 ALTER TABLE collab_memberships DROP CONSTRAINT IF EXISTS collab_memberships_role_check;
 ALTER TABLE collab_memberships ADD CONSTRAINT collab_memberships_role_check
   CHECK (role IN ('owner','editor','commenter','viewer','supervisor'));
+
+-- ===== PERSONAL SHELF (v0.6 W7) =====
+-- ADR-005 §5: a user's own memory and skills, kept with the account so
+-- they follow the user across devices. Only the owner reads or writes
+-- them; no project, member or supervisor can. Each record carries its
+-- own updatedAt (ISO, UTC); the later one wins. A removal is kept as a
+-- tombstone so another device learns of it. Idempotent: init-db.js also
+-- runs this section as the start-up migration of an existing database.
+CREATE SEQUENCE IF NOT EXISTS personal_shelf_seq;
+
+CREATE TABLE IF NOT EXISTS personal_shelf (
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entity_type   TEXT NOT NULL CHECK (entity_type IN ('memory','skill')),
+  entity_id     TEXT NOT NULL,
+  payload_json  TEXT,
+  updated_at    TEXT NOT NULL,
+  seq           BIGINT NOT NULL,
+  deleted       BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (user_id, entity_type, entity_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_personal_shelf_seq ON personal_shelf(user_id, seq);

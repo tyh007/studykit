@@ -30,6 +30,7 @@ const { authenticateToken } = require('./auth');
 
 const authRoutes = require('./routes/auth');
 const collabRoutes = require('./routes/collab');
+const shelfRoutes = require('./routes/shelf');
 const modulesRoutes = require('./routes/modules');
 const lecturesRoutes = require('./routes/lectures');
 const sourceDocumentsRoutes = require('./routes/source-documents');
@@ -123,6 +124,7 @@ app.use('/api/auth', authRoutes);
 // membership per-endpoint). No client ID is
 // trusted for cross-user data.
 app.use('/api/collab', authenticateToken, collabRoutes);
+app.use('/api/me/shelf', authenticateToken, shelfRoutes);
 
 // Health check — enhanced for production
 app.get('/api/health', async (req, res) => {

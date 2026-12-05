@@ -100,6 +100,7 @@ import type { Collaborator, Conflict } from '../../domain/collaboration';
 import { nowCollabIso } from '../../domain/collaboration';
 import { requestSync, setSyncTicker } from './sharedSync';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
+import { useAccountShelfSync } from './accountShelfSync';
 
 export interface CollaborationWiringProps {
   readonly children?: React.ReactNode;
@@ -152,6 +153,8 @@ export function CollaborationWiring(
     /* debug-removed */
   }
   const flavour = useWorkspaceFlavour();
+  // v0.6 W7: personal memory and skills follow the account.
+  useAccountShelfSync();
   // The auth hook is always available (the v04
   // shell mounts an `AuthProvider`). The hook
   // returns `null` while loading; the wiring

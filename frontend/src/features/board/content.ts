@@ -377,6 +377,8 @@ export function familyNames(authors: readonly string[]): string[] {
 
 /** Drag-and-drop payload from the drawer onto the board. */
 export const BOARD_REF_MIME = 'application/x-studykit-board-ref';
+/** W7: an excerpt dragged from the evidence library (its id in the project it came from). */
+export const LIBRARY_EXCERPT_MIME = 'application/x-studykit-library-excerpt';
 
 export function encodeDraggedRef(ref: CanvasObjectRef): string {
   return JSON.stringify(ref);

@@ -27,6 +27,7 @@ function makeMockDb() {
     collab_activities: new Map(),
     collab_op_log: new Map(),
     collab_entities: new Map(),
+    personal_shelf: new Map(),
     device_clients: new Map(),
     sync_operations: new Map(),
     // Test shortcut: a lecture row carries its owner
@@ -38,6 +39,7 @@ function makeMockDb() {
   // Undo log of the transaction currently running through getClient().
   // Only the op-log path writes inside transactions; ROLLBACK replays it.
   let activeUndo = null;
+  let shelfSeq = 0;
 
   const membershipKey = (pid, uid) => `${pid}|${uid}`;
   const opKey = (cid, oid) => `${cid}|${oid}`;
@@ -353,6 +355,27 @@ function makeMockDb() {
     if (/^SELECT next_seq, chain_head, chain_verified_from, created_at FROM collab_projects WHERE id = \$1$/i.test(sql)) {
       const p = tables.collab_projects.get(params[0]);
       return { rows: p ? [{ next_seq: String(p.next_seq || 0), chain_head: p.chain_head ?? null, chain_verified_from: p.chain_verified_from ?? null, created_at: p.created_at }] : [] };
+    }
+
+    // v0.6 W7: the user's own shelf.
+    if (/^SELECT entity_type, entity_id, payload_json, updated_at, seq, deleted FROM personal_shelf WHERE user_id = \$1 AND seq > \$2 ORDER BY seq ASC LIMIT \d+$/i.test(sql)) {
+      const limit = Number(sql.match(/LIMIT (\d+)$/i)[1]);
+      const rows = Array.from(tables.personal_shelf.values())
+        .filter((r) => r.user_id === params[0] && r.seq > params[1])
+        .sort((a, b) => a.seq - b.seq)
+        .slice(0, limit)
+        .map((r) => ({ ...r }));
+      return { rows };
+    }
+    if (/^INSERT INTO personal_shelf .* ON CONFLICT \(user_id, entity_type, entity_id\) DO UPDATE SET .* WHERE personal_shelf.updated_at <= EXCLUDED.updated_at RETURNING seq$/i.test(sql)) {
+      const [user_id, entity_type, entity_id, payload_json, updated_at, deleted] = params;
+      const key = `${user_id}|${entity_type}|${entity_id}`;
+      shelfSeq += 1;
+      const before = tables.personal_shelf.get(key);
+      if (before && before.updated_at > updated_at) return { rows: [] };
+      const row = { user_id, entity_type, entity_id, payload_json, updated_at, seq: shelfSeq, deleted };
+      tables.personal_shelf.set(key, row);
+      return { rows: [{ seq: row.seq }] };
     }
 
     if (/^SELECT payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted FROM collab_entities WHERE project_id = \$1 AND entity_type = \$2 AND entity_id = \$3$/i.test(sql)) {

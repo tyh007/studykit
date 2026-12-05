@@ -82,6 +82,7 @@ import {
   SOURCE_CARD_SIZE,
   sourceRef,
   decodeDraggedRef,
+  LIBRARY_EXCERPT_MIME,
   type BoardActions,
   type BoardContent,
   type BoardGap,
@@ -432,6 +433,8 @@ function BoardSurface({
 
   // ---- Writes ----------------------------------------------------------------
 
+  // W7: bumped after an excerpt is dragged in from the evidence library.
+  const [libraryVersion, setLibraryVersion] = React.useState(0);
   const run = React.useCallback(<R,>(work: Promise<R>): Promise<R | undefined> => {
     return work.then(
       (result) => {
@@ -1408,7 +1411,8 @@ function BoardSurface({
 
   const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     const types = Array.from(e.dataTransfer?.types ?? []);
-    if (!types.includes(BOARD_REF_MIME) && !types.includes(MESSAGE_DRAG_TYPE)) return;
+    const fromLibrary = types.includes(LIBRARY_EXCERPT_MIME) && actions.evidenceLibrary !== undefined;
+    if (!types.includes(BOARD_REF_MIME) && !types.includes(MESSAGE_DRAG_TYPE) && !fromLibrary) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   };
@@ -1421,6 +1425,17 @@ function BoardSurface({
       rootRef.current?.focus({ preventScroll: true });
       const at = screenToBoard(viewport, localPoint(e.clientX, e.clientY));
       void run(quoteToBoard(deps, container, { messageId: message.messageId, excerpt: message.excerpt, at: { x: at.x - DEFAULT_CARD_SIZE.w / 2, y: at.y - 20 } }));
+      return;
+    }
+    // W7: an excerpt from the evidence library is brought into this project, then placed where dropped.
+    const libraryId = actions.evidenceLibrary ? (e.dataTransfer?.getData(LIBRARY_EXCERPT_MIME) ?? '') : '';
+    if (libraryId) {
+      e.preventDefault();
+      rootRef.current?.focus({ preventScroll: true });
+      const at = Number.isFinite(e.clientX) && Number.isFinite(e.clientY) ? screenToBoard(viewport, localPoint(e.clientX, e.clientY)) : undefined;
+      void run(actions.evidenceLibrary!.reuse(libraryId))
+        .then((here) => (here ? placeRef(knowledgeRef(here, 'evidence'), at) : undefined))
+        .finally(() => setLibraryVersion((v) => v + 1));
       return;
     }
     const ref = decodeDraggedRef(e.dataTransfer?.getData(BOARD_REF_MIME) ?? '');
@@ -2012,6 +2027,7 @@ function BoardSurface({
           {...(actions.evidenceLibrary
             ? {
                 library: actions.evidenceLibrary,
+                libraryVersion,
                 onUseExcerpt: async (id: string) => {
                   const here = await actions.evidenceLibrary!.reuse(id);
                   await placeRef(knowledgeRef(here, 'evidence'));
