@@ -173,6 +173,11 @@ export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onSho
         </p>
         {excerpt.quote && <blockquote className="board-object__quote-block">{excerpt.quote}</blockquote>}
         {excerpt.note && <p className="board-object__note">{excerpt.note}</p>}
+        {excerpt.reusedFrom && (
+          <p className="board-object__reused" data-testid="board-excerpt-reused">
+            {t('board.excerpt.reused')}
+          </p>
+        )}
         <p className="board-object__meta">
           {source && onOpenSource && source.readable ? (
             <button type="button" className="board-object__cite" onClick={() => onOpenSource(source.id, excerpt.page)}>

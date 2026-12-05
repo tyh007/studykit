@@ -200,6 +200,11 @@ export interface Decision extends EntityMeta {
 export interface SourceLink {
   readonly type: 'decision' | 'message' | 'excerpt' | 'answer' | 'card';
   readonly id: string;
+  /**
+   * W7: the project the source is in, when it is not the record's own
+   * container (a personal memory remembered from a project's conversation).
+   */
+  readonly projectId?: string;
 }
 
 export const SKILL_ORIGINS = ['builtin', 'own', 'distilled', 'shared'] as const;
@@ -302,7 +307,7 @@ function sourceProblems(v: unknown, field: string): string[] {
   if (!Array.isArray(v) || v.length > MAX_LIST) return [`${field} must be a list`];
   return v.every((s) => {
     const r = (s ?? {}) as Record<string, unknown>;
-    return oneOf(['decision', 'message', 'excerpt', 'answer', 'card'] as const, r.type) && isStr(r.id);
+    return oneOf(['decision', 'message', 'excerpt', 'answer', 'card'] as const, r.type) && isStr(r.id) && (r.projectId === undefined || isStr(r.projectId));
   })
     ? []
     : [`${field} has an entry without a type and id`];

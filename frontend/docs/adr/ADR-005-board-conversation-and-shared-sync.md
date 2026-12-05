@@ -312,6 +312,20 @@ The manual two-browser acceptance run passed on 2026-12-05. It found three bugs,
 | (not in ADR) | `aiContext`, `agenda` and `moderator` are deleted with their last users. The board conversation builds its own context, and the meeting agenda is built from the status (W5). | Only tests imported them after the shell went. |
 
 
+### W7 memory, skills and the evidence library: delivered 2026-12-05, with these refinements
+
+| ADR text | As built | Why |
+|---|---|---|
+| §5 personal memory in the user's `personal` container | The personal container is `personal(null, userId)` in the same board repository. The sync registry has no rule for it, so it never leaves the device. A per-device switch (`studykit.personalMemory.on.v1:<userId>`) turns it off for the AI as a whole. | Plan §7.7 says "this device and this account": the device part ships now, account sync for a container that has no members is separate work. |
+| §5 "activation requires a user write" | "Remember for this project" places the draft and confirms the team memory. "Remember just for me" (`rememberDraftForMe`) records a draft outcome with no result in the project, then writes an active memory in the personal container. Both are one click by a person. | The project learns only that the draft was taken, not what a member keeps for themselves. |
+| §5 `sources: Ref[]` | `SourceLink` gains an optional `projectId` for a source in another container. A personal memory from a project's answer points at that answer. | Opening a source must find the project it lives in. |
+| Plan §5A.1 "answers show the memories used" | The answer lists each memory by its text, as a link to it on the memory page. The prompt keeps project memory and the asker's own in separate sections. | The model needs to know whose rule it is; the reader needs to see which rule was used. |
+| §5 `shareScope`, `derivedFrom` | Sharing copies a personal skill into the project with `origin: 'shared'` and `sharedFrom: { skillId, version }`. Sharing again updates the same copy. A skill I shared shows once in `/` (as mine). | One copy per project per skill. The version tells members when the shared copy is behind. |
+| §5 export "small front-matter header" | `skillAsText` writes `name`, `description`, `version` and `params` between `---` lines, then the instructions. `skillFromText` reads it back; text without a header is all instructions. | Close to common agent-skill files. Importing a file into the editor can use it later. |
+| §5 MCP lists skills read-only | Not built | The MCP tools read research storage only and have no access to board records. |
+| §5 `evidence.reusedFrom: { container, evidenceId }` | `Evidence.reusedFrom: { projectId, evidenceId, verifiedBy?, verifiedAt }`. Reuse always points at the first excerpt in the chain, so it never nests. Reuse adds the work to the project. `libraryOwner` is not stored: the library is "verified excerpts I wrote", computed when listed. | The verification record travels with the copy and is what the reader of a provenance report needs. An owner field would only repeat `createdBy`. |
+
+
 ## Tests required
 
 - Sync: an offline device pushes ops with old client timestamps after others have pulled; every member receives them (regression for the cursor bug).

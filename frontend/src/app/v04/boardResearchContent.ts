@@ -192,6 +192,7 @@ export function buildBoardContent(
       note: e.userInterpretation.trim(),
       ...(e.locator.pageNumber !== undefined ? { page: e.locator.pageNumber } : {}),
       verified: e.status === 'verified',
+      ...(e.reusedFrom ? { reusedFrom: e.reusedFrom.projectId } : {}),
       createdAt: e.createdAt,
       start: e.locator.start ?? 0,
     }))

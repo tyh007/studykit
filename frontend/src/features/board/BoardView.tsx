@@ -2009,6 +2009,15 @@ function BoardSurface({
           onBoard={sourcesOnBoard}
           excerptCount={(workId) => content.excerptsByWork.get(workId)?.length ?? 0}
           onPlace={(ref) => void placeRef(ref)}
+          {...(actions.evidenceLibrary
+            ? {
+                library: actions.evidenceLibrary,
+                onUseExcerpt: async (id: string) => {
+                  const here = await actions.evidenceLibrary!.reuse(id);
+                  await placeRef(knowledgeRef(here, 'evidence'));
+                },
+              }
+            : {})}
           onShow={(ref) => {
             showRef(ref);
             rootRef.current?.focus({ preventScroll: true });

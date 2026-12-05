@@ -975,9 +975,31 @@ export interface Evidence extends AuthorStamp {
   /** The run / import / search lineage that surfaced the
    *  work. Optional; absent for manually created evidence. */
   readonly lineageRunId?: string;
+  /**
+   * v0.6 W7: taken from the user's evidence library, i.e. an excerpt
+   * verified in another project. Keeps where it came from and its
+   * verification there; the provenance report counts it like any other.
+   */
+  readonly reusedFrom?: EvidenceReuse;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly authorType: 'user' | 'ai' | 'imported';
+}
+
+export interface EvidenceReuse {
+  readonly projectId: string;
+  readonly evidenceId: string;
+  /** Who verified it there, when known. */
+  readonly verifiedBy?: string;
+  /** When it was last confirmed there. */
+  readonly verifiedAt: string;
+}
+
+function isEvidenceReuse(v: unknown): v is EvidenceReuse {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Record<string, unknown>;
+  const str = (x: unknown): boolean => typeof x === 'string' && x.length > 0;
+  return str(r.projectId) && str(r.evidenceId) && str(r.verifiedAt) && (r.verifiedBy === undefined || str(r.verifiedBy));
 }
 
 export function isEvidence(value: unknown): value is Evidence {
@@ -998,6 +1020,7 @@ export function isEvidence(value: unknown): value is Evidence {
   if (v.note !== undefined && typeof v.note !== 'string') return false;
   if (v.draftId !== undefined && typeof v.draftId !== 'string') return false;
   if (v.lineageRunId !== undefined && typeof v.lineageRunId !== 'string') return false;
+  if (v.reusedFrom !== undefined && !isEvidenceReuse(v.reusedFrom)) return false;
   if (typeof v.createdAt !== 'string' || v.createdAt.length === 0) return false;
   if (typeof v.updatedAt !== 'string' || v.updatedAt.length === 0) return false;
   if (v.authorType !== 'user' && v.authorType !== 'ai' && v.authorType !== 'imported') {

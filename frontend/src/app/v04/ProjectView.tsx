@@ -17,13 +17,16 @@ import '../../features/research/research.css';
 import './projectView.css';
 import { locationStore, useLocation } from './locationStore';
 import { makeAppLocation } from '../../domain/workspace';
-import { disagreementRef, type CanvasObjectRef } from '../../domain/canvas';
+import { decisionRef, disagreementRef, freeRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
+import type { SourceLink } from '../../domain/conversation';
+import type { SkillDraft } from '../../features/memory/SkillsPage';
 import { containerKey } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
 import { useResearchDeps } from '../../features/research/researchContext';
 import {
   editorInputForLocation,
   isCanonicalProjectLocation,
+  projectMessageLocation,
   workbenchLocation,
   type ProjectViewInput,
 } from './workbenchRoutes';
@@ -56,6 +59,8 @@ const AgentAccessView = React.lazy(() => import('../../features/research/AgentAc
 const ArgumentEditor = React.lazy(() => import('../../features/research/ArgumentEditor').then((m) => ({ default: m.ArgumentEditor })));
 const OutputWorkspace = React.lazy(() => import('../../features/research/OutputWorkspace').then((m) => ({ default: m.OutputWorkspace })));
 const DesignWorkspace = React.lazy(() => import('../../features/research/DesignWorkspace').then((m) => ({ default: m.DesignWorkspace })));
+const MemoryView = React.lazy(() => import('./MemoryViews').then((m) => ({ default: m.MemoryView })));
+const SkillsView = React.lazy(() => import('./MemoryViews').then((m) => ({ default: m.SkillsView })));
 const TaskDetail = React.lazy(() => import('../../features/research/TaskDetail').then((m) => ({ default: m.TaskDetail })));
 
 /** The conversation's width per device; whether it is open is kept with it. (The id predates W6.) */
@@ -206,10 +211,50 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
       { id: 'library', icon: 'sources', label: t('project.place.library'), run: () => open({ kind: 'library', id: projectId }) },
       { id: 'evidence', icon: 'excerpt', label: t('project.place.evidence'), run: () => open({ kind: 'evidence', id: projectId }) },
       { id: 'design', icon: 'graph', label: t('project.place.design'), run: () => open({ kind: 'design', id: projectId }) },
+      { id: 'memory', icon: 'ai', label: t('project.place.memory'), run: () => open({ kind: 'memory', id: projectId }) },
+      { id: 'skills', icon: 'task', label: t('project.place.skills'), run: () => open({ kind: 'skills', id: projectId }) },
     ];
     if (isDesktopRuntime()) list.push({ id: 'agents', icon: 'ai', label: t('project.place.agents'), run: () => open({ kind: 'agents', id: projectId }) });
     return list;
   }, [t, open, projectId]);
+
+  // W7: a memory's source can be a message: the board, with the conversation open there.
+  const focusMessage = !view ? location.params?.message ?? null : null;
+  React.useEffect(() => {
+    if (focusMessage) setOpenRef.current(true);
+  }, [focusMessage]);
+  const [skillDraft, setSkillDraft] = React.useState<SkillDraft | null>(null);
+  const viewKind = view?.kind ?? null;
+  React.useEffect(() => {
+    if (viewKind !== 'skills') setSkillDraft(null);
+  }, [viewKind]);
+  const openMemory = React.useCallback(
+    (memoryId?: string) => open({ kind: 'memory', id: projectId, ...(memoryId ? { params: { focus: memoryId } } : {}) }),
+    [open, projectId],
+  );
+  const saveSkillFrom = React.useCallback(
+    (from: { readonly question: string; readonly messageIds: readonly string[] }) => {
+      setSkillDraft({ instructions: from.question, sources: from.messageIds.map((id) => ({ type: 'message' as const, id, projectId })) });
+      open({ kind: 'skills', id: projectId });
+    },
+    [open, projectId],
+  );
+  /** Where a memory came from: a message in a conversation, or a card on a board. */
+  const openSource = React.useCallback(
+    (source: SourceLink) => {
+      const where = source.projectId ?? projectId;
+      if (source.type === 'answer' || source.type === 'message') {
+        locationStore.push(projectMessageLocation(where, source.id));
+        return;
+      }
+      if (where !== projectId) {
+        locationStore.push(workbenchLocation(where));
+        return;
+      }
+      bring(source.type === 'decision' ? decisionRef(source.id) : source.type === 'excerpt' ? knowledgeRef(source.id, 'evidence') : freeRef(source.id));
+    },
+    [projectId, bring],
+  );
 
   const title = view ? viewTitle(view, index, t) : '';
 
@@ -275,6 +320,10 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                       open={open}
                       bring={bring}
                       backToBoard={backToBoard}
+                      role={aiSync.role}
+                      names={aiSync.memberNames}
+                      skillDraft={skillDraft}
+                      openSource={openSource}
                       createDisagreement={(claimId, question) =>
                         void openDisagreement(repository, { projectId, claimId, question }, { userId: userIdRef.current }).then((d) =>
                           bring(disagreementRef(d.id)),
@@ -298,6 +347,9 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                 role={aiSync.role}
                 onClose={() => setConversationOpen(false)}
                 onOpenBoard={backToBoard}
+                onOpenMemory={openMemory}
+                onSaveSkill={saveSkillFrom}
+                focusMessageId={focusMessage}
               />
             </React.Suspense>
           </aside>
@@ -347,6 +399,10 @@ function viewTitle(view: ProjectViewInput, index: ProjectIndex, t: T): string {
       return t('project.view.argument');
     case 'task':
       return index.tasks.get(view.id) || t('project.view.task');
+    case 'memory':
+      return t('project.place.memory');
+    case 'skills':
+      return t('project.place.skills');
   }
 }
 
@@ -358,6 +414,10 @@ interface OpenedViewProps {
   readonly bring: (ref: CanvasObjectRef) => void;
   readonly backToBoard: () => void;
   readonly createDisagreement: (claimId: string, question: string) => void;
+  readonly role: string | null;
+  readonly names: Readonly<Record<string, string>>;
+  readonly skillDraft: SkillDraft | null;
+  readonly openSource: (source: SourceLink) => void;
 }
 
 /** What opens in place of the board. Each surface keeps its own props; navigation becomes another view, or the board. */
@@ -474,6 +534,10 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
           onOpenDecision={() => design()}
         />
       );
+    case 'memory':
+      return <MemoryView projectId={projectId} role={props.role} names={props.names} focusId={view.params?.focus ?? null} onOpenSource={props.openSource} />;
+    case 'skills':
+      return <SkillsView projectId={projectId} role={props.role} names={props.names} draft={props.skillDraft} />;
     default:
       return (
         <p className="project-loading" role="status">

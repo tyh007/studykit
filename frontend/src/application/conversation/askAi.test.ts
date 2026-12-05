@@ -58,18 +58,22 @@ describe('asking', () => {
 
   it('sends the skill, confirmed memories only, the cards and a tagged transcript', () => {
     const skeptic = skillChoices([]).find((s) => s.id === 'builtin:skeptic')!;
-    const memory = (status: MemoryItem['status'], text: string) => ({ status, content: plainText(text), id: text }) as unknown as MemoryItem;
+    const memory = (status: MemoryItem['status'], text: string, layer: MemoryItem['layer'] = 'team') =>
+      ({ status, layer, content: plainText(text), id: text }) as unknown as MemoryItem;
     const question = { id: 'q', body: plainText('@AI is this right?'), createdBy: userActor('u-me') } as never;
     const { messages, tags } = buildAskMessages({
       question,
       history: [],
       cards: [{ kind: 'card', id: 'c1', label: 'Point: Sleep helps memory', text: 'Sleep helps memory' }],
       skill: skeptic,
-      memories: [memory('active', 'No single-source claims'), memory('draft', 'Unconfirmed')],
+      memories: [memory('active', 'No single-source claims'), memory('draft', 'Unconfirmed'), memory('active', 'Explain terms simply', 'personal')],
       names: { 'u-me': 'Me' },
     });
     expect(messages[0]!.content).toContain('Speak as a skeptic');
     expect(messages[0]!.content).toContain('No single-source claims');
+    // W7: the project's memory and the asker's own are kept apart.
+    expect(messages[0]!.content).toMatch(/project asked you to remember:\n- No single-source claims/);
+    expect(messages[0]!.content).toMatch(/person asking asked you to remember \(in all their projects\):\n- Explain terms simply/);
     expect(messages[0]!.content).not.toContain('Unconfirmed');
     expect(messages[0]!.content).toContain('Point: Sleep helps memory');
     expect(messages[1]!.content).toContain('[m1] Me: @AI is this right?');

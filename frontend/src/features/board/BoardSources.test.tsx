@@ -341,3 +341,40 @@ describe('reading a source in its card', () => {
     expect(board.links[0]).toMatchObject({ from: { id: 'w-sleep' }, to: { id: 'e2' } });
   });
 });
+
+describe('my evidence library in the drawer (W7)', () => {
+  it('lists excerpts from my other projects; "Use here" brings one in and puts it on the board', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    let n = 0;
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (prefix) => `${prefix}_${++n}` };
+    let here = false;
+    const evidenceLibrary = {
+      load: vi.fn(async () => [{ id: 'e-old', quote: 'Recall rose after sleep', reading: 'Supports it', workTitle: 'Walker 2004', projectName: 'Sleep 2025', page: 4, here }]),
+      reuse: vi.fn(async () => {
+        here = true;
+        return 'e-new';
+      }),
+    };
+    render(<BoardView deps={deps} container={P} content={content()} actions={{ evidenceLibrary }} />);
+    const drawer = await screen.findByTestId('board-drawer');
+    fireEvent.click(within(drawer).getByTestId('board-drawer-tab-library'));
+    const item = await within(drawer).findByTestId('board-library-item');
+    expect(item).toHaveTextContent('Recall rose after sleep');
+    expect(item).toHaveTextContent('Walker 2004 · p. 4 · from Sleep 2025');
+
+    fireEvent.click(within(item).getByTestId('board-library-use'));
+    await waitFor(() => expect(evidenceLibrary.reuse).toHaveBeenCalledWith('e-old'));
+    await waitFor(async () => expect((await repository.load(P)).items.map((i) => i.ref)).toEqual([knowledgeRef('e-new', 'evidence')]));
+    // Already here now: the button shows it instead.
+    expect(await within(drawer).findByText('Show')).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByTestId('board-drawer-tab-sources'));
+    expect(within(drawer).getAllByTestId('board-drawer-item')).toHaveLength(2);
+  });
+
+  it('no library tab without one', async () => {
+    setup();
+    const drawer = await screen.findByTestId('board-drawer');
+    expect(within(drawer).queryByTestId('board-drawer-tab-library')).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import {
   editorInputForLocation,
   encodeOpenParam,
   isCanonicalProjectLocation,
+  projectMessageLocation,
   isWorkbenchLocation,
   workbenchLocation,
 } from './workbenchRoutes';
@@ -78,6 +79,15 @@ describe('workbench routes: v0.5 tabs the board took over (W6)', () => {
 
   it('the overview with its details open becomes the details view', () => {
     expect(editorInputForLocation(at({ open: `overview:${P}`, details: '1' }))).toEqual({ kind: 'details', id: P });
+  });
+
+  it('W7: memory (with the memory to show) and skills are views; a message opens on the board', () => {
+    expect(editorInputForLocation(at({ open: `memory:${P}`, focus: 'mem-1' }))).toEqual({ kind: 'memory', id: P, params: { focus: 'mem-1' } });
+    expect(editorInputForLocation(at({ open: `skills:${P}` }))).toEqual({ kind: 'skills', id: P });
+    const message = projectMessageLocation(P, 'm-1');
+    expect(editorInputForLocation(message)).toBeNull();
+    expect(message.params).toEqual({ message: 'm-1' });
+    expect(isCanonicalProjectLocation(message)).toBe(true);
   });
 
   it('a view keeps its own parameters next to open', () => {

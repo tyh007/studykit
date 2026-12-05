@@ -21,6 +21,7 @@ import { useCurrentUserId } from '../../lib/auth';
 import { useT } from '../../shared/i18n';
 import { useBoardResearchContent } from './boardResearchContent';
 import { useBoardRepository } from './boardWiring';
+import { usePersonalShelf } from './personalShelf';
 import { conversationIdFor } from '../../domain/conversation';
 import { sendTyping, useProjectRoom } from './realtime';
 import { hideUnrevealed } from '../../application/board/aloneZones';
@@ -36,6 +37,12 @@ export interface ConversationAsideProps {
   readonly role?: string | null;
   readonly onClose: () => void;
   readonly onOpenBoard: () => void;
+  /** W7: what the AI remembers, at one memory if given. */
+  readonly onOpenMemory?: (memoryId?: string) => void;
+  /** W7: start a skill from a question and its answer. */
+  readonly onSaveSkill?: (from: { readonly question: string; readonly messageIds: readonly string[] }) => void;
+  /** W7: a message to open once loaded. */
+  readonly focusMessageId?: string | null;
 }
 
 function useAiAvailability(): { router: ReturnType<typeof useResearchDeps>['providerRouter']; ai: AiAvailability } {
@@ -77,6 +84,11 @@ export default function ConversationAside(props: ConversationAsideProps): React.
 function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps; container: ReturnType<typeof projectContainer> }): React.ReactElement {
   const t = useT();
   const load = useBoardState(props.deps, props.container);
+  const shelf = usePersonalShelf(props.deps);
+  const personal = React.useMemo(
+    () => ({ container: shelf.container, memories: shelf.memories, skills: shelf.skills, memoryOn: shelf.memoryOn }),
+    [shelf.container, shelf.memories, shelf.skills, shelf.memoryOn],
+  );
   const content = useBoardResearchContent(props.projectId);
   const { router, ai } = useAiAvailability();
   const { repository: research } = useResearchDeps();
@@ -174,6 +186,10 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
       {...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {})}
       onClose={props.onClose}
       onOpenBoard={props.onOpenBoard}
+      personal={personal}
+      {...(props.onOpenMemory ? { onOpenMemory: props.onOpenMemory } : {})}
+      {...(props.onSaveSkill ? { onSaveSkill: props.onSaveSkill } : {})}
+      focusMessageId={props.focusMessageId ?? null}
     />
   );
 }

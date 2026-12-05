@@ -98,6 +98,21 @@ export function transcript(
   return { lines, tags };
 }
 
+/** W7: the project's memory and the asker's own, kept apart so the model knows whose each is. */
+function remembered(memories: readonly MemoryItem[]): string[] {
+  const list = (layer: MemoryItem['layer']): string =>
+    memories
+      .filter((m) => (m.layer === 'personal') === (layer === 'personal'))
+      .map((m) => `- ${readText(m.content)}`)
+      .join('\n');
+  const team = list('team');
+  const mine = list('personal');
+  return [
+    team ? `Things this project asked you to remember:\n${team}` : '',
+    mine ? `Things the person asking asked you to remember (in all their projects):\n${mine}` : '',
+  ];
+}
+
 /** What the model is sent. Pure, for tests. */
 export function buildAskMessages(input: AskAiInput): { messages: { role: 'system' | 'user'; content: string }[]; tags: Map<string, string> } {
   const names = input.names ?? {};
@@ -109,7 +124,7 @@ export function buildAskMessages(input: AskAiInput): { messages: { role: 'system
     input.skill ? `Skill to use:\n${input.skill.instructions}` : '',
     input.tidy ? TIDY : '',
     input.projectQuestion ? `The project asks: ${input.projectQuestion}` : '',
-    memories.length > 0 ? `Things this group asked you to remember:\n${memories.map((m) => `- ${readText(m.content)}`).join('\n')}` : '',
+    ...remembered(memories),
     input.cards.length > 0
       ? `${input.cardsFromBoard ? 'Cards visible on the board' : 'Cards referred to'}:\n${input.cards
           .map((c) => `## ${c.label}\n${clamp(c.text, CARD_TEXT_LIMIT)}`)

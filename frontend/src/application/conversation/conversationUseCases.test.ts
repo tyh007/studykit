@@ -3,7 +3,7 @@ import { checkBoardEntity, itemIdFor } from '../../domain/board';
 import { decisionRef } from '../../domain/canvas';
 import { conversationIdFor } from '../../domain/conversation';
 import { personalContainer, userActor, type Actor } from '../../domain/entityMeta';
-import { BUILTIN_SKILLS, skillAsText, skillChoices } from '../../domain/skills';
+import { BUILTIN_SKILLS, skillAsText, skillChoices, skillFromText } from '../../domain/skills';
 import { plainText, readText } from '../../domain/text';
 import { projectContainer } from '../../domain/workspace';
 import { BoardWriteError } from '../../repositories/board';
@@ -21,7 +21,10 @@ import {
   postMessage,
   proposeMemory,
   quoteToBoard,
+  rememberDraftForMe,
+  removeSkill,
   saveSkill,
+  shareSkill,
   setFocus,
   undoDraftOutcome,
   inboxGroupId,
@@ -261,6 +264,64 @@ describe('memory and skills', () => {
   it('a stored skill cannot pose as a built-in one', async () => {
     const s = setup();
     await expect(saveSkill(s.deps(), P, { id: 'builtin:skeptic', name: 'x', summary: '', instructions: 'x', origin: 'own' })).rejects.toBeInstanceOf(BoardWriteError);
+  });
+
+  it('W7: "remember just for me" keeps the memory in the personal container, linked back to the project', async () => {
+    const s = setup();
+    const me = personalContainer(null, 'u-me');
+    const { answer, drafts } = await askAndAnswer(s);
+    const memory = await rememberDraftForMe(s.deps(), P, me, { messageId: answer.id, draftId: drafts[2]!.draftId });
+    expect(memory).toMatchObject({
+      layer: 'personal',
+      status: 'active',
+      visibility: 'private',
+      confirmedBy: ME,
+      sources: [{ type: 'answer', id: answer.id, projectId: 'p1' }],
+    });
+    const project = await s.repository.load(P);
+    // The project knows only that the draft was taken; nothing about what was remembered.
+    expect(project.memories).toEqual([]);
+    expect(project.draftOutcomes).toMatchObject([{ messageId: answer.id, draftId: drafts[2]!.draftId, outcome: 'placed', result: null }]);
+    expect((await s.repository.load(me)).memories.map((m) => m.id)).toEqual([memory.id]);
+    // Taken once only; and only memory drafts.
+    await expect(rememberDraftForMe(s.deps(), P, me, { messageId: answer.id, draftId: drafts[2]!.draftId })).rejects.toMatchObject({ problem: 'already-decided' });
+    await expect(rememberDraftForMe(s.deps(), P, me, { messageId: answer.id, draftId: drafts[1]!.draftId })).rejects.toMatchObject({ problem: 'not-memory' });
+    await expect(rememberDraftForMe(s.deps(), P, P, { messageId: answer.id, draftId: drafts[1]!.draftId })).rejects.toMatchObject({ problem: 'not-personal' });
+  });
+
+  it('W7: sharing my skill puts a copy in the project that records its version; sharing again updates it', async () => {
+    const s = setup();
+    const me = personalContainer(null, 'u-me');
+    const mine = await saveSkill(s.deps(), me, { name: 'Sample check', summary: 'n and power', instructions: 'Ask about n.', origin: 'own' });
+    expect(mine.scope).toBe('personal');
+    const copy = await shareSkill(s.deps(), P, mine);
+    expect(copy).toMatchObject({ origin: 'shared', scope: 'team', sharedFrom: { skillId: mine.id, version: 1 }, version: 1 });
+    const mine2 = await saveSkill(s.deps(), me, { id: mine.id, name: 'Sample check', summary: 'n and power', instructions: 'Ask about n and power.', origin: 'own' });
+    const copy2 = await shareSkill(s.deps(), P, mine2);
+    expect(copy2).toMatchObject({ id: copy.id, sharedFrom: { skillId: mine.id, version: 2 }, version: 2 });
+    expect((await s.repository.load(P)).skills).toHaveLength(1);
+    await expect(shareSkill(s.deps(), me, mine2)).rejects.toMatchObject({ problem: 'not-shared' });
+    await removeSkill(s.deps(), P, copy.id);
+    expect((await s.repository.load(P)).skills).toEqual([]);
+    expect((await s.repository.load(me)).skills).toHaveLength(1);
+  });
+
+  it('W7: a skill exports as text with a front-matter header, and reads back', () => {
+    const text = skillAsText({
+      name: 'Sample check',
+      summary: 'Checks\nsample size',
+      instructions: 'Ask about n.\nThen power.',
+      version: 3,
+      params: [{ key: 'criteria', label: 'Inclusion criteria', required: true, defaultValue: null }],
+    });
+    expect(text.split('\n').slice(0, 7)).toEqual(['---', 'name: Sample check', 'description: Checks sample size', 'version: 3', 'params:', '  - criteria (required): Inclusion criteria', '---']);
+    expect(skillFromText(text)).toEqual({
+      name: 'Sample check',
+      summary: 'Checks sample size',
+      instructions: 'Ask about n.\nThen power.',
+      params: [{ key: 'criteria', label: 'Inclusion criteria', required: true, defaultValue: null }],
+    });
+    expect(skillFromText('Just do it.')).toEqual({ name: '', summary: '', instructions: 'Just do it.', params: [] });
   });
 });
 

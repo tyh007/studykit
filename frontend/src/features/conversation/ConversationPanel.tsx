@@ -23,6 +23,7 @@ import {
   undoDraftOutcome,
   unmark,
   confirmMemory,
+  rememberDraftForMe,
   type ConversationDeps,
   type InboxColumn,
 } from '../../application/conversation/conversationUseCases';
@@ -33,7 +34,9 @@ import type {
   DraftKind,
   DraftOutcome,
   MarkKind,
+  MemoryItem,
   MessageMark,
+  Skill,
 } from '../../domain/conversation';
 import { containerKey, type EntityContainer } from '../../domain/entityMeta';
 import { skillChoices, type SkillChoice } from '../../domain/skills';
@@ -92,6 +95,23 @@ export interface ConversationPanelProps {
   readonly disagreements?: readonly OpenDisagreement[];
   /** W5: raise a disagreement guessed from the conversation as a card. */
   readonly onRaiseClash?: (clash: Clash) => Promise<CanvasObjectRef>;
+  /**
+   * W7: the local user's own memory and skills (the personal container):
+   * used in every project, never shared. `memoryOn` false leaves personal
+   * memory out of what the AI is given.
+   */
+  readonly personal?: {
+    readonly container: EntityContainer;
+    readonly memories: readonly MemoryItem[];
+    readonly skills: readonly Skill[];
+    readonly memoryOn: boolean;
+  };
+  /** W7: open what the AI remembers (at one memory, if given). */
+  readonly onOpenMemory?: (memoryId?: string) => void;
+  /** W7: start a skill from this exchange (the question and its answer). */
+  readonly onSaveSkill?: (from: { readonly question: string; readonly messageIds: readonly string[] }) => void;
+  /** W7: open a message when asked to (e.g. from a memory's source). */
+  readonly focusMessageId?: string | null;
 }
 
 const MARK_KINDS: readonly MarkKind[] = ['decision', 'question', 'todo'];
@@ -148,7 +168,23 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     for (const o of state?.draftOutcomes ?? []) map.set(`${o.messageId}:${o.draftId}`, o);
     return map;
   }, [state?.draftOutcomes]);
-  const skills = React.useMemo(() => skillChoices(state?.skills ?? []), [state?.skills]);
+  const personal = props.personal;
+  const skills = React.useMemo(() => {
+    const mine = personal?.skills ?? [];
+    const mineIds = new Set(mine.map((x) => x.id));
+    // A skill I shared appears once: as mine.
+    const shared = (state?.skills ?? []).filter((x) => !(x.sharedFrom && mineIds.has(x.sharedFrom.skillId)));
+    return skillChoices([...mine, ...shared]);
+  }, [state?.skills, personal?.skills]);
+  /** What the AI may rely on: the project's memory, and mine unless I turned it off. */
+  const activeMemories = React.useMemo(
+    () => [...(state?.memories ?? []), ...(personal?.memoryOn ? personal.memories : [])].filter((m) => m.status === 'active'),
+    [state?.memories, personal?.memoryOn, personal?.memories],
+  );
+  const memoryById = React.useMemo(
+    () => new Map([...(state?.memories ?? []), ...(personal?.memories ?? [])].map((m) => [m.id, m])),
+    [state?.memories, personal?.memories],
+  );
   const skillById = React.useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
 
   const shown = React.useMemo(() => {
@@ -193,6 +229,16 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
       el?.focus({ preventScroll: true });
     }, 0);
   }, []);
+
+  // W7: asked to open a message (a memory's source): once it has loaded.
+  const shownFocus = React.useRef<string | null>(null);
+  const focusId = props.focusMessageId ?? null;
+  const focusLoaded = focusId ? byId.has(focusId) : false;
+  React.useEffect(() => {
+    if (!focusId || !focusLoaded || shownFocus.current === focusId) return;
+    shownFocus.current = focusId;
+    showMessage(focusId);
+  }, [focusId, focusLoaded, showMessage]);
 
   // The board can hand us cards and ask us to show a card's messages.
   React.useEffect(
@@ -265,7 +311,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         cardsFromBoard: fromBoard && cards.length > 0,
         skill: chosen,
         tidy,
-        memories: (state?.memories ?? []).filter((m) => m.status === 'active'),
+        memories: activeMemories,
         names,
         ...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {}),
       });
@@ -330,6 +376,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
       // "Remember" is the person confirming it.
       if (result.memory) await confirmMemory(deps, container, result.memory.id);
       if (result.card) showCard(result.card);
+    });
+  };
+
+  const rememberForMe = (message: ConversationMessage, draft: DraftCard): void => {
+    if (!personal) return;
+    void run(async () => {
+      await rememberDraftForMe(deps, container, personal.container, { messageId: message.id, draftId: draft.draftId });
     });
   };
 
@@ -503,7 +556,31 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                         {t('conversation.usedSkill', { name: skillName(t, usedSkill) })}
                       </span>
                     )}
-                    {message.ai.memoryIds.length > 0 && <span>{t('conversation.usedMemory', { count: message.ai.memoryIds.length })}</span>}
+                    {message.ai.memoryIds.length > 0 && (
+                      <span className="conversation-message__memories" data-testid="conversation-used-memory">
+                        {t('conversation.usedMemory', { count: message.ai.memoryIds.length })}
+                        {message.ai.memoryIds.map((id) => {
+                          const memory = memoryById.get(id);
+                          const label = memory ? readText(memory.content) : t('conversation.memory.gone');
+                          return props.onOpenMemory && memory ? (
+                            <button
+                              key={id}
+                              type="button"
+                              className="conversation-chip conversation-chip--memory"
+                              title={label}
+                              onClick={() => props.onOpenMemory?.(id)}
+                              data-testid="conversation-memory-ref"
+                            >
+                              {label.length > 40 ? `${label.slice(0, 40)}…` : label}
+                            </button>
+                          ) : (
+                            <span key={id} className="conversation-chip conversation-chip--memory is-gone">
+                              {label.length > 40 ? `${label.slice(0, 40)}…` : label}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
                   </p>
                 )}
                 {!isAi && usedSkill && (
@@ -570,8 +647,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                           ) : (
                             <div className="conversation-draft__actions">
                               <button type="button" className="conversation-button conversation-button--primary" onClick={() => place(message, draft)} data-testid="conversation-draft-place">
-                                {t(memory ? 'conversation.draft.remember' : 'conversation.draft.place')}
+                                {t(memory ? (personal ? 'conversation.draft.rememberProject' : 'conversation.draft.remember') : 'conversation.draft.place')}
                               </button>
+                              {memory && personal && (
+                                <button type="button" className="conversation-button" onClick={() => rememberForMe(message, draft)} data-testid="conversation-draft-remember-mine">
+                                  {t('conversation.draft.rememberMine')}
+                                </button>
+                              )}
                               <button type="button" className="conversation-button" onClick={() => void run(() => dismissDraft(deps, container, { messageId: message.id, draftId: draft.draftId }))} data-testid="conversation-draft-dismiss">
                                 {t('conversation.draft.dismiss')}
                               </button>
@@ -632,6 +714,19 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     >
                       {t('conversation.reply')}
                     </button>
+                    {isAi && message.ai && props.onSaveSkill && byId.get(message.ai.answers) && (
+                      <button
+                        type="button"
+                        className="conversation-tool"
+                        onClick={() => {
+                          const question = byId.get(message.ai!.answers)!;
+                          props.onSaveSkill?.({ question: readText(question.body), messageIds: [question.id, message.id] });
+                        }}
+                        data-testid="conversation-save-skill"
+                      >
+                        {t('conversation.saveSkill')}
+                      </button>
+                    )}
                   </div>
                 )}
               </li>

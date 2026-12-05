@@ -33,6 +33,8 @@ export interface BoardExcerpt {
   readonly page?: number;
   /** Checked against the source (only checked excerpts can back a view in a disagreement). */
   readonly verified?: boolean;
+  /** W7: taken from the user's evidence library (the project it was verified in). */
+  readonly reusedFrom?: string;
 }
 
 export interface BoardPoint {
@@ -280,6 +282,24 @@ export interface BoardPlace {
   readonly run: () => void;
 }
 
+/** W7: one excerpt in the user's evidence library, as the drawer lists it. */
+export interface BoardLibraryExcerpt {
+  readonly id: string;
+  readonly quote: string;
+  readonly reading: string;
+  readonly workTitle: string;
+  readonly projectName: string;
+  readonly page: number | null;
+  /** Already in this project. */
+  readonly here: boolean;
+}
+
+export interface EvidenceLibraryOps {
+  load(): Promise<readonly BoardLibraryExcerpt[]>;
+  /** Use it in this project; resolves to the excerpt's id here. */
+  reuse(id: string): Promise<string>;
+}
+
 export interface BoardActions {
   /** Read a source inside its card. Without it, sources open with `openSource`. */
   readonly renderReader?: (props: CardReaderProps) => React.ReactNode;
@@ -291,6 +311,8 @@ export interface BoardActions {
   readonly ask?: () => void;
   /** W6: places opened over the board from ⌘K (project details, finding papers, the research design…). */
   readonly places?: readonly BoardPlace[];
+  /** W7: the user's evidence library (verified excerpts from their other projects). */
+  readonly evidenceLibrary?: EvidenceLibraryOps;
   /** Move a point one place earlier or later in the argument. */
   readonly movePoint?: (pointId: string, offset: -1 | 1) => Promise<void>;
   /** Open the argument editor, at a point if given, to fill its slots. */

@@ -43,7 +43,7 @@ export type ConversationDeps = BoardDeps;
 
 export class ConversationError extends Error {
   constructor(
-    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours',
+    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours' | 'not-personal' | 'not-memory' | 'not-shared',
     message?: string,
   ) {
     super(message ?? `Conversation: ${problem}`);
@@ -725,6 +725,44 @@ export async function forgetMemory(deps: ConversationDeps, container: EntityCont
   await deps.repository.transact(container, (tx) => tx.remove('memory', memoryId, deps.actor));
 }
 
+/**
+ * W7: "Remember for me": an AI memory draft from a project's
+ * conversation becomes the person's own memory, used in all their
+ * projects and never shared. The project records only that the draft was
+ * taken (no card, nothing about what was remembered); the memory, in the
+ * personal container, links back to the answer in that project.
+ */
+export async function rememberDraftForMe(
+  deps: ConversationDeps,
+  container: EntityContainer,
+  personal: EntityContainer,
+  input: { readonly messageId: string; readonly draftId: string; readonly text?: string },
+): Promise<MemoryItem> {
+  requirePerson(deps.actor);
+  if (personal.kind !== 'personal') throw new ConversationError('not-personal', 'Personal memory lives in the personal container.');
+  const { text, messageId } = await deps.repository.transact(container, (tx) => {
+    const { message, draft } = findDraft(tx, input.messageId, input.draftId);
+    if (draft.kind !== 'memory') throw new ConversationError('not-memory', 'Only a memory draft can be remembered.');
+    const stamp = now(deps);
+    const outcome: DraftOutcome = {
+      ...newEntityMeta({ id: newId(deps, 'out'), container, actor: deps.actor, now: stamp, visibility: message.visibility }),
+      messageId: message.id,
+      draftId: draft.draftId,
+      outcome: 'placed',
+      result: null,
+    };
+    tx.save('draft_outcome', outcome);
+    return { text: (input.text ?? draft.text).trim(), messageId: message.id };
+  });
+  return deps.repository.transact(personal, (tx) => {
+    const stamp = now(deps);
+    const memory = memoryIn(tx, deps, personal, { content: text, layer: 'personal', sources: [{ type: 'answer', id: messageId, projectId: container.id }] }, stamp);
+    const active: MemoryItem = { ...memory, status: 'active', confirmedBy: deps.actor, confirmedAt: stamp };
+    tx.save('memory', active);
+    return active;
+  });
+}
+
 export interface SaveSkillInput {
   readonly id?: string;
   readonly name: string;
@@ -801,4 +839,30 @@ export async function sectionTask(
     tx.save('free_card', next);
     return next;
   });
+}
+
+/**
+ * W7: share one of my skills with the project (or class): a copy in that
+ * container that records which version it came from. Sharing again
+ * updates the same copy to the newer version.
+ */
+export async function shareSkill(deps: ConversationDeps, container: EntityContainer, skill: Skill): Promise<Skill> {
+  requirePerson(deps.actor);
+  if (container.kind === 'personal') throw new ConversationError('not-shared', 'A skill is shared with a project or class.');
+  const existing = (await deps.repository.load(container)).skills.find((s) => s.sharedFrom?.skillId === skill.id);
+  return saveSkill(deps, container, {
+    ...(existing ? { id: existing.id } : {}),
+    name: skill.name,
+    summary: skill.summary,
+    instructions: readText(skill.instructions),
+    params: skill.params,
+    origin: 'shared',
+    sources: skill.sources,
+    sharedFrom: { skillId: skill.id, version: skill.version },
+  });
+}
+
+export async function removeSkill(deps: ConversationDeps, container: EntityContainer, skillId: string): Promise<void> {
+  requirePerson(deps.actor);
+  await deps.repository.transact(container, (tx) => tx.remove('skill', skillId, deps.actor));
 }

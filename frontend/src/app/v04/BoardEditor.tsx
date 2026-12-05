@@ -9,6 +9,7 @@ import type { BoardDeps } from '../../application/board/boardUseCases';
 import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
 import { useCurrentUserId } from '../../lib/auth';
+import { listEvidenceLibrary, reuseEvidence } from '../../application/research/evidenceLibrary';
 import { useT } from '../../shared/i18n';
 import { useBoardRepository } from './boardWiring';
 import { useBoardResearchContent } from './boardResearchContent';
@@ -77,6 +78,11 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
       // ⌘K on the board opens its palette; the AI is one entry in it.
       ask: () => openCapsule({ surface: 'intent-capsule', container: projectContainer(null, projectId) }),
       ...(places ? { places } : {}),
+      // W7: verified excerpts from the user's other projects.
+      evidenceLibrary: {
+        load: () => listEvidenceLibrary(research.repository, { projectId, userId: latest.current.userId || null }),
+        reuse: async (id: string) => (await reuseEvidence(research.repository, { evidenceId: id, projectId })).id,
+      },
       // The outline lens orders the argument itself (plan §3.4), through the argument's own use case.
       movePoint: (pointId: string, offset: -1 | 1) => movePoint(research.repository, { projectId, claimId: pointId, offset }),
       ...(hasArgument ? { openArgument: (pointId?: string) => latest.current.onOpenArgument?.(pointId) } : {}),

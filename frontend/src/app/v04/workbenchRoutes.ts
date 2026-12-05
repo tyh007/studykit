@@ -28,7 +28,9 @@ export type ProjectViewKind =
   | 'argument'
   | 'agents'
   | 'design'
-  | 'task';
+  | 'task'
+  | 'memory'
+  | 'skills';
 
 export interface ProjectViewInput {
   readonly kind: ProjectViewKind;
@@ -37,7 +39,7 @@ export interface ProjectViewInput {
 }
 
 const VIEW_KINDS: ReadonlySet<string> = new Set<ProjectViewKind>([
-  'details', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'agents', 'design', 'task',
+  'details', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'agents', 'design', 'task', 'memory', 'skills',
 ]);
 
 /** v0.5 tabs the board took over (plan §8): their links open the board. */
@@ -92,6 +94,11 @@ export function workbenchLocation(projectId: string, input?: ProjectViewInput | 
   });
 }
 
+/** W7: the project's board with the conversation open at one message. */
+export function projectMessageLocation(projectId: string, messageId: string): AppLocation {
+  return makeAppLocation({ mode: 'research', surface: 'workbench', container: projectContainer(projectId), params: { message: messageId } });
+}
+
 /** True when the location is already the canonical project URL (no rewrite needed). */
 export function isCanonicalProjectLocation(location: AppLocation): boolean {
   if (location.surface !== 'workbench') return false;
@@ -121,7 +128,7 @@ export function editorInputForLocation(location: AppLocation): ProjectViewInput 
         return kind === 'overview' && params.details === '1' ? { kind: 'details', id: projectId } : null;
       }
       const input = decodeOpenParam(open);
-      return input ? { ...input, ...own(['page', 'point', 'question', 'add']) } : null;
+      return input ? { ...input, ...own(['page', 'point', 'question', 'add', 'focus']) } : null;
     }
     case 'project':
       return params.details === '1' ? { kind: 'details', id: projectId } : null;

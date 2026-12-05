@@ -36,12 +36,36 @@ vi.mock('./BoardEditor', () => ({
   ),
 }));
 vi.mock('./ConversationAside', () => ({
-  default: (p: { onClose: () => void }) => (
-    <div data-testid="stub-conversation">
+  default: (p: {
+    onClose: () => void;
+    onOpenMemory?: (id?: string) => void;
+    onSaveSkill?: (from: { question: string; messageIds: readonly string[] }) => void;
+    focusMessageId?: string | null;
+  }) => (
+    <div data-testid="stub-conversation" data-focus={p.focusMessageId ?? ''}>
       <button type="button" onClick={p.onClose}>
         close conversation
       </button>
+      <button type="button" onClick={() => p.onOpenMemory?.('mem-1')}>
+        open memory
+      </button>
+      <button type="button" onClick={() => p.onSaveSkill?.({ question: 'Check n', messageIds: ['q1', 'a1'] })}>
+        save skill
+      </button>
     </div>
+  ),
+}));
+vi.mock('./MemoryViews', () => ({
+  MemoryView: (p: { focusId?: string | null; onOpenSource: (s: { type: 'answer'; id: string; projectId?: string }) => void }) => (
+    <div data-testid="stub-memory">
+      {p.focusId ?? ''}
+      <button type="button" onClick={() => p.onOpenSource({ type: 'answer', id: 'm-9' })}>
+        open memory source
+      </button>
+    </div>
+  ),
+  SkillsView: (p: { draft?: { instructions: string; sources: readonly { id: string; projectId?: string }[] } | null }) => (
+    <div data-testid="stub-skills">{p.draft ? `${p.draft.instructions} ${p.draft.sources.map((x) => `${x.projectId}/${x.id}`).join(',')}` : 'empty'}</div>
   ),
 }));
 vi.mock('./useAiSync', () => ({
@@ -204,5 +228,30 @@ describe('Project view', () => {
     mount(repo, workbench());
     await screen.findByTestId('stub-board');
     expect(screen.queryByTestId('project-conversation')).toBeNull();
+  });
+
+  it('W7: what the AI remembers and skills open from ⌘K and from the conversation; a source message opens the conversation there', async () => {
+    mount(await seed(), workbench());
+    fireEvent.click(await screen.findByText('place memory'));
+    expect(await screen.findByTestId('stub-memory')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('project-back-to-board'));
+    fireEvent.click(await screen.findByText('place skills'));
+    expect(await screen.findByTestId('stub-skills')).toHaveTextContent('empty');
+    fireEvent.click(screen.getByTestId('project-back-to-board'));
+
+    // From an answer's "used memory": the memory page, at that memory.
+    fireEvent.click(await screen.findByText('open memory'));
+    expect(await screen.findByTestId('stub-memory')).toHaveTextContent('mem-1');
+    expect(locationStore.getSnapshot().params).toMatchObject({ open: `memory:${P}`, focus: 'mem-1' });
+
+    // Its source is a message: back to the board, the conversation open at it.
+    fireEvent.click(screen.getByText('open memory source'));
+    await waitFor(() => expect(screen.queryByTestId('project-opened')).toBeNull());
+    expect(locationStore.getSnapshot().params).toEqual({ message: 'm-9' });
+    expect(await screen.findByTestId('stub-conversation')).toHaveAttribute('data-focus', 'm-9');
+
+    // "Save as skill": the skills page with the question filled in.
+    fireEvent.click(screen.getByText('save skill'));
+    expect(await screen.findByTestId('stub-skills')).toHaveTextContent(`Check n ${P}/q1,${P}/a1`);
   });
 });

@@ -781,3 +781,19 @@ button.conversation-chip:hover {
   gap: 2px;
   flex: 1 1 100%;
 }
+
+/* W7: the memories an answer used, each one link to it. */
+.conversation-message__memories {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.conversation-chip--memory {
+  font-size: 0.75rem;
+}
+
+.conversation-chip--memory.is-gone {
+  opacity: 0.6;
+}

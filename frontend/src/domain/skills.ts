@@ -131,7 +131,52 @@ export function skillChoices(stored: readonly Skill[]): SkillChoice[] {
   ];
 }
 
-/** The plain-text export of a skill (§7.7: skills export as plain text). */
-export function skillAsText(skill: { name: string; summary: string; instructions: string; version: number }): string {
-  return [`# ${skill.name}`, '', skill.summary, '', `Version ${skill.version}`, '', skill.instructions.trim(), ''].join('\n');
+/**
+ * The plain-text export of a skill (§7.7, ADR-005 §5): a small
+ * front-matter header (name, summary, version, params), then the
+ * instructions as written. Close to common agent-skill files, so it can
+ * be read by people and by other tools.
+ */
+export function skillAsText(skill: {
+  name: string;
+  summary: string;
+  instructions: string;
+  version: number;
+  params?: readonly SkillParam[];
+}): string {
+  const line = (v: string): string => v.replace(/\s+/g, ' ').trim();
+  const head = ['---', `name: ${line(skill.name)}`, `description: ${line(skill.summary)}`, `version: ${skill.version}`];
+  const params = skill.params ?? [];
+  if (params.length > 0) {
+    head.push('params:');
+    for (const p of params) head.push(`  - ${line(p.key)}${p.required ? ' (required)' : ''}: ${line(p.label)}`);
+  }
+  head.push('---');
+  return [...head, '', skill.instructions.trim(), ''].join('\n');
+}
+
+/**
+ * Read a skill back from its plain-text export (or any text with the
+ * same header). Without a header, the whole text is the instructions.
+ */
+export function skillFromText(text: string): { name: string; summary: string; instructions: string; params: SkillParam[] } {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text.trimStart());
+  if (!match) return { name: '', summary: '', instructions: text.trim(), params: [] };
+  const fields = new Map<string, string>();
+  const params: SkillParam[] = [];
+  for (const raw of match[1]!.split(/\r?\n/)) {
+    const param = /^\s+-\s*([^:(]+?)\s*(\(required\))?\s*:\s*(.*)$/.exec(raw);
+    if (param) {
+      params.push({ key: param[1]!.trim(), label: param[3]!.trim(), required: Boolean(param[2]), defaultValue: null });
+      continue;
+    }
+    const at = raw.indexOf(':');
+    if (at > 0) fields.set(raw.slice(0, at).trim().toLowerCase(), raw.slice(at + 1).trim());
+  }
+  return {
+    name: fields.get('name') ?? '',
+    summary: fields.get('description') ?? fields.get('summary') ?? '',
+    instructions: match[2]!.trim(),
+    params,
+  };
 }
