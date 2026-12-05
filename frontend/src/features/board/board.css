@@ -485,6 +485,15 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
+/* On a narrow board (a small window, or beside the open drawer) the toolbar
+   wraps instead of running out of the board, under the drawer. */
+.board__toolbar {
+  width: max-content;
+  max-width: calc(100% - 32px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .board__tool {
   display: grid;
   place-items: center;

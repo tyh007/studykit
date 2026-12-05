@@ -24,7 +24,20 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 const STORAGE_KEY = 'studykit_auth';
 
-function loadStoredAuth(): { token: string; workspace_id: string } | null {
+interface StoredAuth {
+  token: string;
+  workspace_id: string;
+  /** Kept so a session restored while offline (or with the server down) still knows who is signed in. */
+  user?: User;
+}
+
+/** Only these mean the stored sign-in is no good; anything else is a server or network that is unavailable for now. */
+export function isSignedOutError(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return status === 401 || status === 403;
+}
+
+function loadStoredAuth(): StoredAuth | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     return stored ? JSON.parse(stored) : null;
@@ -33,8 +46,8 @@ function loadStoredAuth(): { token: string; workspace_id: string } | null {
   }
 }
 
-function storeAuth(token: string, workspace_id: string) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ token, workspace_id }));
+function storeAuth(token: string, workspace_id: string, user?: User) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ token, workspace_id, ...(user ? { user } : {}) }));
 }
 
 function clearStoredAuth() {
@@ -57,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthToken(stored.token);
       authApi.me()
         .then((res) => {
+          storeAuth(stored.token, stored.workspace_id, res.user);
           setState({
             user: res.user,
             token: stored.token,
@@ -69,7 +83,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             triggerSync(stored.workspace_id).catch(() => {});
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
+          if (!isSignedOutError(error)) {
+            // Offline, or the server is down or busy: stay signed in with what was
+            // stored; the next request checks again. Signing out here would lose
+            // the session (and reset the store) for a passing network problem.
+            setState({
+              user: stored.user ?? null,
+              token: stored.user ? stored.token : null,
+              workspace_id: stored.user ? stored.workspace_id : null,
+              loading: false,
+              error: null,
+            });
+            if (!stored.user) setAuthToken(null);
+            return;
+          }
           // Token expired or invalid — clear everything
           clearStoredAuth();
           setAuthToken(null);
@@ -99,9 +127,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       const res = await authApi.login(email, password);
       setAuthToken(res.token);
-      storeAuth(res.token, res.workspace_id);
+      const user = { ...res.user, created_at: new Date().toISOString() };
+      storeAuth(res.token, res.workspace_id, user);
       setState({
-        user: { ...res.user, created_at: new Date().toISOString() },
+        user,
         token: res.token,
         workspace_id: res.workspace_id,
         loading: false,
@@ -125,9 +154,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       const res = await authApi.register(email, password, display_name);
       setAuthToken(res.token);
-      storeAuth(res.token, res.workspace_id);
+      const user = { ...res.user, created_at: new Date().toISOString() };
+      storeAuth(res.token, res.workspace_id, user);
       setState({
-        user: { ...res.user, created_at: new Date().toISOString() },
+        user,
         token: res.token,
         workspace_id: res.workspace_id,
         loading: false,

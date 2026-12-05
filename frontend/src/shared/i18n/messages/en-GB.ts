@@ -337,6 +337,8 @@ export const enGB = {
   'project.allProjects': 'All projects',
   'project.backToBoard': 'Back to the board',
   'project.newProject': 'New project',
+  'project.missing.title': 'This project isn\'t here',
+  'project.missing.body': 'It may have been deleted, or it belongs to another workspace or account.',
   'project.opening': 'Opening…',
   'project.cantOpen': 'This can’t be opened here.',
   'project.view.source': 'Source',

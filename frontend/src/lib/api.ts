@@ -34,7 +34,9 @@ async function request<T>(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Request failed' }));
-    throw new Error(error.error || `HTTP ${response.status}`);
+    // The status goes with the error: callers tell "not signed in" (401/403)
+    // from a server or network that is only unavailable for now.
+    throw Object.assign(new Error(error.error || `HTTP ${response.status}`), { status: response.status });
   }
 
   return response.json();

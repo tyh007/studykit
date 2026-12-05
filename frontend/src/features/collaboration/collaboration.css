@@ -1,0 +1,163 @@
+/*
+ * The collaboration panel (members, invite, comments, activity, private
+ * drafts). Its markup uses plain elements; this gives them the shared
+ * look of `sk-btn` / `sk-input` / `sk-surface-surface`, scoped to the panel.
+ */
+
+.sk-collab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border-glass);
+  color: var(--text);
+}
+
+.sk-collab-panel__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.sk-collab-panel h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.sk-collab-panel h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.sk-collab-panel p {
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.sk-collab-panel ul {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.sk-collab-panel li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+.sk-collab-panel li ul {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0 1rem;
+}
+
+.sk-collab-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-glass);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.sk-collab-error {
+  color: var(--error);
+}
+
+.sk-collab-panel label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.sk-collab-panel [data-testid='invite-form'],
+.sk-collab-panel [data-testid='comment-form'],
+.sk-collab-panel [data-testid='scratch-form'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.sk-collab-panel [data-testid='comment-form'] textarea {
+  flex: 1 1 16rem;
+}
+
+.sk-collab-panel input:not([type='checkbox']):not([type='radio']),
+.sk-collab-panel select,
+.sk-collab-panel textarea {
+  appearance: none;
+  font: inherit;
+  font-size: 0.85rem;
+  min-height: 28px;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
+  outline: none;
+}
+.sk-collab-panel select {
+  padding-right: 1.5rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%), linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 0.75rem) 50%, calc(100% - 0.5rem) 50%;
+  background-size: 0.25rem 0.25rem;
+  background-repeat: no-repeat;
+}
+.sk-collab-panel textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+.sk-collab-panel input::placeholder,
+.sk-collab-panel textarea::placeholder {
+  color: var(--text-muted);
+}
+.sk-collab-panel input:focus,
+.sk-collab-panel select:focus,
+.sk-collab-panel textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-light), 0 0 0 1px var(--primary);
+}
+
+.sk-collab-panel button {
+  appearance: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1;
+  min-height: 28px;
+  padding: 0.32rem 0.625rem;
+  cursor: pointer;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  background: var(--glass-liquid-2);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--edge-top-soft);
+}
+.sk-collab-panel button:hover:not(:disabled) {
+  background: var(--surface-elevated);
+  border-color: var(--border-glass-strong);
+}
+.sk-collab-panel button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.sk-collab-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.sk-collab-panel [data-testid='invite-submit'],
+.sk-collab-panel [data-testid='comment-submit'],
+.sk-collab-panel [data-testid='scratch-save'] {
+  background: linear-gradient(135deg, var(--primary), var(--primary-hover));
+  border-color: transparent;
+  color: var(--text-inverse);
+}

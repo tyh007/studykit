@@ -63,6 +63,7 @@ import {
 } from '../../application/collaboration/collaborationUseCases';
 import { tryRealtimeSync } from '../../application/collaboration/realtimeSpike';
 import { PublishScratchDialog } from './PublishScratchDialog';
+import './collaboration.css';
 import { useT, type MessageKey, type Translate } from '../../shared/i18n';
 
 const ROLE_LABEL: Record<CollaboratorRole, MessageKey> = {

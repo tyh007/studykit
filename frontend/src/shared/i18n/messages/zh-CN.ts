@@ -312,6 +312,8 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'project.allProjects': '所有项目',
   'project.backToBoard': '回到白板',
   'project.newProject': '新项目',
+  'project.missing.title': '找不到这个项目',
+  'project.missing.body': '它可能已被删除，或者属于另一个工作区或账号。',
   'project.opening': '正在打开…',
   'project.cantOpen': '这一项在这里打不开。',
   'project.view.source': '资料',

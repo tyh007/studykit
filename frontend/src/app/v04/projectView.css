@@ -136,3 +136,29 @@
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+
+/* A link to a project that is not in this workspace. */
+.project-view--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.project-view__missing {
+  max-width: 26rem;
+  padding: 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.project-view__missing-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.project-view__missing-body {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}

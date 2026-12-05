@@ -162,6 +162,28 @@ describe('Project view', () => {
     expect(screen.getByTestId('project-all-projects')).toBeInTheDocument();
   });
 
+  it('a link to a project that is not here says so instead of opening an empty board; it opens once the project arrives', async () => {
+    const repo = new MemoryResearchRepository();
+    mount(repo, workbench());
+    expect(await screen.findByTestId('project-missing')).toHaveTextContent("This project isn't here");
+    expect(screen.queryByTestId('stub-board')).toBeNull();
+
+    // A shared project pulled a moment later opens by itself.
+    await act(async () => {
+      await repo.transact(async (tx) => tx.putProject(makeResearchProject({ id: P, name: 'Sleep and memory' })));
+    });
+    expect(await screen.findByTestId('stub-board')).toBeInTheDocument();
+    expect(screen.queryByTestId('project-missing')).toBeNull();
+
+    // And the way back goes to all projects.
+    cleanup();
+    mount(new MemoryResearchRepository(), workbench());
+    const push = vi.spyOn(locationStore, 'push');
+    fireEvent.click(await screen.findByTestId('project-missing-back'));
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ mode: 'research', surface: 'research-home' }));
+    push.mockRestore();
+  });
+
   it('opens a source over the board at its page, and goes back to the board', async () => {
     mount(await seed(), workbench());
     fireEvent.click(await screen.findByText('open source'));

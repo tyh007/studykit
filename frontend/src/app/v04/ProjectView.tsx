@@ -74,9 +74,11 @@ interface ProjectIndex {
   readonly works: ReadonlyMap<string, string>;
   readonly outputs: ReadonlyMap<string, string>;
   readonly tasks: ReadonlyMap<string, string>;
+  /** Looked up, and there is no such project here (deleted, or in another workspace). */
+  readonly missing: boolean;
 }
 
-const EMPTY_INDEX: ProjectIndex = { name: '', question: '', works: new Map(), outputs: new Map(), tasks: new Map() };
+const EMPTY_INDEX: ProjectIndex = { name: '', question: '', works: new Map(), outputs: new Map(), tasks: new Map(), missing: false };
 
 /** What the project bar names: the project, and the title of what is open. */
 function useProjectIndex(projectId: string): ProjectIndex {
@@ -98,6 +100,7 @@ function useProjectIndex(projectId: string): ProjectIndex {
         works: new Map(works.map((w) => [w.id, w.title])),
         outputs: new Map(outputs.map((o) => [o.id, o.title])),
         tasks: new Map(tasks.map((x) => [x.id, x.title])),
+        missing: project === null,
       });
     };
     void refresh().catch(() => undefined);
@@ -257,6 +260,28 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
   );
 
   const title = view ? viewTitle(view, index, t) : '';
+
+  // A link to a project that is not here: say so, rather than open an empty board
+  // that would start a project of its own. (A shared project that arrives later
+  // opens by itself: the index follows the repository.)
+  if (index.missing) {
+    return (
+      <div className="project-view project-view--missing" data-testid="project-missing">
+        <div className="project-view__missing" role="status">
+          <h1 className="project-view__missing-title">{t('project.missing.title')}</h1>
+          <p className="project-view__missing-body">{t('project.missing.body')}</p>
+          <button
+            type="button"
+            className="sk-btn sk-btn-md sk-btn-primary"
+            onClick={() => locationStore.push(makeAppLocation({ mode: 'research', surface: 'research-home' }))}
+            data-testid="project-missing-back"
+          >
+            {t('project.allProjects')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ThinkingCollabProvider value={thinkingCollab}>
