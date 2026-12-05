@@ -181,7 +181,7 @@ describe('meeting agenda', () => {
 });
 
 function emptyStatus(): ReturnType<typeof discussionStatus> {
-  return { disagreements: [], clashes: [], focus: null, focusSetBy: null, settled: [], seemsSettled: [], openQuestions: [], todos: [], offTopic: null };
+  return { guessedBy: 'rules', disagreements: [], clashes: [], focus: null, focusSetBy: null, settled: [], seemsSettled: [], openQuestions: [], todos: [], offTopic: null };
 }
 
 describe('disagreements from the conversation', () => {

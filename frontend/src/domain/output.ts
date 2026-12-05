@@ -386,7 +386,13 @@ export type StatementAuditState =
 export type AuditReason =
   | { readonly kind: 'no-supports' }
   | { readonly kind: 'only-contradicts' }
-  | { readonly kind: 'broken-ref'; readonly ref: StatementRef; readonly why: string }
+  | {
+      readonly kind: 'broken-ref';
+      readonly ref: StatementRef;
+      /** `missing`: the point or excerpt is gone; `other-project`: it belongs to another project. */
+      readonly problem: 'missing' | 'other-project';
+      readonly why: string;
+    }
   | {
       readonly kind: 'claim-not-accepted';
       readonly ref: StatementRef;
@@ -620,7 +626,7 @@ function evaluateRef(
       reason: {
         kind: 'broken-ref',
         ref: support.ref,
-        why: 'support belongs to a different project',
+        problem: 'other-project', why: 'support belongs to a different project',
       },
     };
   }
@@ -629,7 +635,7 @@ function evaluateRef(
     if (!claim) {
       return {
         broken: true,
-        reason: { kind: 'broken-ref', ref: support.ref, why: 'claim not found' },
+        reason: { kind: 'broken-ref', ref: support.ref, problem: 'missing', why: 'claim not found' },
       };
     }
     if (claim.projectId !== statement.projectId) {
@@ -638,7 +644,7 @@ function evaluateRef(
         reason: {
           kind: 'broken-ref',
           ref: support.ref,
-          why: 'claim belongs to a different project',
+          problem: 'other-project', why: 'claim belongs to a different project',
         },
       };
     }
@@ -654,7 +660,7 @@ function evaluateRef(
   if (!evidence) {
     return {
       broken: true,
-      reason: { kind: 'broken-ref', ref: support.ref, why: 'evidence not found' },
+      reason: { kind: 'broken-ref', ref: support.ref, problem: 'missing', why: 'evidence not found' },
     };
   }
   if (evidence.projectId !== statement.projectId) {
@@ -663,7 +669,7 @@ function evaluateRef(
       reason: {
         kind: 'broken-ref',
         ref: support.ref,
-        why: 'evidence belongs to a different project',
+        problem: 'other-project', why: 'evidence belongs to a different project',
       },
     };
   }

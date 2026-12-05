@@ -73,6 +73,21 @@ describe('citation verification', () => {
     expect(result.integrity).toBe('corrected');
   });
 
+  it('names each failure with a code the page can translate', async () => {
+    const verifier = new CrossrefOpenAlexCitationVerifier({
+      fetchImpl: async (url) => url.includes('crossref')
+        ? { ok: false, status: 503, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ id: 'https://openalex.org/W999' }) },
+    });
+    const result = await verifier.verify(work);
+    expect(result.problems).toEqual([
+      { providerId: 'crossref', code: 'http', status: 503 },
+      { providerId: 'openalex', code: 'mismatch' },
+    ]);
+    const bare = await verifier.verify({ ...work, identifiers: {} });
+    expect(bare.problems).toEqual([{ providerId: null, code: 'no-identifier' }]);
+  });
+
   it('surfaces partial provider failure while preserving the successful registry result', async () => {
     const verifier = new CrossrefOpenAlexCitationVerifier({
       fetchImpl: async (url) => {
@@ -83,6 +98,7 @@ describe('citation verification', () => {
     const result = await verifier.verify(work);
     expect(result.sources).toHaveLength(1);
     expect(result.errors).toEqual(['offline']);
+    expect(result.problems).toEqual([{ providerId: 'crossref', code: 'unreachable' }]);
     expect(result.integrity).toBe('unknown');
   });
 
@@ -121,6 +137,11 @@ describe('citation verification', () => {
       acceptedFields: ['title'],
       acceptIntegrity: false,
     })).rejects.toThrow(/changed after verification/);
+    await expect(applyCitationVerification(repo, {
+      result,
+      acceptedFields: ['title'],
+      acceptIntegrity: false,
+    })).rejects.toMatchObject({ code: 'stale' });
     expect((await repo.getWork(work.id))?.title).toBe('User edit');
   });
 });

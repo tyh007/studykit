@@ -130,4 +130,26 @@ describe('memory and skills in the conversation (W7)', () => {
     fireEvent.click(await screen.findByTestId('conversation-save-skill'));
     expect(onSaveSkill).toHaveBeenCalledWith({ question: '@AI check the sample sizes', messageIds: [expect.any(String), expect.any(String)] });
   });
+  it('a skill the AI offers can be kept as my own skill, listed under /', async () => {
+    const reply = 'Here is a check.\n```cards\n{"cards":[{"kind":"skill","name":"Sample size check","text":"For each study, ask whether n is big enough.","from":["m1"]},{"kind":"skill","name":"Second","text":"dropped"}]}\n```';
+    const { repository, ask, input } = await setup(reply);
+    await ask('@AI check the sample sizes');
+    const drafts = await screen.findAllByTestId('conversation-draft');
+    expect(drafts).toHaveLength(1);
+    const [draft] = drafts;
+    expect(within(draft!).getByTestId('conversation-draft-skill-name')).toHaveTextContent('Sample size check');
+    expect(within(draft!).queryByTestId('conversation-draft-place')).toBeNull();
+    fireEvent.click(within(draft!).getByTestId('conversation-draft-save-skill'));
+    await waitFor(async () => expect((await repository.load(ME)).skills).toHaveLength(1));
+    const [skill] = (await repository.load(ME)).skills;
+    expect(skill).toMatchObject({ name: 'Sample size check', origin: 'distilled', scope: 'personal' });
+    expect(readText(skill!.instructions)).toBe('For each study, ask whether n is big enough.');
+    expect(skill!.sources[0]).toMatchObject({ type: 'answer', projectId: 'p1' });
+    expect((await repository.load(P)).skills).toEqual([]);
+    expect(await within(draft!).findByText('Saved as your skill')).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: '/sample' } });
+    const menu = await screen.findByTestId('conversation-skill-menu');
+    expect(await within(menu).findByText('Sample size check')).toBeTruthy();
+  });
 });

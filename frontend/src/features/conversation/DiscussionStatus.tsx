@@ -22,6 +22,8 @@ import type { CanvasObjectRef } from '../../domain/canvas';
 import type { EntityContainer } from '../../domain/entityMeta';
 import type { BoardState } from '../../repositories/board';
 import { useT } from '../../shared/i18n';
+import type { ProviderRouter } from '../ai/kernel/providerRouter';
+import { readJudgeSwitch, useStatusJudgement, writeJudgeSwitch } from './useStatusJudgement';
 import { discussionStatus, type Clash, type OpenDisagreement, type SeemsSettled, type StatusRow, type TodoRow } from './status';
 
 export interface DiscussionStatusProps {
@@ -40,6 +42,9 @@ export interface DiscussionStatusProps {
   readonly disagreements?: readonly OpenDisagreement[];
   /** W5: raise a guessed disagreement as a card; absent where that cannot be done. */
   readonly onRaiseClash?: (clash: Clash) => Promise<CanvasObjectRef>;
+  /** The AI, when it can be used: the person may let it judge the guesses (off unless switched on). */
+  readonly router?: ProviderRouter | null;
+  readonly aiAvailable?: boolean;
 }
 
 const COLLAPSED_KEY = 'studykit.conversation.statusCollapsed';
@@ -47,15 +52,25 @@ const COLLAPSED_KEY = 'studykit.conversation.statusCollapsed';
 export function DiscussionStatus(props: DiscussionStatusProps): React.ReactElement | null {
   const t = useT();
   const { deps, container } = props;
+  const canJudge = Boolean(props.aiAvailable && props.router);
+  const [judgeOn, setJudgeOn] = React.useState(readJudgeSwitch);
+  const { judgement, failed: judgeFailed } = useStatusJudgement({
+    on: canJudge && judgeOn,
+    router: props.router ?? null,
+    container,
+    messages: props.state.messages,
+  });
   const status = React.useMemo(
     () =>
       discussionStatus(props.state, {
         projectQuestion: props.projectQuestion,
         group: Boolean(props.group),
         ...(props.disagreements ? { disagreements: props.disagreements } : {}),
+        judgement,
       }),
-    [props.state, props.projectQuestion, props.group, props.disagreements],
+    [props.state, props.projectQuestion, props.group, props.disagreements, judgement],
   );
+  const byModel = status.guessedBy === 'model';
   const [collapsed, setCollapsed] = React.useState(() => {
     try {
       return localStorage.getItem(COLLAPSED_KEY) === '1';
@@ -227,7 +242,7 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
           </StatusGroup>
 
           {status.seemsSettled.length > 0 && (
-            <StatusGroup title={t('status.seems')} hint={t('status.guessRule')} testId="status-seems" kind="seems">
+            <StatusGroup title={t('status.seems')} hint={t(byModel ? 'status.guessModel' : 'status.guessRule')} testId="status-seems" kind="seems">
               {status.seemsSettled.map((row) => (
                 <li key={row.id} className="status__row status__row--guess" data-testid="status-guess">
                   <span className="status__text">{row.text}</span>
@@ -246,7 +261,7 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
           )}
 
           {props.group && (status.disagreements.length > 0 || status.clashes.length > 0) && (
-            <StatusGroup title={t('status.disagreements')} hint={status.clashes.length > 0 ? t('status.clashRule') : undefined} testId="status-disagreements" kind="disagreements">
+            <StatusGroup title={t('status.disagreements')} hint={status.clashes.length > 0 ? t(byModel ? 'status.clashModel' : 'status.clashRule') : undefined} testId="status-disagreements" kind="disagreements">
               {[
                 ...status.disagreements.map((row) => (
                   <li key={row.id} className="status__row">
@@ -322,6 +337,23 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
               </li>
             ))}
           </StatusGroup>
+          {canJudge && (
+            <div className="status__judge">
+              <label className="status__judge-switch">
+                <input
+                  type="checkbox"
+                  checked={judgeOn}
+                  onChange={(e) => {
+                    writeJudgeSwitch(e.target.checked);
+                    setJudgeOn(e.target.checked);
+                  }}
+                  data-testid="status-ai-judge"
+                />
+                {t('status.aiJudge')}
+              </label>
+              <p className="status__hint">{t(judgeFailed ? 'status.aiJudge.failed' : 'status.aiJudge.note')}</p>
+            </div>
+          )}
           {problem && (
             <p className="conversation__problem" role="alert">
               {problem}

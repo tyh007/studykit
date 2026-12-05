@@ -24,6 +24,7 @@ import {
   unmark,
   confirmMemory,
   rememberDraftForMe,
+  saveDraftAsMySkill,
   type ConversationDeps,
   type InboxColumn,
 } from '../../application/conversation/conversationUseCases';
@@ -128,6 +129,7 @@ const DRAFT_COLUMN: Record<DraftKind, InboxColumn> = {
   paragraph: 'other',
   disagreement: 'other',
   memory: 'other',
+  skill: 'other',
 };
 
 const refKey = (ref: CanvasObjectRef): string => (ref.kind === 'knowledge' ? `${ref.objectKind}:${ref.id}` : `${ref.kind}:${ref.id}`);
@@ -386,10 +388,17 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     });
   };
 
+  const saveAsMySkill = (message: ConversationMessage, draft: DraftCard): void => {
+    if (!personal) return;
+    void run(async () => {
+      await saveDraftAsMySkill(deps, container, personal.container, { messageId: message.id, draftId: draft.draftId });
+    });
+  };
+
   const placeAll = (message: ConversationMessage, drafts: readonly DraftCard[]): void => {
     void run(async () => {
       for (const draft of drafts) {
-        if (draft.kind === 'memory') continue;
+        if (draft.kind === 'memory' || draft.kind === 'skill') continue;
         await placeDraft(deps, container, { messageId: message.id, draftId: draft.draftId, at: inbox(DRAFT_COLUMN[draft.kind]) });
       }
     });
@@ -473,6 +482,8 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
           role={props.role ?? null}
           {...(props.disagreements ? { disagreements: props.disagreements } : {})}
           {...(props.onRaiseClash ? { onRaiseClash: props.onRaiseClash } : {})}
+          router={props.router}
+          aiAvailable={props.ai === 'available'}
         />
       )}
 
@@ -504,7 +515,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
             const isAi = message.createdBy.kind === 'ai';
             const replied = message.replyTo ? byId.get(message.replyTo) : undefined;
             const drafts = message.embeds.flatMap((e) => (e.type === 'draft' ? [e.draft] : []));
-            const openDrafts = drafts.filter((d) => !outcomes.has(`${message.id}:${d.draftId}`) && d.kind !== 'memory');
+            const openDrafts = drafts.filter((d) => !outcomes.has(`${message.id}:${d.draftId}`) && d.kind !== 'memory' && d.kind !== 'skill');
             const marks = marksByMessage.get(message.id) ?? [];
             const usedSkill = message.ai?.skillId ? skillById.get(message.ai.skillId) : message.skillId ? skillById.get(message.skillId) : undefined;
             return (
@@ -614,9 +625,11 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     {drafts.map((draft) => {
                       const outcome = outcomes.get(`${message.id}:${draft.draftId}`);
                       const memory = draft.kind === 'memory';
+                      const skill = draft.kind === 'skill';
                       return (
                         <li key={draft.draftId} className={`conversation-draft conversation-draft--${draft.kind}${outcome ? ` is-${outcome.outcome}` : ''}`} data-testid="conversation-draft">
                           <span className="conversation-draft__kind">{t(`conversation.draft.kind.${draft.kind}` as MessageKey)}</span>
+                          {skill && draft.name && <p className="conversation-draft__name" data-testid="conversation-draft-skill-name">{draft.name}</p>}
                           <p className="conversation-draft__text">{draft.text}</p>
                           <p className="conversation-draft__meta">
                             {t('conversation.draft.from', { count: draft.sourceMessageIds.length })}
@@ -630,7 +643,9 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                                     ? 'conversation.draft.dismissed'
                                     : memory
                                       ? 'conversation.draft.remembered'
-                                      : 'conversation.draft.placed',
+                                      : skill
+                                        ? 'conversation.draft.skillSaved'
+                                        : 'conversation.draft.placed',
                                 )}
                               </span>
                               {outcome.result && (
@@ -646,9 +661,17 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                             </p>
                           ) : (
                             <div className="conversation-draft__actions">
+                              {skill ? (
+                                personal && (
+                                  <button type="button" className="conversation-button conversation-button--primary" onClick={() => saveAsMySkill(message, draft)} data-testid="conversation-draft-save-skill">
+                                    {t('conversation.draft.saveSkill')}
+                                  </button>
+                                )
+                              ) : (
                               <button type="button" className="conversation-button conversation-button--primary" onClick={() => place(message, draft)} data-testid="conversation-draft-place">
                                 {t(memory ? (personal ? 'conversation.draft.rememberProject' : 'conversation.draft.remember') : 'conversation.draft.place')}
                               </button>
+                              )}
                               {memory && personal && (
                                 <button type="button" className="conversation-button" onClick={() => rememberForMe(message, draft)} data-testid="conversation-draft-remember-mine">
                                   {t('conversation.draft.rememberMine')}

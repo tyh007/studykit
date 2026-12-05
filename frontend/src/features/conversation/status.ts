@@ -23,11 +23,14 @@
  *                  topic" answers it, for everyone
  *
  * Every row carries the messages (and card) it came from, so it can
- * always be followed back. W2 guesses with simple rules; a cheap model
- * can replace `agreementGuesses` later without changing anything else.
+ * always be followed back. The guesses come from simple rules, or, when
+ * the person has switched it on, from the model's judgement of the recent
+ * messages (`application/conversation/judgeStatus`); messages newer than
+ * the judgement still go by the rules until it catches up.
  */
 
 import { decisionRef, disagreementRef, freeRef, type CanvasObjectRef } from '../../domain/canvas';
+import type { JudgedPair, StatusJudgement } from '../../application/conversation/judgeStatus';
 import type { ConversationMessage, Decision, DraftCard, MessageMark } from '../../domain/conversation';
 import { readText } from '../../domain/text';
 import type { BoardState } from '../../repositories/board';
@@ -91,6 +94,8 @@ export interface DiscussionStatusData {
   /** W5: open disagreements on the board (rows) and guessed ones (clashes); empty alone. */
   readonly disagreements: readonly StatusRow[];
   readonly clashes: readonly Clash[];
+  /** Where the guesses came from: the rules alone, or the model's judgement. */
+  readonly guessedBy: 'rules' | 'model';
 }
 
 /** How many messages in a row, with nothing in common with the focus, make a reminder. */
@@ -176,13 +181,7 @@ export function agreementGuesses(messages: readonly ConversationMessage[]): Seem
     if (!AGREEMENT.test(body) || DISAGREEMENT.test(body)) continue;
     const target = message.replyTo ? people.find((m) => m.id === message.replyTo) : people[i - 1];
     if (!target || target.createdBy.userId === message.createdBy.userId || isQuestion(readText(target.body))) continue;
-    out.push({
-      id: `agree:${target.id}`,
-      text: clip(readText(target.body)),
-      messageIds: [target.id, message.id],
-      card: null,
-      source: { type: 'agreement' },
-    });
+    out.push(agreementRow(target, message));
   }
   return out;
 }
@@ -201,19 +200,52 @@ export function clashGuesses(messages: readonly ConversationMessage[]): Clash[] 
     if (!DISAGREEMENT.test(body)) continue;
     const target = message.replyTo ? people.find((m) => m.id === message.replyTo) : people[i - 1];
     if (!target || target.createdBy.userId === message.createdBy.userId) continue;
-    const said = readText(target.body);
-    out.push({
-      id: `clash:${target.id}`,
-      text: clip(said),
-      messageIds: [target.id, message.id],
-      card: null,
-      sides: [
-        { userId: target.createdBy.userId, text: clip(said, 400), messageId: target.id },
-        { userId: message.createdBy.userId, text: clip(body, 400), messageId: message.id },
-      ],
-    });
+    out.push(clashRow(target, message));
   }
   return out;
+}
+
+function agreementRow(target: ConversationMessage, by: ConversationMessage): SeemsSettled {
+  return { id: `agree:${target.id}`, text: clip(readText(target.body)), messageIds: [target.id, by.id], card: null, source: { type: 'agreement' } };
+}
+
+function clashRow(target: ConversationMessage, by: ConversationMessage): Clash {
+  const said = readText(target.body);
+  return {
+    id: `clash:${target.id}`,
+    text: clip(said),
+    messageIds: [target.id, by.id],
+    card: null,
+    sides: [
+      { userId: target.createdBy.userId, text: clip(said, 400), messageId: target.id },
+      { userId: by.createdBy.userId, text: clip(readText(by.body), 400), messageId: by.id },
+    ],
+  };
+}
+
+/**
+ * The model's pairs as rows, plus the rules' guesses for anything after
+ * what it read. Pairs whose messages are gone are dropped.
+ */
+function withJudgement<T extends { readonly messageIds: readonly string[] }>(
+  messages: readonly ConversationMessage[],
+  judgement: StatusJudgement,
+  pairs: readonly JudgedPair[],
+  row: (target: ConversationMessage, by: ConversationMessage) => T,
+  rules: (messages: readonly ConversationMessage[]) => T[],
+): T[] {
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const fromModel = pairs.flatMap((p) => {
+    const target = byId.get(p.target);
+    const by = byId.get(p.by);
+    return target && by ? [row(target, by)] : [];
+  });
+  const cut = messages.findIndex((m) => m.id === judgement.upTo);
+  if (cut < 0) return rules(messages);
+  const newer = new Set(messages.slice(cut + 1).map((m) => m.id));
+  // A rule guess counts only when its answering message is newer than the judgement.
+  const fromRules = rules(messages).filter((g) => newer.has(g.messageIds[1]!));
+  return [...fromModel, ...fromRules];
 }
 
 function decisionRow(d: Decision): StatusRow {
@@ -227,9 +259,16 @@ function decisionRow(d: Decision): StatusRow {
 
 export function discussionStatus(
   state: BoardState,
-  options: { readonly projectQuestion?: string; readonly group?: boolean; readonly disagreements?: readonly OpenDisagreement[] } = {},
+  options: {
+    readonly projectQuestion?: string;
+    readonly group?: boolean;
+    readonly disagreements?: readonly OpenDisagreement[];
+    /** The model's reading of the recent messages, when switched on. */
+    readonly judgement?: StatusJudgement | null;
+  } = {},
 ): DiscussionStatusData {
   const messages = state.messages;
+  const judgement = options.judgement && messages.some((m) => m.id === options.judgement!.upTo) ? options.judgement : null;
   const answered = new Set<string>();
   for (const m of messages) {
     if (m.replyTo) answered.add(m.replyTo);
@@ -253,7 +292,8 @@ export function discussionStatus(
       return [{ id, text: clip(draft.text), messageIds: draft.sourceMessageIds, card: null, source: { type: 'draft', messageId: m.id, draftId: draft.draftId } }];
     }),
   );
-  const fromAgreement = agreementGuesses(messages).filter(
+  const agreementList = judgement ? withJudgement(messages, judgement, judgement.agreements, agreementRow, agreementGuesses) : agreementGuesses(messages);
+  const fromAgreement = agreementList.filter(
     (g) => !judged.has(g.id) && !g.messageIds.some((id) => decisionMessages.has(id) || (marked.get(id) ?? []).some((mk) => mk.kind === 'decision')),
   );
 
@@ -295,10 +335,12 @@ export function discussionStatus(
         .filter((d) => d.status === 'open' && onBoard.has(`disagreement:${d.id}`))
         .map((d) => ({ id: `disagreement:${d.id}`, text: clip(d.question), messageIds: d.fromMessages ?? [], card: disagreementRef(d.id) }))
     : [];
-  const clashes = options.group ? clashGuesses(messages).filter((c) => !judged.has(c.id) && !c.messageIds.some((id) => raised.has(id))) : [];
+  const clashList = judgement ? withJudgement(messages, judgement, judgement.clashes, clashRow, clashGuesses) : clashGuesses(messages);
+  const clashes = options.group ? clashList.filter((c) => !judged.has(c.id) && !c.messageIds.some((id) => raised.has(id))) : [];
 
   const focusText = state.conversation?.focus ? readText(state.conversation.focus) : null;
   return {
+    guessedBy: judgement ? 'model' : 'rules',
     disagreements,
     clashes,
     focus: focusText,

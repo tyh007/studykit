@@ -16,6 +16,7 @@
 import {
   DRAFT_KINDS,
   MAX_DRAFTS_TEXT,
+  MAX_SKILL_NAME,
   type AnswerContextItem,
   type ConversationMessage,
   type DraftCard,
@@ -66,6 +67,9 @@ const BASE_SYSTEM = [
   '{"cards": [{"kind": "idea", "text": "one sentence", "from": ["m3"]}]}',
   '```',
   `kind is one of: ${DRAFT_KINDS.join(', ')}. At most four cards. Otherwise add nothing.`,
+  'When the person asks for a check or a way of working they are likely to want again, you may offer it as a skill:',
+  '{"kind": "skill", "name": "a short name", "text": "the instructions, written to you, that would do it again"}.',
+  'Offer a skill only for something repeatable, at most one per answer; the person decides whether to keep it.',
 ].join('\n');
 
 const TIDY = [
@@ -169,9 +173,18 @@ export function parseAnswer(
       ? card.from.flatMap((t) => (typeof t === 'string' && tags.has(t.replace(/^\[|\]$/g, '')) ? [tags.get(t.replace(/^\[|\]$/g, ''))!] : []))
       : [];
     const owner = typeof card.owner === 'string' && card.owner.trim() ? { owner: card.owner.trim().slice(0, 80) } : {};
-    return [{ kind: card.kind as DraftKind, text: clamp(text, MAX_DRAFTS_TEXT), sourceMessageIds: from.length > 0 ? [...new Set(from)] : [fallbackSource], ...owner }];
+    let name = {};
+    if (card.kind === 'skill') {
+      // A skill needs a name to be listed under `/`.
+      const given = typeof card.name === 'string' ? card.name.trim() : '';
+      if (!given) return [];
+      name = { name: clamp(given, MAX_SKILL_NAME) };
+    }
+    return [{ kind: card.kind as DraftKind, text: clamp(text, MAX_DRAFTS_TEXT), sourceMessageIds: from.length > 0 ? [...new Set(from)] : [fallbackSource], ...owner, ...name }];
   });
-  return { body, drafts: drafts.slice(0, 8) };
+  const firstSkill = drafts.findIndex((d) => d.kind === 'skill');
+  const kept = drafts.filter((d, i) => d.kind !== 'skill' || i === firstSkill);
+  return { body, drafts: kept.slice(0, 8) };
 }
 
 /**

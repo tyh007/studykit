@@ -68,6 +68,7 @@ export const DRAFT_KINDS = [
   'paragraph',
   'disagreement',
   'memory',
+  'skill',
 ] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
@@ -83,6 +84,8 @@ export interface DraftCard {
   readonly sourceMessageIds: readonly string[];
   /** For a to-do: who it is suggested for. */
   readonly owner?: string;
+  /** For a skill: its short name (`text` holds the instructions). */
+  readonly name?: string;
 }
 
 export type MessageEmbed =
@@ -279,6 +282,7 @@ function draftProblems(v: unknown, at: string): string[] {
   if (typeof d.text !== 'string' || d.text.length > MAX_DRAFTS_TEXT) problems.push(`${at}.text is missing or too long`);
   if (!idList(d.sourceMessageIds)) problems.push(`${at}.sourceMessageIds must be a list of ids`);
   if (d.owner !== undefined && typeof d.owner !== 'string') problems.push(`${at}.owner must be text`);
+  if (d.name !== undefined && (typeof d.name !== 'string' || d.name.length > MAX_SKILL_NAME)) problems.push(`${at}.name must be short text`);
   return problems;
 }
 

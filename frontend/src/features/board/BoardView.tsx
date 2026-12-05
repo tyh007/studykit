@@ -100,6 +100,7 @@ import { aloneZoneAt, ALONE_ZONE_SIZE, hideUnrevealed, isUnrevealed, revealZone,
 import { describeBoardCards, lastSnapshot, momentNow, takeSnapshot, type DescribeCard } from '../../application/board/snapshots';
 import { addAgendaCard, agendaText, AGENDA_CARD_SIZE, buildMeetingAgenda, type AgendaSectionKind } from '../../application/board/meetingAgenda';
 import { discussionStatus } from '../conversation/status';
+import { readStatusJudgement } from '../conversation/useStatusJudgement';
 import { DisagreementReader } from './DisagreementReader';
 import { SnapshotCompare } from './SnapshotCompare';
 import { createSpatialIndex } from './spatialIndex';
@@ -1097,6 +1098,8 @@ function BoardSurface({
     const open = [...(content.disagreementsById?.values() ?? [])].filter((d) => d.status === 'open');
     const status = discussionStatus(state, {
       group: Boolean(actions.group),
+      // The same guesses the status shows on this device.
+      judgement: readStatusJudgement(container),
       disagreements: open.map((d) => ({ id: d.id, question: d.question, status: d.status, ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}) })),
     });
     const last = lastSnapshot(state);

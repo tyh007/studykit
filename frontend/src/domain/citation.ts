@@ -56,9 +56,27 @@ export function citeKeyForWork(work: Work): string {
 export type CitationAuditLevel = 'pass' | 'warning' | 'fail';
 export type CitationAuditLayer = 'identity' | 'metadata' | 'integrity' | 'entailment';
 
+/** What each check found, for the page to put into words (`message` stays as the English note). */
+export type CitationAuditCode =
+  | 'identity.missing'
+  | 'identity.crossProject'
+  | 'identity.noIdentifier'
+  | 'identity.ok'
+  | 'metadata.incomplete'
+  | 'metadata.ok'
+  | 'integrity.retracted'
+  | 'integrity.ok'
+  | 'integrity.review'
+  | 'entailment.contradicts'
+  | 'entailment.supports'
+  | 'entailment.unlinked';
+
 export interface CitationAuditCheck {
   readonly layer: CitationAuditLayer;
   readonly level: CitationAuditLevel;
+  readonly code: CitationAuditCode;
+  /** For `integrity.review`: the status that needs a look. */
+  readonly integrity?: Work['integrity'];
   readonly message: string;
 }
 
@@ -84,33 +102,35 @@ export function auditCitation(input: {
   const checks: CitationAuditCheck[] = [];
   const { citation, statement, work } = input;
   if (!work || !statement || work.id !== citation.workId) {
-    checks.push({ layer: 'identity', level: 'fail', message: 'Canonical Work or Statement is missing.' });
+    checks.push({ layer: 'identity', level: 'fail', code: 'identity.missing', message: 'Canonical Work or Statement is missing.' });
   } else if (
     statement.projectId !== citation.projectId ||
     statement.outputId !== citation.outputId ||
     !work.projectIds.includes(citation.projectId)
   ) {
-    checks.push({ layer: 'identity', level: 'fail', message: 'Citation crosses its canonical project boundary.' });
+    checks.push({ layer: 'identity', level: 'fail', code: 'identity.crossProject', message: 'Citation crosses its canonical project boundary.' });
   } else if (!hasIdentifier(work)) {
-    checks.push({ layer: 'identity', level: 'warning', message: 'Work has no verified external identifier.' });
+    checks.push({ layer: 'identity', level: 'warning', code: 'identity.noIdentifier', message: 'Work has no verified external identifier.' });
   } else {
-    checks.push({ layer: 'identity', level: 'pass', message: 'Citation resolves to a canonical identified Work.' });
+    checks.push({ layer: 'identity', level: 'pass', code: 'identity.ok', message: 'Citation resolves to a canonical identified Work.' });
   }
 
   if (!work || !work.title.trim() || work.authors.length === 0 || !work.year) {
-    checks.push({ layer: 'metadata', level: 'fail', message: 'Title, author, or publication year is missing.' });
+    checks.push({ layer: 'metadata', level: 'fail', code: 'metadata.incomplete', message: 'Title, author, or publication year is missing.' });
   } else {
-    checks.push({ layer: 'metadata', level: 'pass', message: 'Core citation metadata is complete.' });
+    checks.push({ layer: 'metadata', level: 'pass', code: 'metadata.ok', message: 'Core citation metadata is complete.' });
   }
 
   if (!work || work.integrity === 'retracted') {
-    checks.push({ layer: 'integrity', level: 'fail', message: 'Work is missing or retracted.' });
+    checks.push({ layer: 'integrity', level: 'fail', code: 'integrity.retracted', message: 'Work is missing or retracted.' });
   } else if (work.integrity === 'ok') {
-    checks.push({ layer: 'integrity', level: 'pass', message: 'Integrity status is checked and OK.' });
+    checks.push({ layer: 'integrity', level: 'pass', code: 'integrity.ok', message: 'Integrity status is checked and OK.' });
   } else {
     checks.push({
       layer: 'integrity',
       level: 'warning',
+      code: 'integrity.review',
+      integrity: work.integrity,
       message: `Integrity status requires review (${work.integrity}).`,
     });
   }
@@ -123,11 +143,11 @@ export function auditCitation(input: {
       evidenceById.get(support.ref.id)?.workId === citation.workId,
   );
   if (related.some((support) => support.relation === 'contradicts')) {
-    checks.push({ layer: 'entailment', level: 'fail', message: 'Linked evidence from this Work contradicts the Statement.' });
+    checks.push({ layer: 'entailment', level: 'fail', code: 'entailment.contradicts', message: 'Linked evidence from this Work contradicts the Statement.' });
   } else if (related.some((support) => support.relation === 'supports' || support.relation === 'qualifies')) {
-    checks.push({ layer: 'entailment', level: 'pass', message: 'The Statement links supporting Evidence from this Work.' });
+    checks.push({ layer: 'entailment', level: 'pass', code: 'entailment.supports', message: 'The Statement links supporting Evidence from this Work.' });
   } else {
-    checks.push({ layer: 'entailment', level: 'warning', message: 'Citation exists, but no supporting Evidence from this Work is linked.' });
+    checks.push({ layer: 'entailment', level: 'warning', code: 'entailment.unlinked', message: 'Citation exists, but no supporting Evidence from this Work is linked.' });
   }
 
   const state = checks.some((check) => check.level === 'fail')

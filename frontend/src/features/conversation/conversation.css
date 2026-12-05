@@ -344,8 +344,19 @@ button.conversation-chip:hover {
   text-transform: uppercase;
 }
 
+.conversation-draft__name {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
 .conversation-draft__text {
   margin: 2px 0;
+}
+
+.conversation-draft--skill .conversation-draft__text {
+  white-space: pre-wrap;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
 }
 
 .conversation-draft__meta {
@@ -796,4 +807,18 @@ button.conversation-chip:hover {
 
 .conversation-chip--memory.is-gone {
   opacity: 0.6;
+}
+
+.status__judge {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.status__judge-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
 }

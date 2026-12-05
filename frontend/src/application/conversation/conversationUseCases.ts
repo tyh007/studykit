@@ -43,7 +43,7 @@ export type ConversationDeps = BoardDeps;
 
 export class ConversationError extends Error {
   constructor(
-    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours' | 'not-personal' | 'not-memory' | 'not-shared',
+    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours' | 'not-personal' | 'not-memory' | 'not-skill' | 'not-shared',
     message?: string,
   ) {
     super(message ?? `Conversation: ${problem}`);
@@ -440,6 +440,7 @@ const DRAFT_ROLE: Record<DraftCard['kind'], CognitiveRole> = {
   paragraph: 'output',
   disagreement: 'free',
   memory: 'free',
+  skill: 'free',
 };
 
 export interface PlaceDraftResult {
@@ -760,6 +761,43 @@ export async function rememberDraftForMe(
     const active: MemoryItem = { ...memory, status: 'active', confirmedBy: deps.actor, confirmedAt: stamp };
     tx.save('memory', active);
     return active;
+  });
+}
+
+/**
+ * W7: a skill the AI offered in a conversation becomes the person's own
+ * skill (listed under `/` in all their projects). Like "remember just for
+ * me", the project records only that the draft was taken; the skill links
+ * back to the answer it came from.
+ */
+export async function saveDraftAsMySkill(
+  deps: ConversationDeps,
+  container: EntityContainer,
+  personal: EntityContainer,
+  input: { readonly messageId: string; readonly draftId: string },
+): Promise<Skill> {
+  requirePerson(deps.actor);
+  if (personal.kind !== 'personal') throw new ConversationError('not-personal', 'Personal skills live in the personal container.');
+  const { name, instructions, messageId } = await deps.repository.transact(container, (tx) => {
+    const { message, draft } = findDraft(tx, input.messageId, input.draftId);
+    if (draft.kind !== 'skill' || !draft.name) throw new ConversationError('not-skill', 'Only a skill draft can be saved as a skill.');
+    const outcome: DraftOutcome = {
+      ...newEntityMeta({ id: newId(deps, 'out'), container, actor: deps.actor, now: now(deps), visibility: message.visibility }),
+      messageId: message.id,
+      draftId: draft.draftId,
+      outcome: 'placed',
+      result: null,
+    };
+    tx.save('draft_outcome', outcome);
+    return { name: draft.name, instructions: draft.text, messageId: message.id };
+  });
+  const firstLine = instructions.trim().split('\n')[0] ?? '';
+  return saveSkill(deps, personal, {
+    name,
+    summary: firstLine.length > 120 ? `${firstLine.slice(0, 119)}…` : firstLine,
+    instructions,
+    origin: 'distilled',
+    sources: [{ type: 'answer', id: messageId, projectId: container.id }],
   });
 }
 

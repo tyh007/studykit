@@ -247,7 +247,11 @@
   display: flex;
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
-  background: var(--research-bg-elevated);
+  /* It floats over the PDF page: the glass colour on a solid base, so the page text does not show through. */
+  background:
+    linear-gradient(var(--research-bg-elevated), var(--research-bg-elevated)),
+    var(--bg-solid, var(--bg-base, #fff));
+  backdrop-filter: blur(12px);
   border: 1px solid var(--research-border);
   border-radius: var(--radius-sm, 4px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);

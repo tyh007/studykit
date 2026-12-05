@@ -41,6 +41,45 @@ export interface CitationVerificationResult {
   readonly differences: readonly CitationMetadataDifference[];
   readonly integrity: WorkIntegrity;
   readonly errors: readonly string[];
+  /** The same failures as codes, for the page to put into words. */
+  readonly problems?: readonly CitationVerificationProblem[];
+}
+
+export type CitationRegistryProblemCode =
+  | 'no-identifier'
+  | 'http'
+  | 'invalid'
+  | 'mismatch'
+  | 'incomplete'
+  | 'unreachable';
+
+export interface CitationVerificationProblem {
+  readonly providerId: CitationVerificationSource['providerId'] | null;
+  readonly code: CitationRegistryProblemCode;
+  readonly status?: number;
+}
+
+/** A registry answer that could not be used; `code` says why. */
+export class CitationRegistryError extends Error {
+  constructor(
+    readonly providerId: CitationVerificationSource['providerId'],
+    readonly code: Exclude<CitationRegistryProblemCode, 'no-identifier' | 'unreachable'>,
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = 'CitationRegistryError';
+  }
+}
+
+export type CitationApplyProblemCode = 'no-result' | 'work-gone' | 'stale';
+
+/** Why a checked result could not be saved to the Work. */
+export class CitationApplyError extends Error {
+  constructor(readonly code: CitationApplyProblemCode, message: string) {
+    super(message);
+    this.name = 'CitationApplyError';
+  }
 }
 
 export interface CitationMetadataVerifier {
@@ -83,9 +122,9 @@ export function parseCrossrefVerification(
 ): CitationVerificationSource {
   const root = asRecord(value);
   const message = asRecord(root?.message) as CrossrefMessage | null;
-  if (!message) throw new Error('Crossref returned an invalid response.');
+  if (!message) throw new CitationRegistryError('crossref', 'invalid', 'Crossref returned an invalid response.');
   const doi = canonicaliseDoi(message.DOI);
-  if (!doi || doi !== expectedDoi) throw new Error('Crossref DOI did not match the canonical Work.');
+  if (!doi || doi !== expectedDoi) throw new CitationRegistryError('crossref', 'mismatch', 'Crossref DOI did not match the canonical Work.');
   const title = message.title?.[0]?.trim();
   const authors = (message.author ?? []).map((author) =>
     [author.family?.trim(), author.given?.trim()].filter(Boolean).join(', '),
@@ -114,10 +153,10 @@ export function parseOpenAlexVerification(
 ): CitationVerificationSource {
   const shape = asRecord(value) as OpenAlexWorkShape | null;
   if (!shape || canonicaliseOpenAlex(shape.id) !== expectedOpenAlex) {
-    throw new Error('OpenAlex id did not match the canonical Work.');
+    throw new CitationRegistryError('openalex', 'mismatch', 'OpenAlex id did not match the canonical Work.');
   }
   const work = canonicaliseOpenAlexWork({ shape, providerId: 'openalex', at: checkedAt });
-  if (!work) throw new Error('OpenAlex returned incomplete metadata.');
+  if (!work) throw new CitationRegistryError('openalex', 'incomplete', 'OpenAlex returned incomplete metadata.');
   return {
     providerId: 'openalex',
     registryId: expectedOpenAlex,
@@ -148,6 +187,7 @@ function resultFromSources(
   sources: readonly CitationVerificationSource[],
   errors: readonly string[],
   checkedAt: string,
+  problems: readonly CitationVerificationProblem[] = [],
 ): CitationVerificationResult {
   const differences: CitationMetadataDifference[] = [];
   for (const field of ['title', 'authors', 'year', 'venue', 'doi'] as const) {
@@ -166,6 +206,7 @@ function resultFromSources(
     differences,
     integrity: crossref?.integrity ?? 'unknown',
     errors,
+    problems,
   };
 }
 
@@ -182,25 +223,28 @@ export class CrossrefOpenAlexCitationVerifier implements CitationMetadataVerifie
     const doi = canonicaliseDoi(work.identifiers.doi);
     const openAlex = canonicaliseOpenAlex(work.identifiers.openAlex);
     const checkedAt = new Date().toISOString();
-    if (!doi && !openAlex) return resultFromSources(work, [], ['Work has no Crossref DOI or OpenAlex id.'], checkedAt);
+    if (!doi && !openAlex) return resultFromSources(work, [], ['Work has no Crossref DOI or OpenAlex id.'], checkedAt, [{ providerId: null, code: 'no-identifier' }]);
     const controller = new AbortController();
     const abort = (): void => controller.abort();
     options.signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, this.timeoutMs);
     const jobs: Array<Promise<CitationVerificationSource>> = [];
+    const providers: Array<CitationVerificationSource['providerId']> = [];
     if (doi) {
+      providers.push('crossref');
       jobs.push(this.fetchImpl(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, {
         method: 'GET', signal: controller.signal, headers: { Accept: 'application/json' },
       }).then(async (response) => {
-        if (!response.ok) throw new Error(`Crossref returned HTTP ${response.status}.`);
+        if (!response.ok) throw new CitationRegistryError('crossref', 'http', `Crossref returned HTTP ${response.status}.`, response.status);
         return parseCrossrefVerification(await response.json(), doi, checkedAt);
       }));
     }
     if (openAlex) {
+      providers.push('openalex');
       jobs.push(this.fetchImpl(`https://api.openalex.org/works/${encodeURIComponent(openAlex)}`, {
         method: 'GET', signal: controller.signal, headers: { Accept: 'application/json' },
       }).then(async (response) => {
-        if (!response.ok) throw new Error(`OpenAlex returned HTTP ${response.status}.`);
+        if (!response.ok) throw new CitationRegistryError('openalex', 'http', `OpenAlex returned HTTP ${response.status}.`, response.status);
         return parseOpenAlexVerification(await response.json(), openAlex, checkedAt);
       }));
     }
@@ -210,7 +254,15 @@ export class CrossrefOpenAlexCitationVerifier implements CitationMetadataVerifie
       const errors = settled.flatMap((item) => item.status === 'rejected'
         ? [item.reason instanceof Error ? item.reason.message : String(item.reason)]
         : []);
-      return resultFromSources(work, sources, errors, checkedAt);
+      const problems = settled.flatMap((item, index): CitationVerificationProblem[] => {
+        if (item.status !== 'rejected') return [];
+        const reason: unknown = item.reason;
+        if (reason instanceof CitationRegistryError) {
+          return [{ providerId: reason.providerId, code: reason.code, ...(reason.status !== undefined ? { status: reason.status } : {}) }];
+        }
+        return [{ providerId: providers[index]!, code: 'unreachable' }];
+      });
+      return resultFromSources(work, sources, errors, checkedAt, problems);
     } finally {
       clearTimeout(timer);
       options.signal?.removeEventListener('abort', abort);
@@ -226,11 +278,11 @@ export async function applyCitationVerification(
     readonly acceptIntegrity: boolean;
   },
 ): Promise<Work> {
-  if (input.result.sources.length === 0) throw new Error('No registry result is available to apply.');
+  if (input.result.sources.length === 0) throw new CitationApplyError('no-result', 'No registry result is available to apply.');
   const work = await repository.getWork(input.result.workId);
-  if (!work) throw new Error(`Work ${input.result.workId} no longer exists.`);
+  if (!work) throw new CitationApplyError('work-gone', `Work ${input.result.workId} no longer exists.`);
   if (work.updatedAt !== input.result.baseUpdatedAt) {
-    throw new Error('Work changed after verification; verify again before applying metadata.');
+    throw new CitationApplyError('stale', 'Work changed after verification; verify again before applying metadata.');
   }
   const accepted = new Set(input.acceptedFields);
   const nextFields: Partial<Pick<Work, 'title' | 'authors' | 'year' | 'venue'>> = {};

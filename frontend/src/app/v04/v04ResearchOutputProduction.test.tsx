@@ -73,6 +73,7 @@ import type {
   ResearchProject,
 } from '../../domain/research';
 import type { CitationMetadataVerifier } from '../../application/output/citationVerification';
+import { I18nProvider, createFakeSystemLanguageSource, createInMemoryLanguageStorage } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -163,6 +164,7 @@ function mount(
   router: ProviderRouter,
   props: { projectId: string; outputId: string },
   citationVerifier?: CitationMetadataVerifier,
+  locale?: 'zh-CN',
 ) {
   const context: ResearchContextValue = {
     repository: repo,
@@ -179,7 +181,10 @@ function mount(
   const onJumpToClaim = vi.fn();
   const onOpenReader = vi.fn();
   const onBackToProject = vi.fn();
-  render(
+  const inLocale = (node: React.ReactElement) => locale
+    ? <I18nProvider adapters={{ storage: createInMemoryLanguageStorage(locale), systemLanguage: createFakeSystemLanguageSource() }}>{node}</I18nProvider>
+    : node;
+  render(inLocale(
     <ResearchProvider value={context}>
       <OutputWorkspace
         projectId={props.projectId}
@@ -190,7 +195,7 @@ function mount(
         onOpenReader={onOpenReader}
       />
     </ResearchProvider>,
-  );
+  ));
   return { onJumpToEvidence, onJumpToClaim, onOpenReader, onBackToProject };
 }
 
@@ -204,8 +209,9 @@ async function mountAndLoad(
   router: ProviderRouter,
   props: { projectId: string; outputId: string },
   citationVerifier?: CitationMetadataVerifier,
+  locale?: 'zh-CN',
 ) {
-  const handles = mount(repo, router, props, citationVerifier);
+  const handles = mount(repo, router, props, citationVerifier, locale);
   await screen.findByTestId('output-workspace');
   return handles;
 }
@@ -590,5 +596,44 @@ describe('WP-10 Round 1 — OutputWorkspace production loop', () => {
     });
     expect((await repo.getWork(original.id))?.year).toBe(2025);
     expect((await repo.getWork(original.id))?.integrity).toBe('ok');
+  });
+  it('in Chinese, the registry preview names fields, checks and failures in Chinese', async () => {
+    const repo = new MemoryResearchRepository();
+    const router = makeRouter({ content: 'unused' });
+    const seeded = await seedProjectWithOneClaimThreeVerified(repo, router);
+    const out = await createOutput(repo, { projectId: seeded.projectId, title: 'O' });
+    const section = await addSection(repo, { outputId: out.id, title: 'Introduction' });
+    const statement = await addStatement(repo, { sectionId: section.id, body: 'Sleep supports memory.' });
+    const original = (await repo.getWork(seeded.workIds[0]!))!;
+    const checkedAt = '2026-07-31T12:00:00.000Z';
+    const verifier: CitationMetadataVerifier = {
+      verify: async () => ({
+        workId: original.id,
+        baseUpdatedAt: original.updatedAt,
+        checkedAt,
+        sources: [{
+          providerId: 'openalex', registryId: 'W1', checkedAt,
+          metadata: { title: 'Registry title' }, integrity: 'unknown',
+        }],
+        differences: [{ field: 'title', current: original.title, proposed: 'Registry title', providerId: 'openalex' }],
+        integrity: 'unknown',
+        errors: ['Failed to fetch'],
+        problems: [{ providerId: 'crossref', code: 'unreachable' }],
+      }),
+    };
+    await repo.transact((tx) => tx.putStatementCitation({
+      id: 'cite-zh', projectId: seeded.projectId, outputId: out.id, statementId: statement.id,
+      workId: original.id, citeKey: 'doe2025sleep-w-1', authorType: 'user', createdAt: nowIso(), updatedAt: nowIso(),
+    }));
+    await mountAndLoad(repo, router, { projectId: seeded.projectId, outputId: out.id }, verifier, 'zh-CN');
+    const pill = await screen.findByTestId('output-citation-cite-zh');
+    await waitFor(() => expect(within(pill).getAllByRole('button')[0]!.getAttribute('title')).toMatch(/^是哪篇文献：/));
+    expect(within(pill).getAllByRole('button')[0]!.getAttribute('title')).not.toMatch(/[A-Z][a-z]+ [a-z]+ /);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('output-citation-verify-cite-zh'));
+    const preview = await screen.findByTestId('output-citation-verification-preview');
+    expect(within(preview).getByRole('checkbox', { name: /^标题：/ })).toBeTruthy();
+    expect(preview).toHaveTextContent('（OpenAlex）');
+    expect(preview).toHaveTextContent('只核对了一部分：连不上 Crossref。');
   });
 });

@@ -75,6 +75,7 @@ import type { Work } from '../../domain/research';
 import {
   auditCitation,
   type CitationAudit,
+  type CitationAuditCheck,
   type StatementCitation,
 } from '../../domain/citation';
 import {
@@ -113,7 +114,10 @@ import {
 } from '../../application/output/citationFormatting';
 import {
   applyCitationVerification,
+  CitationApplyError,
+  CitationRegistryError,
   type CitationVerificationResult,
+  type CitationVerificationSource,
   type VerifiableWorkField,
 } from '../../application/output/citationVerification';
 import { Button } from '../../shared/ui/Button';
@@ -1089,7 +1093,8 @@ function AuditBadge(props: {
     } else if (reason.kind === 'only-contradicts') {
       titleParts.push(t('output.reason.onlyAgainst'));
     } else if (reason.kind === 'broken-ref') {
-      titleParts.push(t('output.reason.broken', { kind: reason.ref.kind, id: reason.ref.id, why: reason.why }));
+      const kind = t(reason.ref.kind === 'claim' ? 'output.refKind.claim' : 'output.refKind.evidence');
+      titleParts.push(t(reason.problem === 'missing' ? 'output.reason.brokenMissing' : 'output.reason.brokenOtherProject', { kind, id: reason.ref.id }));
     } else if (reason.kind === 'claim-not-accepted') {
       titleParts.push(t('output.reason.pointNotAccepted', { title: props.claimLookup.get(reason.ref.id)?.title ?? t('output.reason.gone') }));
     } else if (reason.kind === 'evidence-not-verified') {
@@ -1269,7 +1274,7 @@ function CitationsRow(props: {
                 type="button"
                 onClick={() => props.onOpenReader({ projectId: props.projectId, workId: citation.workId })}
                 style={{ background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}
-                title={audit.checks.map((check) => `${check.layer}: ${check.message}`).join('\n')}
+                title={audit.checks.map((check) => describeCitationCheck(t, check)).join('\n')}
               >
                 @{citation.citeKey} · {work?.title ?? t('output.missingWork')} · {t(`output.citeState.${audit.state}`)}
               </button>
@@ -1291,7 +1296,7 @@ function CitationsRow(props: {
                         setAcceptedFields([]);
                         setAcceptIntegrity(false);
                       })
-                      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
+                      .catch((reason: unknown) => setError(describeCitationError(t, reason)))
                       .finally(() => setVerifying(false));
                   }}
                 >
@@ -1351,14 +1356,19 @@ function CitationsRow(props: {
                   ? [...current, difference.field]
                   : current.filter((field) => field !== difference.field))}
               />{' '}
-              {difference.field}: {formatVerificationValue(t, difference.current)} → {formatVerificationValue(t, difference.proposed)} ({difference.providerId})
+              {t('output.difference', {
+                field: t(`output.field.${difference.field}`),
+                current: formatVerificationValue(t, difference.current),
+                proposed: formatVerificationValue(t, difference.proposed),
+                provider: REGISTRY_NAME[difference.providerId],
+              })}
             </label>
           ))}
           <label style={{ display: 'block', marginTop: '0.25rem' }}>
             <input type="checkbox" checked={acceptIntegrity} onChange={(event) => setAcceptIntegrity(event.target.checked)} />{' '}
             {t('output.saveIntegrity', { state: t(`enum.integrity.${verification.integrity}`) })}
           </label>
-          {verification.errors.length > 0 ? <p role="status">{t('output.partial', { errors: verification.errors.join(' ') })}</p> : null}
+          {verification.errors.length > 0 ? <p role="status">{t('output.partial', { errors: describeVerificationProblems(t, verification) })}</p> : null}
           <Button
             variant="primary"
             size="sm"
@@ -1368,7 +1378,7 @@ function CitationsRow(props: {
               setError(null);
               void props.onApplyVerification(verification, acceptedFields, acceptIntegrity)
                 .then(() => setVerification(null))
-                .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+                .catch((reason: unknown) => setError(describeCitationError(t, reason)));
             }}
           >
             {t('output.apply')}
@@ -1379,6 +1389,37 @@ function CitationsRow(props: {
       {error && <p role="alert" style={{ margin: '0.25rem 0 0' }}>{error}</p>}
     </div>
   );
+}
+
+const REGISTRY_NAME: Readonly<Record<CitationVerificationSource['providerId'], string>> = {
+  crossref: 'Crossref',
+  openalex: 'OpenAlex',
+};
+
+function describeCitationCheck(t: Translate, check: CitationAuditCheck): string {
+  const message = t(`output.check.${check.code}`, check.code === 'integrity.review'
+    ? { state: t(`enum.integrity.${check.integrity ?? 'unknown'}`) }
+    : undefined);
+  return t('output.checkLine', { layer: t(`output.layer.${check.layer}`), message });
+}
+
+/** The registry failures in the reader's language; older results without codes keep their English notes. */
+function describeVerificationProblems(t: Translate, result: CitationVerificationResult): string {
+  if (!result.problems || result.problems.length === 0) return result.errors.join(' ');
+  return result.problems
+    .map((problem) => t(`output.problem.${problem.code}`, {
+      provider: problem.providerId ? REGISTRY_NAME[problem.providerId] : '',
+      status: problem.status ?? '',
+    }))
+    .join(' ');
+}
+
+function describeCitationError(t: Translate, reason: unknown): string {
+  if (reason instanceof CitationApplyError) return t(`output.applyProblem.${reason.code}`);
+  if (reason instanceof CitationRegistryError) {
+    return t(`output.problem.${reason.code}`, { provider: REGISTRY_NAME[reason.providerId], status: reason.status ?? '' });
+  }
+  return reason instanceof Error ? reason.message : String(reason);
 }
 
 function formatVerificationValue(t: Translate, value: string | number | readonly string[] | undefined): string {
