@@ -905,6 +905,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'output.style.mla': 'MLA 第 9 版',
   'output.style.chicago': '芝加哥（著者-出版年）',
   'output.style.gbt': 'GB/T 7714—2015（著者-出版年）',
+  'output.style.gbtNumeric': 'GB/T 7714—2015（顺序编码制）',
   'output.citeLanguage': '引用语言',
   'output.preview': '预览格式',
   'output.delete': '删除成果',

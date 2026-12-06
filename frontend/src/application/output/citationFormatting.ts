@@ -1,6 +1,44 @@
 import type { CslJsonItem } from '../../domain/citation';
 
-export type CitationStyle = 'apa' | 'mla' | 'chicago-author-date' | 'gb-t-7714-author-date';
+export type CitationStyle = 'apa' | 'mla' | 'chicago-author-date' | 'gb-t-7714-author-date' | 'gb-t-7714-numeric';
+
+/** Styles that number sources in the order they are first cited ("[1]"), rather than naming author and year. */
+export function isNumericStyle(style: CitationStyle): boolean {
+  return style === 'gb-t-7714-numeric';
+}
+
+/** Styles written in Chinese by default (the language can still be changed). */
+export function isChineseStyle(style: CitationStyle): boolean {
+  return style === 'gb-t-7714-author-date' || style === 'gb-t-7714-numeric';
+}
+
+/**
+ * A numeric in-text citation as GB/T 7714—2015 writes it (and as its
+ * official CSL style does): the numbers in order, three or more in a row
+ * joined with an en dash, the rest with commas, in square brackets — "[1–3,5]".
+ */
+export function numericCitation(numbers: readonly number[]): string {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j += 1;
+    if (j - i >= 2) parts.push(`${sorted[i]}–${sorted[j]}`);
+    else for (let k = i; k <= j; k += 1) parts.push(String(sorted[k]));
+    i = j + 1;
+  }
+  return parts.length > 0 ? `[${parts.join(',')}]` : '';
+}
+
+/** The items in the order they are first cited (`order`, ids); any not in it keep their place after. */
+function inCitedOrder(items: readonly CslJsonItem[], order: readonly string[]): CslJsonItem[] {
+  const rank = new Map<string, number>();
+  for (const id of order) if (!rank.has(id)) rank.set(id, rank.size);
+  return items
+    .map((item, i) => ({ item, key: rank.get(item.id) ?? order.length + i }))
+    .sort((a, b) => a.key - b.key)
+    .map((x) => x.item);
+}
 
 /**
  * The language citations are typeset in (terms such as "and", "edited by",
@@ -76,9 +114,10 @@ async function loadCitationModules(): Promise<{
       import('@citation/csl-style-chicago-author-date'),
       // Official CSL zh-CN locale (CC BY-SA 3.0); citation-js does not bundle it. See csl/README.md.
       import('./csl/locales-zh-CN.xml?raw'),
-      // Official CSL GB/T 7714-2015 author-date style (CC BY-SA 3.0). See csl/README.md.
+      // Official CSL GB/T 7714-2015 author-date and numeric styles (CC BY-SA 3.0). See csl/README.md.
       import('./csl/china-national-standard-gb-t-7714-2015-author-date.csl?raw'),
-    ]).then(([core, _csl, _bibtex, _ris, mlaModule, chicagoModule, zhCN, gbt]) => {
+      import('./csl/china-national-standard-gb-t-7714-2015-numeric.csl?raw'),
+    ]).then(([core, _csl, _bibtex, _ris, mlaModule, chicagoModule, zhCN, gbt, gbtNumeric]) => {
       const config = core.plugins.config.get('@csl');
       const styles = config.styles ?? config.templates;
       if (!styles) throw new Error('Citation processor did not expose a CSL style registry.');
@@ -88,6 +127,7 @@ async function loadCitationModules(): Promise<{
       styles.add('studykit-mla', unwrapStyle(mlaModule.default).content);
       styles.add('studykit-chicago-author-date', unwrapStyle(chicagoModule.default).content);
       styles.add('studykit-gb-t-7714-author-date', gbt.default);
+      styles.add('studykit-gb-t-7714-numeric', gbtNumeric.default);
       return { Cite: core.Cite };
     });
   }
@@ -98,16 +138,29 @@ function processorStyle(style: CitationStyle): string {
   if (style === 'mla') return 'studykit-mla';
   if (style === 'chicago-author-date') return 'studykit-chicago-author-date';
   if (style === 'gb-t-7714-author-date') return 'studykit-gb-t-7714-author-date';
+  if (style === 'gb-t-7714-numeric') return 'studykit-gb-t-7714-numeric';
   return 'apa';
 }
 
+/**
+ * Each item's in-text citation and the reference list. For a numeric
+ * style, `order` gives the ids in the order they are first cited in the
+ * text, which decides the numbers.
+ */
 export async function formatCitationsWithCsl(
   items: readonly CslJsonItem[],
   style: CitationStyle,
   language: CitationLanguage = DEFAULT_CITATION_LANGUAGE,
+  order: readonly string[] = [],
 ): Promise<FormattedCitations> {
   const { Cite } = await loadCitationModules();
   const selectedStyle = processorStyle(style);
+  if (isNumericStyle(style)) {
+    const ordered = inCitedOrder(items, order);
+    const bibliography = new Cite(ordered).format('bibliography', { format: 'text', template: selectedStyle, lang: language }).trim();
+    const citations = Object.fromEntries(ordered.map((item, i) => [item.id, numericCitation([i + 1])]));
+    return { style, citations, bibliography };
+  }
   const bibliography = new Cite(items).format('bibliography', {
     format: 'text',
     template: selectedStyle,
@@ -151,6 +204,8 @@ export interface CitedPlace {
 export interface FormattedDocumentCitations {
   /** In-text citation per paragraph group, '' when the group cites nothing. */
   readonly inText: readonly string[];
+  /** Numeric styles set the in-text citation as a superscript, right after the text. */
+  readonly superscript: boolean;
   /** Reference list entries, in the style's order, as plain text. */
   readonly references: readonly FormattedReference[];
 }
@@ -172,9 +227,17 @@ export async function formatDocumentCitations(
   style: CitationStyle,
   language: CitationLanguage = DEFAULT_CITATION_LANGUAGE,
 ): Promise<FormattedDocumentCitations> {
-  if (items.length === 0) return { inText: paragraphs.map(() => ''), references: [] };
+  const superscript = isNumericStyle(style);
+  if (items.length === 0) return { inText: paragraphs.map(() => ''), references: [], superscript };
   const { Cite } = await loadCitationModules();
   const template = processorStyle(style);
+  if (superscript) {
+    // Numbered in the order first cited; the processor numbers only within one citation, so the text's numbers are ours.
+    const ordered = inCitedOrder(items, paragraphs.flatMap((places) => places.map((p) => p.id)));
+    const number = new Map(ordered.map((item, i) => [item.id, i + 1]));
+    const inText = paragraphs.map((places) => numericCitation(places.flatMap((p) => (number.has(p.id) ? [number.get(p.id)!] : []))));
+    return { inText, references: referencesFrom(new Cite(ordered).format('bibliography', { format: 'html', template, lang: language })), superscript };
+  }
   const cite = new Cite(items);
   const inText = paragraphs.map((places) =>
     places.length === 0
@@ -188,13 +251,19 @@ export async function formatDocumentCitations(
           })
           .trim(),
   );
-  const html = cite.format('bibliography', { format: 'html', template, lang: language });
+  return { inText, references: referencesFrom(cite.format('bibliography', { format: 'html', template, lang: language })), superscript };
+}
+
+/** The reference list from the processor's HTML; a numbered entry ("[1]" in its own column) becomes "[1] …". */
+function referencesFrom(html: string): FormattedReference[] {
   const references: FormattedReference[] = [];
-  const entry = /<div data-csl-entry-id="([^"]+)" class="csl-entry">([\s\S]*?)<\/div>/g;
+  const entry =
+    /<div data-csl-entry-id="([^"]+)" class="csl-entry">(?:\s*<div class="csl-left-margin">([\s\S]*?)<\/div><div class="csl-right-inline">([\s\S]*?)<\/div>\s*<\/div>|([\s\S]*?)<\/div>)/g;
   for (let m = entry.exec(html); m; m = entry.exec(html)) {
+    const body = m[3] !== undefined ? `${m[2]!.trim()} ${m[3]}` : m[4]!;
     const runs: { text: string; italic: boolean }[] = [];
     let italic = false;
-    for (const part of m[2]!.replace(/\s+/g, ' ').trim().split(/(<\/?i>)/)) {
+    for (const part of body.replace(/\s+/g, ' ').trim().split(/(<\/?i>)/)) {
       if (part === '<i>') italic = true;
       else if (part === '</i>') italic = false;
       else {
@@ -204,7 +273,7 @@ export async function formatDocumentCitations(
     }
     references.push({ id: m[1]!, text: runs.map((r) => r.text).join(''), runs });
   }
-  return { inText, references };
+  return references;
 }
 
 function decodeEntities(s: string): string {

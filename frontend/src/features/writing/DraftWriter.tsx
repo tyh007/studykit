@@ -17,12 +17,12 @@
 import React from 'react';
 import './writing.css';
 import { useResearchDeps } from '../research/researchContext';
-import { useI18n, useT, type Translate } from '../../shared/i18n';
+import { useI18n, useT, type MessageKey, type Translate } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
 import { addSection, deleteStatement, renameOutput, updateStatement, attachSupport } from '../../application/output/outputUseCases';
 import { documentOutline, insertParagraph, moveNeighbour, moveParagraph, renameSection, setSectionOwner } from '../../application/output/writingUseCases';
 import { buildExport, citedPlaces, exportFileBase, toDocx, toHtml, toPlainText } from '../../application/output/documentExport';
-import type { CitationLanguage, CitationStyle } from '../../application/output/citationFormatting';
+import { isChineseStyle, type CitationLanguage, type CitationStyle } from '../../application/output/citationFormatting';
 import type { OutputSection, OutputStatement } from '../../domain/output';
 import type { Evidence, Work } from '../../domain/research';
 import type { KeptAside } from '../../application/sync/keptAside';
@@ -44,11 +44,12 @@ export interface DraftWriterProps {
   readonly report?: React.ReactNode;
 }
 
-const STYLES: readonly { readonly id: CitationStyle; readonly label: string }[] = [
-  { id: 'apa', label: 'APA 7' },
-  { id: 'mla', label: 'MLA 9' },
-  { id: 'chicago-author-date', label: 'Chicago' },
-  { id: 'gb-t-7714-author-date', label: 'GB/T 7714' },
+const STYLES: readonly { readonly id: CitationStyle; readonly label: MessageKey }[] = [
+  { id: 'apa', label: 'output.style.apa' },
+  { id: 'mla', label: 'output.style.mla' },
+  { id: 'chicago-author-date', label: 'output.style.chicago' },
+  { id: 'gb-t-7714-author-date', label: 'output.style.gbt' },
+  { id: 'gb-t-7714-numeric', label: 'output.style.gbtNumeric' },
 ];
 
 export function DraftWriter(props: DraftWriterProps): React.ReactElement {
@@ -780,7 +781,7 @@ function ExportBar({ doc }: { doc: WritingDocument }): React.ReactElement {
   const [style, setStyle] = React.useState<CitationStyle>(zh ? 'gb-t-7714-author-date' : 'apa');
   const [note, setNote] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const language: CitationLanguage = style === 'gb-t-7714-author-date' || zh ? 'zh-CN' : 'en-GB';
+  const language: CitationLanguage = isChineseStyle(style) || zh ? 'zh-CN' : 'en-GB';
 
   const build = () =>
     buildExport({
@@ -844,7 +845,7 @@ function ExportBar({ doc }: { doc: WritingDocument }): React.ReactElement {
         <select value={style} onChange={(e) => setStyle(e.target.value as CitationStyle)} data-testid="writer-export-style">
           {STYLES.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {t(s.label)}
             </option>
           ))}
         </select>

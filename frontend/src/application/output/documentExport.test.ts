@@ -106,6 +106,26 @@ describe('export', () => {
     expect(doc.references[0]!.text).toMatch(/DOE J/);
   });
 
+  it('GB/T 7714 numeric: numbers in the order first cited, as a superscript right after the text', async () => {
+    // Paragraph a cites Roe by hand; paragraph b cites Doe through an excerpt: Roe is [1] although Doe sorts first.
+    const numeric: ExportInput = {
+      ...input,
+      supports: [{ ...supports[0]!, statementId: 'b' }],
+      citations: [{ ...citations[0]!, statementId: 'a' }],
+      style: 'gb-t-7714-numeric',
+      language: 'zh-CN',
+      referencesHeading: '参考文献',
+    };
+    const doc = await buildExport(numeric);
+    expect(doc.citeSuperscript).toBe(true);
+    expect(doc.sections.flatMap((s) => s.paragraphs.map((p) => p.cite))).toEqual(['[1]', '[2]', '']);
+    expect(doc.references.map((r) => r.text.slice(0, 7))).toEqual(['[1] ROE', '[2] DOE']);
+    const word = new TextDecoder().decode(unzipStored(toDocx(doc)).get('word/document.xml'));
+    expect(word).toContain('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[1]</w:t></w:r>');
+    expect(toHtml(doc)).toContain('<p>Sleep helps recall.<sup>[1]</sup></p>');
+    expect(toPlainText(doc)).toContain('Sleep helps recall.[1]\n');
+  });
+
   it('a DOI the style leaves out is added as a link; a bare DOI becomes one', () => {
     const base = { id: 'x', doi: '10.1/a' };
     expect(referenceRuns({ ...base, text: 'Doe. Title.', runs: [{ text: 'Doe. Title.', italic: false }] })).toEqual([

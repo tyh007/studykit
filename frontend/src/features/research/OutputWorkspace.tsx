@@ -105,6 +105,7 @@ import {
   exportCitationsBibtex,
   exportCitationsRis,
   formatCitationsWithCsl,
+  isChineseStyle,
   type CitationStyle,
   type CitationLanguage,
   CITATION_LANGUAGES,
@@ -377,7 +378,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
             const next = event.target.value as CitationStyle;
             setCitationStyle(next);
             // GB/T 7714 is written in Chinese; the language can still be changed afterwards.
-            if (next === 'gb-t-7714-author-date') setCitationLanguage('zh-CN');
+            if (isChineseStyle(next)) setCitationLanguage('zh-CN');
           }}
           aria-label={t('output.citeStyle')}
           data-testid="output-citation-style"
@@ -386,6 +387,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           <option value="mla">{t('output.style.mla')}</option>
           <option value="chicago-author-date">{t('output.style.chicago')}</option>
           <option value="gb-t-7714-author-date">{t('output.style.gbt')}</option>
+          <option value="gb-t-7714-numeric">{t('output.style.gbtNumeric')}</option>
         </select>
         <select
           value={citationLanguage}
@@ -405,7 +407,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
           data-testid="output-preview-bibliography"
           onClick={() => {
             setSaveState('pending');
-            void formatCitationsWithCsl(exportOutputCslJson({ citations, works }), citationStyle, citationLanguage)
+            void formatCitationsWithCsl(exportOutputCslJson({ citations, works }), citationStyle, citationLanguage, citedOrder(sections, statements, citations))
               .then((result) => {
                 setFormattedCitations(result);
                 setSaveState('idle');
@@ -1420,6 +1422,28 @@ function describeCitationError(t: Translate, reason: unknown): string {
     return t(`output.problem.${reason.code}`, { provider: REGISTRY_NAME[reason.providerId], status: reason.status ?? '' });
   }
   return reason instanceof Error ? reason.message : String(reason);
+}
+
+/**
+ * The citation keys in the order the text first cites each work (section
+ * by section, paragraph by paragraph), for numeric styles. A work is keyed
+ * by its first citation, as the CSL export does.
+ */
+function citedOrder(
+  sections: readonly OutputSection[],
+  statements: readonly OutputStatement[],
+  citations: readonly StatementCitation[],
+): string[] {
+  const keyOfWork = new Map<string, string>();
+  for (const c of citations) if (!keyOfWork.has(c.workId)) keyOfWork.set(c.workId, c.citeKey);
+  const order: string[] = [];
+  for (const section of sections) {
+    for (const statement of statements.filter((s) => s.sectionId === section.id)) {
+      const cited = citations.filter((c) => c.statementId === statement.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      for (const c of cited) order.push(keyOfWork.get(c.workId)!);
+    }
+  }
+  return order;
 }
 
 function formatVerificationValue(t: Translate, value: string | number | readonly string[] | undefined): string {

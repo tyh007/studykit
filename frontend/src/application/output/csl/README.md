@@ -15,7 +15,13 @@ loads them only when citations are formatted (never in the entry bundle).
 GB/T 7714—2015 author-date style from
 <https://github.com/citation-style-language/styles> (`master`, fetched
 2026-12-04, last updated upstream 2024-01-22), unchanged, under the same
-CC BY-SA 3.0 License. Only the author-date variant is included: StudyKit
-formats each citation on its own, so the numeric variant (which numbers
-sources in order of first citation across a document) would need
-document-wide ordering first.
+CC BY-SA 3.0 License.
+
+`china-national-standard-gb-t-7714-2015-numeric.csl` is the official
+GB/T 7714—2015 numeric style from the same repository (`master`, fetched
+2026-12-05, last updated upstream 2024-01-22), unchanged, under the same
+CC BY-SA 3.0 License. The processor numbers sources only within a single
+citation, so `citationFormatting.ts` orders the sources by first citation
+in the text itself and writes the in-text numbers the way this style does
+(superscript, in square brackets, three or more in a row joined with an
+en dash: "[1–3,5]"); the reference list comes from the style.

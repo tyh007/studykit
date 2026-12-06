@@ -49,6 +49,14 @@ export interface ExportedDocument {
   readonly sections: readonly { readonly title: string; readonly paragraphs: readonly ExportParagraph[] }[];
   readonly referencesHeading: string;
   readonly references: readonly ExportReference[];
+  /** Numeric styles: the in-text citation is a superscript right after the text ("…睡眠[1]"). */
+  readonly citeSuperscript?: boolean;
+}
+
+/** A paragraph with its citation as plain text: after a space, or straight after the text when it is a superscript number. */
+function withCite(p: ExportParagraph, superscript: boolean | undefined): string {
+  if (!p.cite) return p.text;
+  return superscript ? `${p.text}${p.cite}` : `${p.text} ${p.cite}`;
 }
 
 const pageOf = (e: Evidence): number | undefined => {
@@ -130,6 +138,7 @@ export async function buildExport(input: ExportInput): Promise<ExportedDocument>
     })),
     referencesHeading: input.referencesHeading,
     references: formatted.references.map((r) => (doiOf.has(r.id) ? { ...r, doi: doiOf.get(r.id)! } : r)),
+    ...(formatted.superscript ? { citeSuperscript: true } : {}),
   };
 }
 
@@ -197,7 +206,16 @@ export function toDocx(doc: ExportedDocument): Uint8Array {
   const body: string[] = [para('Title', run(doc.title))];
   for (const section of doc.sections) {
     body.push(para('Heading1', run(section.title)));
-    for (const p of section.paragraphs) body.push(para(null, paragraphXml(p.cite ? `${p.text} ${p.cite}` : p.text)));
+    for (const p of section.paragraphs) {
+      body.push(
+        para(
+          null,
+          doc.citeSuperscript && p.cite
+            ? paragraphXml(p.text) + run(p.cite, '<w:vertAlign w:val="superscript"/>')
+            : paragraphXml(withCite(p, false)),
+        ),
+      );
+    }
   }
   if (doc.references.length > 0) {
     body.push(para('Heading1', run(doc.referencesHeading)));
@@ -251,7 +269,9 @@ export function toHtml(doc: ExportedDocument): string {
   const out: string[] = [`<h1>${html(doc.title)}</h1>`];
   for (const section of doc.sections) {
     out.push(`<h2>${html(section.title)}</h2>`);
-    for (const p of section.paragraphs) out.push(`<p>${html(p.cite ? `${p.text} ${p.cite}` : p.text)}</p>`);
+    for (const p of section.paragraphs) {
+      out.push(`<p>${doc.citeSuperscript && p.cite ? `${html(p.text)}<sup>${html(p.cite)}</sup>` : html(withCite(p, false))}</p>`);
+    }
   }
   if (doc.references.length > 0) {
     out.push(`<h2>${html(doc.referencesHeading)}</h2>`);
@@ -270,7 +290,7 @@ export function toPlainText(doc: ExportedDocument): string {
   const out: string[] = [doc.title, ''];
   for (const section of doc.sections) {
     out.push(section.title, '');
-    for (const p of section.paragraphs) out.push(p.cite ? `${p.text} ${p.cite}` : p.text, '');
+    for (const p of section.paragraphs) out.push(withCite(p, doc.citeSuperscript), '');
   }
   if (doc.references.length > 0) {
     out.push(doc.referencesHeading, '');

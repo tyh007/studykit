@@ -5,6 +5,7 @@ import {
   exportCitationsRis,
   britishLocale,
   formatCitationsWithCsl,
+  numericCitation,
 } from './citationFormatting';
 
 const item: CslJsonItem = {
@@ -106,5 +107,16 @@ describe('citation formatting', () => {
     expect(uk).toContain('<date-part name="day" suffix=" "/><date-part name="month" suffix=" "/>');
     expect(uk).toContain('<term name="open-quote">‘</term>');
     expect(uk).toContain('<term name="and">and</term>');
+  });
+
+  it('GB/T 7714—2015 (numeric): numbered in the order first cited, three or more in a row joined', async () => {
+    expect(numericCitation([3, 1, 2, 5])).toBe('[1–3,5]');
+    expect(numericCitation([2, 1, 2])).toBe('[1,2]');
+    expect(numericCitation([])).toBe('');
+    const second: CslJsonItem = { id: 'wang2019', type: 'book', title: '睡眠与记忆', author: [{ family: '王', given: '小明' }], issued: { 'date-parts': [[2019]] }, publisher: '科学出版社', 'publisher-place': '北京' };
+    const result = await formatCitationsWithCsl([item, second], 'gb-t-7714-numeric', 'zh-CN', ['wang2019', 'doe2025sleep']);
+    expect(result.citations).toEqual({ wang2019: '[1]', doe2025sleep: '[2]' });
+    expect(result.bibliography.split('\n')[0]).toBe('[1] 王小明. 睡眠与记忆[M]. 北京: 科学出版社, 2019.');
+    expect(result.bibliography.split('\n')[1]).toMatch(/^\[2\] DOE J\. Sleep and Memory/);
   });
 });

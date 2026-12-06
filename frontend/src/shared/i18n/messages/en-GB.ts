@@ -930,6 +930,7 @@ export const enGB = {
   'output.style.mla': 'MLA 9',
   'output.style.chicago': 'Chicago author-date',
   'output.style.gbt': 'GB/T 7714—2015 (author-date)',
+  'output.style.gbtNumeric': 'GB/T 7714—2015 (numeric)',
   'output.citeLanguage': 'Citation language',
   'output.preview': 'Preview style',
   'output.delete': 'Delete output',
