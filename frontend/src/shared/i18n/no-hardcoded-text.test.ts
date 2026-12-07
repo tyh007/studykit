@@ -28,6 +28,8 @@ const MIGRATED = [
   'src/features/research/Sources.tsx',
   'src/features/research/Library.tsx',
   'src/features/research/Discovery.tsx',
+  'src/features/settings/AiSettingsPanel.tsx',
+  'src/app/v04/AiSettingsButton.tsx',
   'src/features/research/ResearchReader.tsx',
   'src/features/research/EvidenceWorkspace.tsx',
   'src/features/research/project-home/HypothesisSection.tsx',

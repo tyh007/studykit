@@ -1,0 +1,108 @@
+/* v0.6 AI settings: a side panel over the app, on a solid surface. */
+.sk-ai-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.sk-ai-settings {
+  width: min(28rem, 94vw);
+  height: 100%;
+  overflow: auto;
+  padding: 1.25rem;
+  background: var(--color-surface, var(--color-bg));
+  color: var(--color-text);
+  border-left: 1px solid var(--color-border);
+  box-shadow: var(--depth-3);
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.sk-ai-settings > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sk-ai-settings h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sk-ai-settings-note,
+.sk-ai-settings small {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.sk-ai-settings-current {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  font-size: 0.9rem;
+}
+
+.sk-ai-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sk-ai-settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sk-ai-settings-form label > span {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.sk-ai-settings-form input,
+.sk-ai-settings-form select {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.sk-ai-settings-actions,
+.sk-ai-settings-models,
+.sk-ai-settings-remove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sk-ai-settings-message {
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.sk-ai-settings-message.is-error {
+  color: var(--color-danger, #b42318);
+}
+
+.sk-ai-settings-message.is-ok {
+  color: var(--color-success, #067647);
+}
+
+.sk-ai-settings-remove {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.85rem;
+}

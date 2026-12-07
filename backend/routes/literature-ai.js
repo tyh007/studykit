@@ -246,15 +246,20 @@ router.post('/profiles/:id/test', async (req, res) => {
       baseUrl: profile.base_url || PROVIDERS.ollama.baseUrl,
     });
   }
+  // The model list (when the provider offers one) helps pick a model; a
+  // short real reply is what shows the key, the address and the model
+  // name all work. A wrong model name passes the list but fails here.
+  let models = [];
   try {
-    let models = [];
     try {
       models = await listModels(profile, getCredential(profile));
     } catch (modelError) {
       if (!profile.model) throw modelError;
+    }
+    if (profile.model) {
       await generate(profile, getCredential(profile), {
         messages: [{ role: 'user', content: 'Reply with OK.' }],
-        maxTokens: 8,
+        maxTokens: 16,
         temperature: 0,
       });
     }
@@ -271,7 +276,7 @@ router.post('/profiles/:id/test', async (req, res) => {
        last_tested_at=NOW(), updated_at=NOW() WHERE id=$2 AND workspace_id=$3`,
       [safeError, profile.id, workspaceId]
     );
-    res.status(502).json({ error: safeError });
+    res.status(502).json({ error: safeError, models });
   }
 });
 

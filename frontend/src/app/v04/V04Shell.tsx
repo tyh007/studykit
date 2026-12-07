@@ -28,6 +28,7 @@ import { useAuth } from '../../lib/auth';
 import { useStore } from '../../store/useStore';
 import { ThemeSwitcher } from '../ThemeSwitcher';
 import { LanguageSwitcher } from '../LanguageSwitcher';
+import { AiSettingsButton } from './AiSettingsButton';
 import { useT } from '../../shared/i18n';
 import { LogoMarkWithWordmark } from '../../components/ui/Logo';
 import { ModeSwitch } from './ModeSwitch';
@@ -393,6 +394,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             </>
           ) : flavour === 'sync' && auth.user ? (
             <>
+              <AiSettingsButton />
               <span className="text-sm text-muted">
                 {auth.user.display_name || auth.user.email}
               </span>
