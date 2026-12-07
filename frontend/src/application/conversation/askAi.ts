@@ -74,7 +74,7 @@ const BASE_SYSTEM = [
 
 const TIDY = [
   'Tidy up the conversation so far. Do not answer anything new.',
-  'Give one short sentence of summary, then the cards: the decisions people seem to have reached (kind "decision"),',
+  'Give one short sentence of summary, in the language of the conversation and with no label in front, then the cards: the decisions people seem to have reached (kind "decision"),',
   'questions still open ("question"), things someone said they would do ("todo", with "owner" if a name was given),',
   'disagreements ("disagreement"), and new ideas ("idea"). Each card names the messages it came from in "from".',
   'Up to eight cards. Never present a decision nobody agreed to.',

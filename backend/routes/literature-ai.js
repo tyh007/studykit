@@ -415,6 +415,22 @@ EXTRACTION: ${JSON.stringify(jsonValue(paper.extracted_data), null, 2)}`;
   return { titles, context: 'You are a research assistant helping analyze academic literature.' };
 }
 
+/**
+ * The system prompt for a chat: the papers asked about (if any), then the
+ * app's own instructions (format, scope). The generic research-assistant
+ * line is used only when neither is given; the app's instructions were
+ * dropped before, so asks like "answer with JSON only" never reached the
+ * model.
+ */
+function chatSystemPrompt(body, paperContext) {
+  const own = body.messages
+    .filter(message => message && message.role === 'system')
+    .map(message => String(message.content || '').trim())
+    .filter(Boolean);
+  const papers = body.paperId || (Array.isArray(body.paperIds) && body.paperIds.length > 0);
+  return [...(papers || own.length === 0 ? [paperContext] : []), ...own].join('\n\n');
+}
+
 router.post('/chat', async (req, res) => {
   try {
     if (!Array.isArray(req.body.messages)) return res.status(400).json({ error: 'messages array is required' });
@@ -424,7 +440,7 @@ router.post('/chat', async (req, res) => {
     const paperContext = await buildPaperContext(workspaceId, req.body.paperId, req.body.paperIds);
     const content = await generate(profile, getCredential(profile), {
       messages: [
-        { role: 'system', content: paperContext.context },
+        { role: 'system', content: chatSystemPrompt(req.body, paperContext.context) },
         ...req.body.messages.filter(message => message.role !== 'system').map(message => ({
           role: message.role === 'assistant' ? 'assistant' : 'user',
           content: String(message.content || ''),
@@ -444,3 +460,4 @@ router.post('/chat', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.chatSystemPrompt = chatSystemPrompt;
