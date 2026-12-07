@@ -22,6 +22,31 @@ them through its secret store. `supportsAutoUpdate` remains `false` and no
 updater endpoint is embedded until this gate is complete; StudyKit must never
 accept an unsigned update or a placeholder key.
 
+## macOS: signed and notarised build
+
+One-time setup by the release owner:
+
+1. Join the Apple Developer Program (paid, yearly) with the account that will
+   publish StudyKit.
+2. At developer.apple.com > Certificates, create a **Developer ID Application**
+   certificate and open the downloaded file so it lands in the login keychain.
+3. At appleid.apple.com > Sign-In and Security, create an **app-specific
+   password** for notarisation. Note the Team ID shown under Membership.
+
+Each release, in a terminal (values stay in that shell, never in the repo):
+
+```sh
+export APPLE_ID=...            # the Apple ID email
+export APPLE_PASSWORD=...      # the app-specific password
+export APPLE_TEAM_ID=...
+./release-macos.sh
+```
+
+The script finds the certificate, builds, signs, has Apple notarise the app,
+then checks the result with `codesign` and Gatekeeper (`spctl`). The `.dmg`
+in `target/release/bundle/dmg/` is what testers download; it opens without
+the "unidentified developer" warning.
+
 Before publishing a release:
 
 1. Run the full Web and Rust suites and build the unsigned desktop binary.
