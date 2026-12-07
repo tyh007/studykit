@@ -885,3 +885,17 @@ CREATE TABLE IF NOT EXISTS personal_shelf (
 );
 
 CREATE INDEX IF NOT EXISTS idx_personal_shelf_seq ON personal_shelf(user_id, seq);
+
+-- ===== USER PREFERENCES (v0.6) =====
+-- A user's own interface choices (for now the interface language), kept
+-- with the account so they follow the user to other devices. Only the
+-- owner reads or writes them. Each value carries the time it was chosen
+-- (ISO, UTC); the later choice wins. Idempotent: init-db.js also runs
+-- this section as the start-up migration of an existing database.
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pref_key    TEXT NOT NULL,
+  value       TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, pref_key)
+);

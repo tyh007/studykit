@@ -778,7 +778,7 @@ function ExportBar({ doc }: { doc: WritingDocument }): React.ReactElement {
   const t = useT();
   const { locale } = useI18n();
   const zh = locale.startsWith('zh');
-  const [style, setStyle] = React.useState<CitationStyle>(zh ? 'gb-t-7714-author-date' : 'apa');
+  const [style, setStyle] = React.useState<CitationStyle>(zh ? 'gb-t-7714-numeric' : 'apa');
   const [note, setNote] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const language: CitationLanguage = isChineseStyle(style) || zh ? 'zh-CN' : 'en-GB';

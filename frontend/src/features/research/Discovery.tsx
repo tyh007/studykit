@@ -27,6 +27,7 @@
  */
 
 import React from 'react';
+import { reasonNoteText } from './discoveryReasons';
 import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Pill } from '../../shared/ui/Pill';
@@ -460,7 +461,7 @@ function CandidateRow(props: {
           <span data-testid="discovery-candidate-chips" style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
             {c.reasonChips.map((chip) => (
               <Pill key={chip} data-testid={`chip-${chip}`}>
-                {chip}
+                {t(`disc.chip.${chip}`)}
               </Pill>
             ))}
           </span>
@@ -475,7 +476,7 @@ function CandidateRow(props: {
           style={{ margin: '0.5rem 0 0 0', padding: 0, listStyle: 'none', color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}
         >
           {c.reasonNotes.map((n, i) => (
-            <li key={i}>— {n}</li>
+            <li key={i}>— {reasonNoteText(n, t)}</li>
           ))}
         </ul>
       ) : null}

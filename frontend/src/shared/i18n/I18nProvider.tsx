@@ -32,7 +32,13 @@ export interface I18nContextValue {
   readonly loadingLocale: Locale | null;
   /** The language "system" currently means. */
   readonly systemLocale: Locale;
-  setPreference(preference: LanguagePreference): void;
+  /** When the preference was chosen (ISO, UTC); null if never chosen on this device. */
+  readonly preferenceChangedAt: string | null;
+  /**
+   * Choose a language. `changedAt` is given only when the choice comes
+   * from elsewhere (the account) and keeps that time; otherwise it is now.
+   */
+  setPreference(preference: LanguagePreference, changedAt?: string): void;
   readonly t: Translate;
   readonly format: Formatters;
 }
@@ -43,6 +49,7 @@ const I18nContext = createContext<I18nContextValue>({
   locale: base.locale,
   loadingLocale: null,
   systemLocale: base.locale,
+  preferenceChangedAt: null,
   setPreference: () => {},
   t: base.t,
   format: base.format,
@@ -57,6 +64,7 @@ export function I18nProvider({ adapters, children }: I18nProviderProps): React.R
   const { storage, systemLanguage, documentTarget } = adapters;
   // Read synchronously so the first render is already in the right language.
   const [preference, setPreferenceState] = useState<LanguagePreference>(() => storage.read());
+  const [preferenceChangedAt, setChangedAt] = useState<string | null>(() => storage.readChangedAt?.() ?? null);
   const [system, setSystem] = useState<readonly string[]>(() => systemLanguage.current());
 
   useEffect(() => systemLanguage.subscribe(setSystem), [systemLanguage]);
@@ -93,9 +101,11 @@ export function I18nProvider({ adapters, children }: I18nProviderProps): React.R
   }, [locale, documentTarget]);
 
   const setPreference = useCallback(
-    (next: LanguagePreference) => {
+    (next: LanguagePreference, changedAt?: string) => {
+      const at = changedAt ?? new Date().toISOString();
       setPreferenceState(next);
-      storage.write(next);
+      setChangedAt(at);
+      storage.write(next, at);
     },
     [storage],
   );
@@ -103,8 +113,8 @@ export function I18nProvider({ adapters, children }: I18nProviderProps): React.R
   const value = useMemo<I18nContextValue>(() => {
     const { t, format } = getTranslator(locale);
     const loadingLocale = wanted === locale ? null : wanted;
-    return { preference, locale, loadingLocale, systemLocale, setPreference, t, format };
-  }, [preference, locale, wanted, systemLocale, setPreference]);
+    return { preference, locale, loadingLocale, systemLocale, preferenceChangedAt, setPreference, t, format };
+  }, [preference, locale, wanted, systemLocale, preferenceChangedAt, setPreference]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

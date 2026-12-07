@@ -45,6 +45,7 @@ async function initDatabase() {
 const SYNC_SEQ_MARKER = '-- ===== SYNC OPERATIONS SERVER SEQUENCE =====';
 const SHARED_SYNC_MARKER = '-- ===== SHARED ENTITY SYNC (v0.6 W3) =====';
 const PERSONAL_SHELF_MARKER = '-- ===== PERSONAL SHELF (v0.6 W7) =====';
+const USER_PREFERENCES_MARKER = '-- ===== USER PREFERENCES (v0.6) =====';
 
 // Incremental migrations for existing databases
 async function migrateDatabase(pool) {
@@ -310,10 +311,22 @@ async function migrateDatabase(pool) {
     const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
     const idx = schema.indexOf(PERSONAL_SHELF_MARKER);
     if (idx < 0) throw new Error('personal shelf section not found in schema.sql');
-    await pool.query(schema.slice(idx + PERSONAL_SHELF_MARKER.length));
+    const end = schema.indexOf(USER_PREFERENCES_MARKER, idx);
+    await pool.query(schema.slice(idx + PERSONAL_SHELF_MARKER.length, end < 0 ? undefined : end));
     console.log('✅ Personal shelf applied');
   } catch (shelfErr) {
     console.warn('⚠️  Personal shelf migration warning (non-fatal):', shelfErr.message);
+  }
+
+  // v0.6: the user's interface choices (the language), kept with the account.
+  try {
+    const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+    const idx = schema.indexOf(USER_PREFERENCES_MARKER);
+    if (idx < 0) throw new Error('user preferences section not found in schema.sql');
+    await pool.query(schema.slice(idx + USER_PREFERENCES_MARKER.length));
+    console.log('✅ User preferences applied');
+  } catch (prefErr) {
+    console.warn('⚠️  User preferences migration warning (non-fatal):', prefErr.message);
   }
 }
 

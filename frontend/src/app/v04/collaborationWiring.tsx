@@ -101,6 +101,7 @@ import { nowCollabIso } from '../../domain/collaboration';
 import { requestSync, setSyncTicker } from './sharedSync';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
 import { useAccountShelfSync } from './accountShelfSync';
+import { AccountLanguageSync } from './accountLanguage';
 
 export interface CollaborationWiringProps {
   readonly children?: React.ReactNode;
@@ -599,9 +600,13 @@ export function CollaborationWiring(
     };
   }, [active, deps]);
 
-  if (!active) return <>{props.children}</>;
+  // v0.6: the interface language follows the account. Kept in one place
+  // so it is not mounted again when collaboration switches on.
   return (
-    <CollaborationProvider value={deps}>{props.children}</CollaborationProvider>
+    <>
+      <AccountLanguageSync />
+      {active ? <CollaborationProvider value={deps}>{props.children}</CollaborationProvider> : props.children}
+    </>
   );
 }
 

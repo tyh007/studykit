@@ -12,6 +12,8 @@ export const BASE_LOCALE: Locale = 'en-GB';
 export type LanguagePreference = 'system' | Locale;
 
 export const LANGUAGE_STORAGE_KEY = 'studykit.language';
+/** When the language was last chosen, so the account and the device can tell which choice is newer. */
+export const LANGUAGE_CHANGED_AT_KEY = 'studykit.language.changedAt';
 
 /**
  * Each language's own name for itself. Shown as is in every interface

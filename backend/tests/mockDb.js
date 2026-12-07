@@ -28,6 +28,7 @@ function makeMockDb() {
     collab_op_log: new Map(),
     collab_entities: new Map(),
     personal_shelf: new Map(),
+    user_preferences: new Map(),
     device_clients: new Map(),
     sync_operations: new Map(),
     // Test shortcut: a lecture row carries its owner
@@ -376,6 +377,20 @@ function makeMockDb() {
       const row = { user_id, entity_type, entity_id, payload_json, updated_at, seq: shelfSeq, deleted };
       tables.personal_shelf.set(key, row);
       return { rows: [{ seq: row.seq }] };
+    }
+
+    // v0.6: the user's interface choices.
+    if (/^SELECT pref_key, value, updated_at FROM user_preferences WHERE user_id = \$1$/i.test(sql)) {
+      const rows = Array.from(tables.user_preferences.values()).filter((r) => r.user_id === params[0]).map((r) => ({ ...r }));
+      return { rows };
+    }
+    if (/^INSERT INTO user_preferences .* ON CONFLICT \(user_id, pref_key\) DO UPDATE SET .* WHERE user_preferences.updated_at <= EXCLUDED.updated_at RETURNING value$/i.test(sql)) {
+      const [user_id, pref_key, value, updated_at] = params;
+      const key = `${user_id}|${pref_key}`;
+      const before = tables.user_preferences.get(key);
+      if (before && before.updated_at > updated_at) return { rows: [] };
+      tables.user_preferences.set(key, { user_id, pref_key, value, updated_at });
+      return { rows: [{ value }] };
     }
 
     if (/^SELECT payload_json, created_by_user_id, last_actor_user_id, last_seq, deleted FROM collab_entities WHERE project_id = \$1 AND entity_type = \$2 AND entity_id = \$3$/i.test(sql)) {

@@ -15,6 +15,7 @@ import { addSection, addStatement, attachSupport, createOutput } from '../../app
 import { stableStatementOrder } from '../../domain/output';
 import { makeEvidence, makeResearchLocator, makeResearchProject, makeWork } from '../../domain/__fixtures__/domain-fixtures';
 import type { KeptAside } from '../../application/sync/keptAside';
+import { I18nProvider, createFakeSystemLanguageSource, createInMemoryLanguageStorage, loadLocale } from '../../shared/i18n';
 
 const P = 'p-001';
 afterEach(cleanup);
@@ -186,5 +187,21 @@ describe('DraftWriter', () => {
     for (const input of await screen.findAllByTestId('writer-paragraph-input')) expect(input).toHaveAttribute('readonly');
     expect(screen.queryByTestId('writer-insert')).not.toBeInTheDocument();
     expect(screen.queryByTestId('writer-section-owner')).not.toBeInTheDocument();
+  });
+
+  it('export defaults to GB/T 7714 numeric in the Chinese interface, APA in English', async () => {
+    const { repo, output } = await setup();
+    renderWriter(repo, output.id, collabWith());
+    expect(((await screen.findByTestId('writer-export-style')) as HTMLSelectElement).value).toBe('apa');
+    cleanup();
+    await loadLocale('zh-CN');
+    render(
+      <I18nProvider adapters={{ storage: createInMemoryLanguageStorage('zh-CN'), systemLanguage: createFakeSystemLanguageSource(['en-GB']) }}>
+        <ResearchProvider value={{ repository: repo, openAlex: new OpenAlexSearchProvider({ fetchImpl: async () => new Response('{}') }) }}>
+          <DraftWriter projectId={P} outputId={output.id} view="write" onView={() => undefined} onClose={() => undefined} collab={collabWith()} />
+        </ResearchProvider>
+      </I18nProvider>,
+    );
+    expect(((await screen.findByTestId('writer-export-style')) as HTMLSelectElement).value).toBe('gb-t-7714-numeric');
   });
 });

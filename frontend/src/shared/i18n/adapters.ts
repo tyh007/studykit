@@ -3,11 +3,17 @@
 // ones are defensive (storage and navigator can throw in sandboxes),
 // and tests pass in-memory fakes.
 
-import { LANGUAGE_STORAGE_KEY, parseLanguagePreference, type LanguagePreference } from './types';
+import { LANGUAGE_CHANGED_AT_KEY, LANGUAGE_STORAGE_KEY, parseLanguagePreference, type LanguagePreference } from './types';
 
 export interface LanguageStorage {
   read(): LanguagePreference;
-  write(preference: LanguagePreference): void;
+  /**
+   * Keep the preference. `changedAt` is when it was chosen (ISO, UTC):
+   * now, unless it came from the account, which keeps its own time.
+   */
+  write(preference: LanguagePreference, changedAt?: string): void;
+  /** When the kept preference was chosen; null if never chosen here. */
+  readChangedAt?(): string | null;
 }
 
 export interface SystemLanguageSource {
@@ -37,23 +43,34 @@ export function createLocalStorageLanguageStorage(
         return 'system';
       }
     },
-    write(preference) {
+    write(preference, changedAt = new Date().toISOString()) {
       try {
         storage?.setItem(LANGUAGE_STORAGE_KEY, preference);
+        storage?.setItem(LANGUAGE_CHANGED_AT_KEY, changedAt);
       } catch {
         // Private mode or a full quota: the choice still holds for this session.
+      }
+    },
+    readChangedAt() {
+      try {
+        return storage?.getItem(LANGUAGE_CHANGED_AT_KEY) ?? null;
+      } catch {
+        return null;
       }
     },
   };
 }
 
-export function createInMemoryLanguageStorage(initial: LanguagePreference = 'system'): LanguageStorage {
+export function createInMemoryLanguageStorage(initial: LanguagePreference = 'system', initialChangedAt: string | null = null): LanguageStorage {
   let current = initial;
+  let changedAt = initialChangedAt;
   return {
     read: () => current,
-    write: (preference) => {
+    write: (preference, at = new Date().toISOString()) => {
       current = preference;
+      changedAt = at;
     },
+    readChangedAt: () => changedAt,
   };
 }
 
