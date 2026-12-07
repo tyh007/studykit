@@ -58,6 +58,11 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
   const deviceId = useStore((s) => s.deviceId);
   const isSavingRef = useRef(false);
   const lastSavedJsonRef = useRef<string>('');
+  // The lecture whose notes are in the editor. Nothing is saved until its
+  // notes have loaded: a save before that would store the empty editor and
+  // delete the lecture's notes (it happened when the device id arrived
+  // after the editor, right after the app started).
+  const loadedLectureRef = useRef<string | null>(null);
 
   // Save status: 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
   // 'dirty'  = has unsaved local edits, no save in flight
@@ -228,6 +233,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
     if (!lectureId || !editor) return;
 
     let cancelled = false;
+    loadedLectureRef.current = null;
 
     const loadNotes = async () => {
       try {
@@ -297,6 +303,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
           lastSavedJsonRef.current = '';
         }
         // After loading, the editor content matches the persisted state.
+        loadedLectureRef.current = lectureId;
         setSaveStatus('saved');
         setLastSavedAt(Date.now());
       } catch (err) {
@@ -348,6 +355,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
     const lid = lectureIdRef.current;
     const mid = moduleIdRef.current;
     if (!ed || !lid || !mid) return;
+    if (loadedLectureRef.current !== lid) return;
     if (isSavingRef.current) return;
 
     const json = ed.getJSON();
