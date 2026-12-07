@@ -107,6 +107,7 @@ import type { Capability } from '../../../application/dataApi';
 import type { AppLocation } from '../../../domain/workspace';
 import './intent-capsule.css';
 import { PinIcon } from '../../../components/ui/Icons';
+import { useT, type MessageKey, type Translate } from '../../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Static metadata
@@ -140,12 +141,42 @@ const INTENT_CHIPS: ReadonlyArray<{
   { id: ACTION_RESEARCH_SUGGEST_DESIGN_TASKS, label: 'Suggest tasks', intent: 'Suggest' },
 ];
 
-const SCOPE_LABELS: Record<ScopePolicy, string> = {
-  'selection': 'Selection',
-  'current-view': 'Current view',
-  'container': 'Whole container',
-  'explicit-set': 'Pinned set',
+const scopeLabel = (t: Translate, s: ScopePolicy): string => t(`capsule.scope.${s}`);
+
+/** Writes shown in the preview, by the action's own English wording. */
+const WRITES: Readonly<Record<string, MessageKey>> = {
+  'One Draft (no canonical write until Accept)': 'capsule.writes.draft',
+  'One new Note in the active workspace': 'capsule.writes.note',
+  'Location store': 'capsule.writes.location',
+  'No canonical write until Accept': 'capsule.writes.afterAccept',
 };
+
+/** What the action will read, in the interface language (mirrors `packetScopeChips`). */
+function readsOf(t: Translate, packet: ContextPacket): string[] {
+  const kind = (k: string) => (k === 'course' || k === 'project' ? t(`capsule.kind.${k}`) : k);
+  const out: string[] = [];
+  if (packet.selectedText) out.push(t('capsule.reads.selection', { count: packet.selectedText.length }));
+  if (packet.selectedObjectIds.length > 0) out.push(t('capsule.reads.objects', { count: packet.selectedObjectIds.length }));
+  if (packet.container) out.push(t('capsule.reads.container', { kind: kind(packet.container.kind) }));
+  if (packet.focus) out.push(t('capsule.reads.focus'));
+  if (packet.pinnedContextIds.length > 0) out.push(t('capsule.reads.pinned', { count: packet.pinnedContextIds.length }));
+  if (out.length === 0) out.push(t('capsule.reads.none'));
+  return out;
+}
+
+const SUMMARIES = new Set(['explain-selected-text', 'search-local', 'create-free-note-draft', 'navigate', 'research-suggest-design-tasks']);
+
+function draftTitle(t: Translate, draft: DraftRecord): string {
+  if (draft.body.kind === 'explanation') return t('capsule.draftTitle.explanation');
+  if (draft.body.kind === 'task-suggestions') return t('capsule.draftTitle.tasks');
+  if (draft.body.kind === 'search-results') return t('capsule.draftTitle.search');
+  return draft.title;
+}
+
+function draftError(t: Translate, message: string): string {
+  const m = /^AI offline — ([\s\S]*)$/.exec(message);
+  return m ? t('capsule.offline', { error: m[1]! }) : message;
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -159,6 +190,7 @@ export interface IntentCapsuleProps {
 }
 
 export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | null {
+  const t = useT();
   // ============================================================
   // Hooks — every one of these runs on every render, regardless
   // of the flag or session state. The flag is only consulted
@@ -391,7 +423,7 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
     <div
       className="v04-ai-capsule-overlay"
       role="dialog"
-      aria-label="Intent Capsule"
+      aria-label={t('capsule.title')}
       aria-modal="true"
       onKeyDown={handleKey}
       data-testid="v04-intent-capsule"
@@ -399,18 +431,18 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
     >
       <Surface level="floating" glass className="v04-ai-capsule">
         <header className="v04-ai-capsule-header">
-          <h2 className="v04-ai-capsule-title">Intent Capsule</h2>
+          <h2 className="v04-ai-capsule-title">{t('capsule.title')}</h2>
           <Pill tone="neutral" className="v04-ai-capsule-flavour">
-            {flavour === 'local' ? 'Local' : 'Sync'} · {packet.visibility}
+            {flavour === 'local' ? t('capsule.flavour.local') : t('capsule.flavour.sync')} · {t(`capsule.visibility.${packet.visibility}`)}
           </Pill>
           <Button
             variant="ghost"
             size="sm"
             onClick={closeCapsule}
-            aria-label="Close Intent Capsule"
+            aria-label={t('capsule.closeLabel')}
             data-testid="v04-intent-capsule-close"
           >
-            Close
+            {t('capsule.close')}
           </Button>
         </header>
 
@@ -438,8 +470,8 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
               onChange={(v) => assistantSession.setPrompt(v)}
               placeholder={
                 session.selectedText
-                  ? 'What should the AI do with the selection?'
-                  : 'What do you want to do?'
+                  ? t('capsule.placeholderSelection')
+                  : t('capsule.placeholder')
               }
             />
 
@@ -469,13 +501,13 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
         ) : null}
 
         <footer className="v04-ai-capsule-foot">
-          <span className="v04-ai-capsule-hint">⌘K · Esc to close · ⌘⏎ to run</span>
+          <span className="v04-ai-capsule-hint">{t('capsule.keys')}</span>
           <span className="v04-ai-capsule-hint">
             {packet.provider === 'cloud'
-              ? 'Cloud AI'
+              ? t('capsule.provider.cloud')
               : packet.provider === 'ollama'
-                ? 'Local AI (Ollama)'
-                : 'Local actions only'}
+                ? t('capsule.provider.ollama')
+                : t('capsule.provider.none')}
           </span>
         </footer>
       </Surface>
@@ -493,19 +525,20 @@ interface ContextChipsProps {
 
 function ContextChips(props: ContextChipsProps): React.ReactElement {
   const { packet } = props;
+  const t = useT();
   const chips: React.ReactElement[] = [];
-  chips.push(<Pill key="mode" tone="info">{packet.mode}</Pill>);
+  chips.push(<Pill key="mode" tone="info">{t(`capsule.mode.${packet.mode}`)}</Pill>);
   if (packet.container) {
     chips.push(
       <Pill key="container" tone="neutral">
-        {packet.container.kind}#{packet.container.id}
+        {t('capsule.chip.container', { kind: t(`capsule.kind.${packet.container.kind}`) })}
       </Pill>,
     );
   }
-  chips.push(<Pill key="surface" tone="neutral">via {packet.invocationSurface}</Pill>);
+  chips.push(<Pill key="surface" tone="neutral">{t('capsule.chip.via', { surface: t(`capsule.surface.${packet.invocationSurface}`) })}</Pill>);
   chips.push(
     <Pill key="scope" tone="warning" data-testid="v04-intent-capsule-scope-readout">
-      scope: {SCOPE_LABELS[packet.scopePolicy]}
+      {t('capsule.chip.scope', { scope: scopeLabel(t, packet.scopePolicy) })}
     </Pill>,
   );
   for (const s of packet.selectionPreview) {
@@ -550,6 +583,7 @@ interface ScopeEditorProps {
 
 function ScopeEditor(props: ScopeEditorProps): React.ReactElement {
   const { current, onChange, packet } = props;
+  const t = useT();
   const hasSelection = Boolean(packet.selectedText) || packet.selectedObjectIds.length > 0;
   const hasPinned = packet.pinnedContextIds.length > 0;
   return (
@@ -557,9 +591,9 @@ function ScopeEditor(props: ScopeEditorProps): React.ReactElement {
       className="v04-ai-capsule-scope"
       data-testid="v04-intent-capsule-scope"
       role="radiogroup"
-      aria-label="Scope"
+      aria-label={t('capsule.scopeLabel')}
     >
-      <span className="v04-ai-capsule-scope-label">Scope:</span>
+      <span className="v04-ai-capsule-scope-label">{t('capsule.scopePrefix')}</span>
       {(['selection', 'current-view', 'container', 'explicit-set'] as ScopePolicy[]).map((s) => {
         const disabled =
           (s === 'selection' && !hasSelection) ||
@@ -576,7 +610,7 @@ function ScopeEditor(props: ScopeEditorProps): React.ReactElement {
             onClick={() => onChange(s)}
             data-testid={`v04-intent-capsule-scope-${s}`}
           >
-            {SCOPE_LABELS[s]}
+            {scopeLabel(t, s)}
           </button>
         );
       })}
@@ -594,6 +628,7 @@ const IntentField = React.forwardRef<HTMLInputElement, IntentFieldProps>(functio
   props,
   ref,
 ): React.ReactElement {
+  const t = useT();
   return (
     <Input
       ref={ref}
@@ -603,7 +638,7 @@ const IntentField = React.forwardRef<HTMLInputElement, IntentFieldProps>(functio
       placeholder={props.placeholder}
       className="v04-ai-capsule-input"
       data-testid="v04-intent-capsule-input"
-      aria-label="Intent"
+      aria-label={t('capsule.intentLabel')}
     />
   );
 });
@@ -617,6 +652,7 @@ interface IntentChipsProps {
 
 function IntentChips(props: IntentChipsProps): React.ReactElement {
   const { pending, onPick, packet, flavour } = props;
+  const t = useT();
   // The precomputed action args determine which
   // surface-specific chips are visible. The
   // `canvas-suggest-*` chips only show up when the
@@ -655,7 +691,7 @@ function IntentChips(props: IntentChipsProps): React.ReactElement {
           provider,
         });
         const disabled = !permission.ok || pending !== null;
-        const reason = permission.ok ? null : permission.message;
+        const reason = permission.ok ? null : t(`capsule.denied.${permission.reason}`);
         return (
           <Button
             key={c.id}
@@ -663,11 +699,11 @@ function IntentChips(props: IntentChipsProps): React.ReactElement {
             size="sm"
             disabled={disabled}
             onClick={() => void onPick(c.id)}
-            title={reason ?? action.description}
+            title={reason ?? t(`capsule.action.${c.id}`)}
             data-testid={`v04-intent-capsule-action-${c.id}`}
             data-disabled-reason={reason ?? ''}
           >
-            {pending === c.id ? '…' : c.label}
+            {pending === c.id ? '…' : t(`capsule.action.${c.id}`)}
           </Button>
         );
       })}
@@ -686,6 +722,7 @@ function ActionPreviewArea(props: ActionPreviewAreaProps): React.ReactElement {
   // action": the first chip the gate currently allows.
   // The user sees exactly what the action will read /
   // write / send.
+  const t = useT();
   const provider = probeProviderSnapshot(props.flavour);
   for (const id of INTENT_CHIPS) {
     const action = actionRegistry.get(id.id);
@@ -706,18 +743,21 @@ function ActionPreviewArea(props: ActionPreviewAreaProps): React.ReactElement {
         className="v04-ai-capsule-preview"
         data-testid="v04-intent-capsule-preview"
       >
-        <p className="v04-ai-capsule-preview-summary">{preview.summary}</p>
+        <p className="v04-ai-capsule-preview-summary">
+          {SUMMARIES.has(id.id) ? t(`capsule.summary.${id.id as 'navigate'}`) : preview.summary}
+        </p>
         <ul className="v04-ai-capsule-preview-list">
-          {preview.reads.map((r, i) => (
-            <li key={`r-${i}`}>Reads: {r}</li>
+          {readsOf(t, props.packet).map((r, i) => (
+            <li key={`r-${i}`}>{t('capsule.preview.reads', { item: r })}</li>
           ))}
           {preview.writes.map((w, i) => (
-            <li key={`w-${i}`}>Writes: {w}</li>
+            <li key={`w-${i}`}>{t('capsule.preview.writes', { item: WRITES[w] ? t(WRITES[w]!) : w })}</li>
           ))}
         </ul>
         <p className="v04-ai-capsule-preview-meta">
-          Provider: <strong>{preview.providerLabel}</strong> · Visibility:{' '}
-          <strong>{props.packet.visibility}</strong>
+          {t('capsule.preview.provider')}{' '}
+          <strong>{preview.providerLabel === 'AI' ? t('capsule.preview.byAi') : preview.providerLabel === 'local' ? t('capsule.preview.byLocal') : preview.providerLabel}</strong>{' '}
+          {t('capsule.preview.visibility')} <strong>{t(`capsule.visibility.${props.packet.visibility}`)}</strong>
         </p>
       </div>
     );
@@ -727,7 +767,7 @@ function ActionPreviewArea(props: ActionPreviewAreaProps): React.ReactElement {
       className="v04-ai-capsule-preview"
       data-testid="v04-intent-capsule-preview-empty"
     >
-      <p>No action is currently available. Open a course / project or pin a context to enable one.</p>
+      <p>{t('capsule.none')}</p>
     </div>
   );
 }
@@ -742,6 +782,7 @@ interface DraftResultProps {
 
 function DraftResult(props: DraftResultProps): React.ReactElement {
   const { draft, onAccept, onReject, onRetry, onCancel } = props;
+  const t = useT();
   const isTaskSuggestions = draft.body.kind === 'task-suggestions';
   // For task-suggestions we render per-row Accept /
   // Ignore inline; the top-level "Accept" is hidden
@@ -757,9 +798,9 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
     >
       <header className="v04-ai-capsule-draft-header">
         <Pill tone={draft.status === 'failed' ? 'error' : 'info'}>
-          {draft.status}
+          {t(`capsule.status.${draft.status}`)}
         </Pill>
-        <span className="v04-ai-capsule-draft-title">{draft.title}</span>
+        <span className="v04-ai-capsule-draft-title">{draftTitle(t, draft)}</span>
         {isTaskSuggestions && draft.body.kind === 'task-suggestions' && (
           <span
             className="v04-ai-capsule-draft-provider"
@@ -778,7 +819,7 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
           role="status"
           data-testid="v04-intent-capsule-draft-error"
         >
-          {draft.provenance.errorMessage}
+          {draftError(t, draft.provenance.errorMessage)}
         </p>
       ) : null}
       <div className="v04-ai-capsule-draft-actions">
@@ -789,7 +830,7 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
             onClick={onRetry}
             data-testid="v04-intent-capsule-retry"
           >
-            Retry
+            {t('capsule.retry')}
           </Button>
         ) : null}
         {!isTaskSuggestions && (
@@ -800,7 +841,7 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
             data-testid="v04-intent-capsule-accept"
             disabled={!canAccept}
           >
-            Accept
+            {t('capsule.accept')}
           </Button>
         )}
         <Button
@@ -809,7 +850,7 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
           onClick={onReject}
           data-testid="v04-intent-capsule-reject"
         >
-          Reject all
+          {t('capsule.rejectAll')}
         </Button>
         <Button
           variant="ghost"
@@ -817,7 +858,7 @@ function DraftResult(props: DraftResultProps): React.ReactElement {
           onClick={onCancel}
           data-testid="v04-intent-capsule-cancel"
         >
-          Cancel
+          {t('capsule.cancel')}
         </Button>
       </div>
     </div>
@@ -833,12 +874,13 @@ function DraftBodyView({
   readonly onAccept: () => void | Promise<void>;
   readonly onReject: () => void;
 }): React.ReactElement {
+  const t = useT();
   const { body } = draft;
   if (body.kind === 'explanation') {
-    return <p className="v04-ai-capsule-draft-text">{body.text || '(no response)'}</p>;
+    return <p className="v04-ai-capsule-draft-text">{body.text || t('capsule.noResponse')}</p>;
   }
   if (body.kind === 'navigation') {
-    return <p className="v04-ai-capsule-draft-text">Navigate to: {body.target.label}</p>;
+    return <p className="v04-ai-capsule-draft-text">{t('capsule.navigateTo', { label: body.target.label })}</p>;
   }
   if (body.kind === 'note-draft') {
     return (
@@ -855,7 +897,7 @@ function DraftBodyView({
         data-testid="v04-intent-capsule-search-results"
       >
         {body.hits.length === 0 ? (
-          <li>No matches.</li>
+          <li>{t('capsule.noMatches')}</li>
         ) : (
           body.hits.map((h) => (
             <li key={h.id}>
@@ -886,7 +928,7 @@ function DraftBodyView({
   if (body.kind === 'text') {
     return <p className="v04-ai-capsule-draft-text">{body.text}</p>;
   }
-  return <p className="v04-ai-capsule-draft-text">(no body)</p>;
+  return <p className="v04-ai-capsule-draft-text">{t('capsule.noBody')}</p>;
 }
 
 interface TaskSuggestionsBodyProps {
@@ -897,9 +939,10 @@ interface TaskSuggestionsBodyProps {
 
 function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElement {
   const { draft, onReject } = props;
+  const tr = useT();
   const body = draft.body;
   if (body.kind !== 'task-suggestions') {
-    return <p className="v04-ai-capsule-draft-text">(no body)</p>;
+    return <p className="v04-ai-capsule-draft-text">{tr('capsule.noBody')}</p>;
   }
   // Per-row Accept state. The host reads from
   // `body.displayedTasks`; Accept rewrites the body
@@ -950,7 +993,7 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
       setTitleToId(nextMap);
     } catch (err) {
       assistantSession.setError(
-        err instanceof Error ? err.message : 'Failed to accept suggestion.',
+        err instanceof Error ? err.message : tr('capsule.acceptFailed'),
       );
     }
   };
@@ -1004,11 +1047,11 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
           role="status"
           data-testid="v04-intent-capsule-task-suggestions-fallback"
         >
-          AI offline — showing the local fallback. You can still Accept any of these or write a task manually.
+          {tr('capsule.tasks.fallback')}
         </p>
       )}
       {body.displayedTasks.length === 0 ? (
-        <p className="v04-ai-capsule-draft-text">No suggestions to show.</p>
+        <p className="v04-ai-capsule-draft-text">{tr('capsule.tasks.none')}</p>
       ) : (
         <ul className="v04-ai-capsule-draft-task-list">
           {body.displayedTasks.map((t) => {
@@ -1025,13 +1068,13 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
                 <div className="v04-ai-capsule-draft-task-title">
                   <strong>{t.title}</strong>
                 </div>
-                <div className="v04-ai-capsule-draft-task-why">Why: {t.why}</div>
+                <div className="v04-ai-capsule-draft-task-why">{tr('capsule.tasks.why', { text: t.why })}</div>
                 <div className="v04-ai-capsule-draft-task-dod">
-                  Done when: {t.definitionOfDone}
+                  {tr('capsule.tasks.done', { text: t.definitionOfDone })}
                 </div>
                 {t.dependsOnTitles.length > 0 && (
                   <div className="v04-ai-capsule-draft-task-deps">
-                    Depends on: {t.dependsOnTitles.join(', ')}
+                    {tr('capsule.tasks.deps', { text: t.dependsOnTitles.join(', ') })}
                   </div>
                 )}
                 <div className="v04-ai-capsule-draft-task-actions">
@@ -1042,7 +1085,7 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
                     data-testid="v04-intent-capsule-task-suggestion-accept"
                     data-task-title={t.title}
                   >
-                    Accept
+                    {tr('capsule.accept')}
                   </Button>
                   <Button
                     variant="ghost"
@@ -1051,7 +1094,7 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
                     data-testid="v04-intent-capsule-task-suggestion-ignore"
                     data-task-title={t.title}
                   >
-                    Ignore
+                    {tr('capsule.tasks.ignore')}
                   </Button>
                 </div>
               </li>
@@ -1065,8 +1108,8 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
           data-testid="v04-intent-capsule-task-suggestions-done"
         >
           {acceptedTitles.size > 0
-            ? `Accepted ${acceptedTitles.size} task${acceptedTitles.size === 1 ? '' : 's'}.`
-            : 'Ignored all suggestions.'}
+            ? tr('capsule.tasks.accepted', { count: acceptedTitles.size })
+            : tr('capsule.tasks.ignoredAll')}
           {' '}
           <Button
             variant="ghost"
@@ -1074,7 +1117,7 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
             onClick={onReject}
             data-testid="v04-intent-capsule-task-suggestions-close"
           >
-            Close
+            {tr('capsule.close')}
           </Button>
         </p>
       )}

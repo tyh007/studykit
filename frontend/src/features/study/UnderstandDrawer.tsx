@@ -81,6 +81,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
+import { useT } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import {
   createQuestion,
@@ -148,6 +149,7 @@ type Phase =
     };
 
 export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactElement {
+  const t = useT();
   const deps = useStudyDeps();
   const [phase, setPhase] = React.useState<Phase>({ kind: 'composing' });
   const [questionText, setQuestionText] = React.useState('');
@@ -272,33 +274,33 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
       data-testid="v04-understand-drawer"
     >
       <header className="v04-understand-drawer-header">
-        <h3>Understand</h3>
+        <h3>{t('understand.title')}</h3>
         <Pill tone={sourceComplete ? 'primary' : 'neutral'}>
-          {sourceComplete ? 'Source available' : 'No source'}
+          {sourceComplete ? t('understand.sourceAvailable') : t('understand.noSource')}
         </Pill>
       </header>
 
       {(phase.kind === 'composing' || phase.kind === 'ready-to-ask') && (
         <>
           <label className="v04-understand-drawer-label">
-            Your question
+            {t('understand.question')}
             <textarea
               className="v04-understand-drawer-textarea"
               value={questionText}
               onChange={(e) => setQuestionText(e.target.value)}
-              placeholder="What do you want to understand?"
+              placeholder={t('understand.questionPlaceholder')}
               rows={2}
               data-testid="v04-understand-question"
               disabled={phase.kind === 'ready-to-ask'}
             />
           </label>
           <label className="v04-understand-drawer-label">
-            Your own explanation (try first, then optionally ask AI)
+            {t('understand.attempt')}
             <textarea
               className="v04-understand-drawer-textarea"
               value={attemptText}
               onChange={(e) => setAttemptText(e.target.value)}
-              placeholder="Type your own explanation in your own words…"
+              placeholder={t('understand.attemptPlaceholder')}
               rows={5}
               data-testid="v04-understand-attempt"
               disabled={phase.kind === 'ready-to-ask'}
@@ -312,7 +314,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
                 disabled={questionText.trim().length === 0}
                 data-testid="v04-understand-save-attempt"
               >
-                Save attempt
+                {t('understand.saveAttempt')}
               </Button>
               <Button
                 type="button"
@@ -320,7 +322,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
                 onClick={props.onClose}
                 data-testid="v04-understand-close"
               >
-                Close
+                {t('understand.close')}
               </Button>
             </div>
           )}
@@ -330,10 +332,10 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
       {phase.kind === 'ready-to-ask' && (
         <div className="v04-understand-drawer-ask" data-testid="v04-understand-ask-block">
           <p className="v04-understand-drawer-status">
-            Attempt saved. You can ask the AI for feedback or continue without it.
+            {t('understand.saved')}
           </p>
           <label className="v04-understand-drawer-label">
-            Ask the AI (optional)
+            {t('understand.askLabel')}
             <textarea
               className="v04-understand-drawer-textarea"
               value={askPrompt}
@@ -348,7 +350,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleAsk}
               data-testid="v04-understand-ask"
             >
-              Ask AI
+              {t('understand.ask')}
             </Button>
             <Button
               type="button"
@@ -356,7 +358,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleContinueWithoutAI}
               data-testid="v04-understand-continue-without-ai"
             >
-              Continue without AI
+              {t('understand.withoutAi')}
             </Button>
           </div>
         </div>
@@ -364,18 +366,17 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
 
       {phase.kind === 'requesting' && (
         <p className="v04-understand-drawer-status" data-testid="v04-understand-requesting">
-          Asking the AI…
+          {t('understand.asking')}
         </p>
       )}
 
       {phase.kind === 'failed' && (
         <div className="v04-understand-drawer-failed" data-testid="v04-understand-failed">
           <p role="alert" className="v04-understand-drawer-error">
-            AI is not reachable: {phase.error}
+            {t('understand.unreachable', { error: phase.error })}
           </p>
           <p className="v04-understand-drawer-status">
-            Your text, selection and source are preserved. You can retry or continue
-            without AI.
+            {t('understand.preserved')}
           </p>
           <div className="v04-understand-drawer-actions">
             <Button
@@ -383,7 +384,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleAsk}
               data-testid="v04-understand-retry"
             >
-              Retry
+              {t('understand.retry')}
             </Button>
             <Button
               type="button"
@@ -391,11 +392,11 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleContinueWithoutAI}
               data-testid="v04-understand-failed-continue"
             >
-              Continue without AI
+              {t('understand.withoutAi')}
             </Button>
           </div>
           <label className="v04-understand-drawer-label">
-            Your own feedback (optional)
+            {t('understand.ownFeedback')}
             <textarea
               className="v04-understand-drawer-textarea"
               value={userFeedbackText}
@@ -409,7 +410,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
 
       {phase.kind === 'reviewing' && (
         <div className="v04-understand-drawer-review" data-testid="v04-understand-review">
-          <p className="v04-understand-drawer-status">AI feedback (draft). Review before accepting.</p>
+          <p className="v04-understand-drawer-status">{t('understand.draft')}</p>
           <pre className="v04-understand-drawer-draft" data-testid="v04-understand-draft">
             {(() => {
               const d = draftLayer.get(phase.draftId);
@@ -422,7 +423,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleAccept}
               data-testid="v04-understand-accept"
             >
-              Accept
+              {t('understand.accept')}
             </Button>
             <Button
               type="button"
@@ -430,7 +431,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
               onClick={handleReject}
               data-testid="v04-understand-reject"
             >
-              Reject
+              {t('understand.reject')}
             </Button>
           </div>
         </div>

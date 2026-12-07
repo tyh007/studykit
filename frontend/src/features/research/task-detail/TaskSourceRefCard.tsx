@@ -14,7 +14,7 @@
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
 import { Surface } from '../../../shared/ui/Surface';
-import { useT } from '../../../shared/i18n';
+import { useT, type Translate } from '../../../shared/i18n';
 import type { TaskSourceKind } from '../../../domain/researchDesign';
 
 export interface TaskSourceRefCardProps {
@@ -25,6 +25,14 @@ export interface TaskSourceRefCardProps {
   readonly canOpenDecision: boolean;
   readonly onOpenQuestion: (() => void) | undefined;
   readonly onOpenDecision: (() => void) | undefined;
+}
+
+/** Notes written by the AI task suggestions are stored in English; show them in the interface language. */
+export function sourceNoteText(note: string, t: Translate): string {
+  const suggested = /^AI-suggested for ([\s\S]+)$/.exec(note);
+  if (suggested) return t('task.note.aiSuggested', { label: suggested[1]! });
+  if (note === 'AI-off fallback; manually review the source.') return t('task.note.aiOff');
+  return note;
 }
 
 export function TaskSourceRefCard(
@@ -38,7 +46,7 @@ export function TaskSourceRefCard(
         <span data-testid="task-source-kind">{t(`enum.taskSource.${props.sourceKind}`)}</span>{t('task.colon')}
         <span data-testid="task-source-label">{props.sourceLabel}</span>
         {props.sourceNote && (
-          <span style={{ color: 'var(--color-text-secondary, #666)' }}> — {props.sourceNote}</span>
+          <span style={{ color: 'var(--color-text-secondary, #666)' }}> — {sourceNoteText(props.sourceNote, t)}</span>
         )}
       </p>
       {props.canOpenQuestion && props.onOpenQuestion && (
