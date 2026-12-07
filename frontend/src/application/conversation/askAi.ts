@@ -13,6 +13,7 @@
  *     naming the messages it came from.
  */
 
+import { plainText } from '../ai/plainText';
 import {
   DRAFT_KINDS,
   MAX_DRAFTS_TEXT,
@@ -156,8 +157,8 @@ export function parseAnswer(
 ): { body: string; drafts: Omit<DraftCard, 'draftId'>[] } {
   const trimmed = content.trim();
   const match = CARDS_BLOCK.exec(trimmed);
-  if (!match) return { body: trimmed, drafts: [] };
-  const body = trimmed.slice(0, match.index).trim();
+  if (!match) return { body: plainText(trimmed), drafts: [] };
+  const body = plainText(trimmed.slice(0, match.index));
   let raw: unknown[] = [];
   try {
     const parsed = JSON.parse(match[1] ?? '') as { cards?: unknown };

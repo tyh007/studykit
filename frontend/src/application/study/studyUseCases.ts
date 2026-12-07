@@ -55,6 +55,7 @@
  *   lecture) pair and restores the user's text.
  */
 
+import { PLAIN_TEXT_RULE, plainText } from '../ai/plainText';
 import type { ProviderRouter, ProviderChatRequest } from '../../features/ai/kernel/providerRouter';
 import type { DraftRecord } from '../../features/ai/kernel/draftLayer';
 import type {
@@ -388,7 +389,7 @@ export async function requestFeedback(
         'typed their own explanation. Compare their explanation to the source passage ' +
         'and provide concise, accurate feedback that distinguishes facts (from the ' +
         'source) from suggestions (from you). Never invent sources. If the source ' +
-        'is insufficient, say so explicitly.',
+        'is insufficient, say so explicitly. ' + PLAIN_TEXT_RULE,
     },
     {
       role: 'user',
@@ -440,7 +441,7 @@ export async function requestFeedback(
     const res = await deps.providerRouter.chat({ messages });
     deps.draftLayer.updateBody(
       draft.id,
-      { kind: 'explanation', text: res.content, ...(res.model !== undefined ? { model: res.model } : {}) },
+      { kind: 'explanation', text: plainText(res.content), ...(res.model !== undefined ? { model: res.model } : {}) },
       'Feedback on your attempt',
     );
     deps.draftLayer.updateProvenance(draft.id, {

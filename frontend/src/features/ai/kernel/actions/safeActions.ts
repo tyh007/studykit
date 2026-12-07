@@ -33,6 +33,7 @@
  * router is the seam.
  */
 
+import { PLAIN_TEXT_RULE, plainText } from '../../../../application/ai/plainText';
 import type { ActionContract } from '../actionRegistry';
 import { actionRegistry } from '../actionRegistry';
 import type { ProviderRouter } from '../providerRouter';
@@ -349,8 +350,8 @@ const EXPLAIN_SELECTED_CONTRACT: ActionContract<ExplainSelectedArgs> = {
         role: 'system' as const,
         content:
           'You are an academic explainer. The user has selected a passage. ' +
-          'Explain it clearly in plain text. When information is unavailable, ' +
-          'say so explicitly. Do not invent citations.',
+          'Explain it clearly. When information is unavailable, ' +
+          'say so explicitly. Do not invent citations. ' + PLAIN_TEXT_RULE,
       },
       {
         role: 'user' as const,
@@ -382,7 +383,7 @@ const EXPLAIN_SELECTED_CONTRACT: ActionContract<ExplainSelectedArgs> = {
         draft.id,
         {
           kind: 'explanation',
-          text: res.content,
+          text: plainText(res.content),
           ...(res.model !== undefined ? { model: res.model } : {}),
         },
         'Explanation',

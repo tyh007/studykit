@@ -135,6 +135,20 @@ function parseStatementBody(content: string): { title: string; body: string } {
   return { title, body };
 }
 
+/**
+ * The statement as the person reads it: the `[CLAIM id]` / `[EVIDENCE id]`
+ * markers only carry the supports through the draft (removing one there
+ * drops that citation). Once the supports are read, they leave the text,
+ * so internal ids never reach the statement or an export.
+ */
+export function withoutCitationMarkers(text: string): string {
+  return text
+    .replace(/\s*\[(?:CLAIM|EVIDENCE)\s+[^\]\s]+\]/g, '')
+    .replace(/[ \t]+([。，；：！？.,;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 function citedSelectedRefs(
   content: string,
   selectedClaimIds: readonly string[],
@@ -543,7 +557,7 @@ export async function acceptOutputDraft(
     projectId,
     outputId,
     sectionId,
-    body: finalBody,
+    body: withoutCitationMarkers(finalBody),
     order: Math.floor(maxOrder) + 1,
     authorType: 'user',
     status: 'accepted',
@@ -557,7 +571,7 @@ export async function acceptOutputDraft(
       ...(draft.provenance.model ? { model: draft.provenance.model } : {}),
       draftedAt: drafted?.at ?? draft.provenance.createdAt,
       acceptedAt: ts,
-      aiText: (drafted?.text ?? finalBody).slice(0, 20_000),
+      aiText: withoutCitationMarkers(drafted?.text ?? finalBody).slice(0, 20_000),
     },
   };
   const supports: StatementSupport[] = citedRefs.map((ref) => ({

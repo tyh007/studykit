@@ -519,7 +519,7 @@ describe('WP-10 Round 1 — OutputWorkspace production loop', () => {
       expect(await repo.listOutputStatements({ outputId: out.id })).toHaveLength(1);
     });
     expect((await repo.listOutputStatements({ outputId: out.id }))[0]?.body).toBe(
-      'Reviewed body [CLAIM c-1].',
+      'Reviewed body.',
     );
     expect(await repo.listStatementSupports({ outputId: out.id })).toHaveLength(1);
   });

@@ -852,13 +852,14 @@ describe('AI draft flow', () => {
       repository: repo,
       idFactory,
     });
-    expect(accepted.statement.body).toBe(citedBody);
+    // The markers carried the supports; they leave the statement text.
+    expect(accepted.statement.body).toBe('It is well supported.');
     expect(accepted.supports).toHaveLength(3);
     const audit = await auditStatement(repo, { statementId: accepted.statement.id });
     expect(audit.state).toBe('supported');
     expect(draftLayer.get(result.draft.id)?.status).toBe('accepted');
     // v0.5 P6: the sentence remembers it began as an AI draft, and the AI's text.
-    expect(accepted.statement.origin).toMatchObject({ kind: 'ai', provider: 'ollama', model: 'llama3.1:8b', aiText: citedBody });
+    expect(accepted.statement.origin).toMatchObject({ kind: 'ai', provider: 'ollama', model: 'llama3.1:8b', aiText: 'It is well supported.' });
     expect((await repo.getOutputStatement(accepted.statement.id))?.origin?.kind).toBe('ai');
   });
 
@@ -876,8 +877,8 @@ describe('AI draft flow', () => {
     });
     draftLayer.updateBody(result.draft.id, { kind: 'note-draft', title: 'T', body: `I rewrote this. [EVIDENCE ${evidenceIds[0]}]`, moduleId: section.id });
     const accepted = await acceptOutputDraft({ draftId: result.draft.id, repository: repo, idFactory });
-    expect(accepted.statement.body).toBe(`I rewrote this. [EVIDENCE ${evidenceIds[0]}]`);
-    expect(accepted.statement.origin).toMatchObject({ kind: 'ai', aiText: `The AI wrote this. [EVIDENCE ${evidenceIds[0]}]` });
+    expect(accepted.statement.body).toBe('I rewrote this.');
+    expect(accepted.statement.origin).toMatchObject({ kind: 'ai', aiText: 'The AI wrote this.' });
   });
 
   it('Reject transitions to rejected and writes nothing to the repository', async () => {
@@ -1083,7 +1084,7 @@ describe('AI draft flow', () => {
       idFactory,
     });
     expect(accepted.statement.body).toBe(
-      `User-reviewed body [CLAIM ${claimId}].`,
+      'User-reviewed body.',
     );
     expect(accepted.supports.map((support) => support.ref)).toEqual([
       { kind: 'claim', id: claimId },
@@ -1117,5 +1118,14 @@ describe('AI draft flow', () => {
     ).rejects.toThrow(/no longer canonical/);
     expect(await repo.listOutputStatements({ outputId: out.id })).toHaveLength(0);
     expect(draftLayer.get(result.draft.id)?.status).toBe('draft');
+  });
+});
+
+describe('citation markers', () => {
+  it('leave the statement text, with punctuation kept tidy', async () => {
+    const { withoutCitationMarkers } = await import('./outputAiDraftUseCases');
+    expect(withoutCitationMarkers('短午睡也能改善回忆 [CLAIM clm_1] [EVIDENCE ev_2]。')).toBe('短午睡也能改善回忆。');
+    expect(withoutCitationMarkers('It helps [EVIDENCE e-1], mostly [CLAIM c-1].')).toBe('It helps, mostly.');
+    expect(withoutCitationMarkers('No markers here.')).toBe('No markers here.');
   });
 });
