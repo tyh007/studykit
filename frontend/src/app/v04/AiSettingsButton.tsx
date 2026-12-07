@@ -1,6 +1,7 @@
 /**
  * v0.6 — the header entry to the AI settings, shown when signed in to an
- * account. The panel loads only when opened.
+ * account (key kept on the server) or in the desktop app's local
+ * workspace (key kept on this computer). The panel loads only when opened.
  */
 
 import React from 'react';
@@ -10,7 +11,7 @@ import { useT } from '../../shared/i18n';
 
 const AiSettingsPanel = React.lazy(() => import('../../features/settings/AiSettingsPanel').then((m) => ({ default: m.AiSettingsPanel })));
 
-export function AiSettingsButton(): React.ReactElement {
+export function AiSettingsButton(props: { readonly api?: AiSettingsApi; readonly keyPlace?: 'server' | 'device' } = {}): React.ReactElement {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement | null>(null);
@@ -25,7 +26,7 @@ export function AiSettingsButton(): React.ReactElement {
       </button>
       {open ? (
         <React.Suspense fallback={null}>
-          <AiSettingsPanel api={literatureAiApi as unknown as AiSettingsApi} onClose={close} />
+          <AiSettingsPanel api={props.api ?? (literatureAiApi as unknown as AiSettingsApi)} keyPlace={props.keyPlace} onClose={close} />
         </React.Suspense>
       ) : null}
     </>

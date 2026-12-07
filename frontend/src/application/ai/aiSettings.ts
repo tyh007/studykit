@@ -5,7 +5,8 @@
  * One setting is "in use": the one chosen for chat (it also serves
  * summaries). Saving creates it, or changes the one in use, makes it the
  * one in use, and then tests it with a short real reply, so a wrong key,
- * address or model name shows straight away. The key is sent once and
+ * address or model name shows straight away. With no model given, it
+ * lists the models the key can use instead, to pick one. The key is sent once and
  * kept encrypted on the server; it is never read back, only its mask.
  */
 
@@ -32,11 +33,29 @@ export interface AiSettingsInput {
   readonly apiKey?: string;
 }
 
-export type AiSettingsProblem = 'model-required' | 'key-required' | 'address-required';
+export type AiSettingsProblem = 'key-required' | 'address-required';
 
+/**
+ * `error: null` means no model was given: the key works and `models` are
+ * the ones it can use, to pick from (empty when the provider lists none).
+ */
 export type AiTestResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly error: string; readonly models: readonly string[] };
+  | { readonly ok: false; readonly error: string | null; readonly models: readonly string[] };
+
+/**
+ * A model to start from, only where it has been tried with a real reply.
+ * Other providers start empty: saving then lists the models the key can use.
+ */
+const RECOMMENDED_MODELS: Readonly<Record<string, string>> = {
+  deepseek: 'deepseek-flash',
+};
+
+/** The model to show when this provider is chosen: the one in use for it, else the recommended one. */
+export function modelFor(provider: string, current: AiProfile | null): string {
+  if (current && current.provider === provider) return current.model;
+  return RECOMMENDED_MODELS[provider] ?? '';
+}
 
 /** The server calls this needs, as in `literatureAiApi`. */
 export interface AiSettingsApi {
@@ -75,7 +94,6 @@ export async function loadAiSettings(api: AiSettingsApi): Promise<{ providers: A
 
 export function checkAiSettings(input: AiSettingsInput, current: AiProfile | null, custom: boolean): AiSettingsProblem | null {
   if (custom && !input.baseUrl?.trim()) return 'address-required';
-  if (!input.model.trim()) return 'model-required';
   const keyKept = current !== null && current.provider === input.provider && current.credentialMask !== null;
   if (!input.apiKey?.trim() && !keyKept) return 'key-required';
   return null;
@@ -98,6 +116,14 @@ export async function saveAiSettings(
   const saved = current ? await api.updateProfile(current.id, data) : await api.createProfile(data);
   const profile = toProfile(saved.profile);
   await api.updateTaskDefaults({ chatProfileId: profile.id, summaryProfileId: profile.id });
+  if (!data.model) {
+    try {
+      const { models } = await api.profileModels(profile.id);
+      return { profile, test: { ok: false, error: null, models } };
+    } catch (error) {
+      return { profile, test: { ok: false, error: error instanceof Error ? error.message : String(error), models: [] } };
+    }
+  }
   try {
     await api.testProfile(profile.id);
     return { profile, test: { ok: true } };

@@ -34,6 +34,9 @@ export type {
   LocalAiDiscovery,
   LocalAiMessage,
   LocalAiChatResponse,
+  CloudAiProfile,
+  CloudAiProvider,
+  CloudAiChatResponse,
   GlobalShortcutStatus,
   WorkspaceAssetSummary,
 } from './workspaceClient';

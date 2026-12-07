@@ -59,6 +59,7 @@ import {
 import { getDataApi, literatureAiApi } from '../../application/dataApi';
 import { isFeatureEnabled } from '../feature-flags';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
+import { desktopCloudAiChat, desktopCloudAiReady, loadDesktopCloudAi } from '../../platforms/desktop/desktopCloudAi';
 
 /**
  * Build the real `noteWriter` adapter. Pulled out of the
@@ -122,9 +123,10 @@ export function AiKernelWiring(): null {
 
   useEffect(() => {
     if (!flagOn) return;
+    if (desktopRef.current.enabled) void loadDesktopCloudAi();
     const router = buildProviderRouter({
       // Capture the flavour + capability at call time so a
-      // workspace switch (Local ↔ Sync) is picked up
+      // workspace switch (Local or Sync) is picked up
       // automatically without rebuilding the router.
       flavourProbe: () => (getDataApi().flavour === 'local' ? 'local' : 'sync'),
       capabilityProbe: (cap) => getDataApi().supports(cap),
@@ -132,13 +134,15 @@ export function AiKernelWiring(): null {
         const r = await literatureAiApi.chat({ messages: [...req.messages] });
         return { content: r?.message?.content ?? '', provider: 'cloud' };
       },
+      // In a local workspace: the person's own cloud AI when set up, else local Ollama.
       localAi: {
-        probe: () => ({
+        probe: () => desktopCloudAiReady() ? { aiAvailable: true, providerName: 'cloud' } : ({
           aiAvailable: desktopRef.current.system.localAi?.reachable === true &&
             (desktopRef.current.system.localAi?.models.length ?? 0) > 0,
           providerName: desktopRef.current.system.localAi?.reachable ? 'ollama' : 'none',
         }),
         async chat(req): Promise<ProviderChatResponse> {
+          if (desktopCloudAiReady()) return desktopCloudAiChat(req.messages);
           const response = await desktopRef.current.localAiChat(req.messages, req.model);
           return response;
         },

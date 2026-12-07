@@ -12,6 +12,7 @@
 // inside the Rust commands in `ipc.rs` and `workspace/*`, so
 // the WebView has zero direct access to either.
 
+pub mod cloud_ai;
 pub mod desktop_bridge;
 pub mod ipc;
 pub mod local_ai;
@@ -53,6 +54,13 @@ pub fn run() {
             ipc::archive_quick_capture_v1,
             ipc::discover_local_ai_v1,
             ipc::local_ai_chat_v1,
+            cloud_ai::cloud_ai_providers_v1,
+            cloud_ai::cloud_ai_get_v1,
+            cloud_ai::cloud_ai_save_v1,
+            cloud_ai::cloud_ai_remove_v1,
+            cloud_ai::cloud_ai_models_v1,
+            cloud_ai::cloud_ai_test_v1,
+            cloud_ai::cloud_ai_chat_v1,
             desktop_bridge::get_global_shortcut_status_v1,
             mcp::mcp_status_v1,
             mcp::mcp_set_enabled_v1,

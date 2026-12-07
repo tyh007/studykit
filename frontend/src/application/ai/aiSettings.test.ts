@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkAiSettings, loadAiSettings, saveAiSettings, type AiProfile, type AiSettingsApi } from './aiSettings';
+import { checkAiSettings, loadAiSettings, modelFor, saveAiSettings, type AiProfile, type AiSettingsApi } from './aiSettings';
 
 function fakeApi(overrides: Partial<AiSettingsApi> = {}) {
   const api = {
@@ -38,7 +38,7 @@ describe('AI settings', () => {
   });
 
   it('asks for what is missing; the key may be kept only for the same provider', () => {
-    expect(checkAiSettings({ provider: 'deepseek', model: '' }, current, false)).toBe('model-required');
+    expect(checkAiSettings({ provider: 'deepseek', model: '' }, current, false)).toBeNull();
     expect(checkAiSettings({ provider: 'deepseek', model: 'deepseek-flash' }, current, false)).toBeNull();
     expect(checkAiSettings({ provider: 'openai', model: 'gpt' }, current, false)).toBe('key-required');
     expect(checkAiSettings({ provider: 'deepseek', model: 'm' }, null, false)).toBe('key-required');
@@ -59,5 +59,23 @@ describe('AI settings', () => {
     const r = await saveAiSettings(api, current, { provider: 'deepseek', model: 'deepseek-flas', apiKey: '' }, 'DeepSeek');
     expect(api.updateProfile).toHaveBeenCalledWith('p1', { name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flas' });
     expect(r.test).toEqual({ ok: false, error: 'model not found', models: ['deepseek-flash', 'deepseek-v4-pro'] });
+  });
+
+  it('starts from the model in use, else a recommended one, else empty', () => {
+    expect(modelFor('deepseek', null)).toBe('deepseek-flash');
+    expect(modelFor('deepseek', { ...current, model: 'deepseek-v4-pro' })).toBe('deepseek-v4-pro');
+    expect(modelFor('openai', current)).toBe('');
+  });
+
+  it('with no model, lists the models the key can use instead of testing a reply', async () => {
+    const api = fakeApi();
+    const r = await saveAiSettings(api, null, { provider: 'deepseek', model: ' ', apiKey: 'sk-1' }, 'DeepSeek');
+    expect(api.createProfile).toHaveBeenCalledWith({ name: 'DeepSeek', provider: 'deepseek', model: '', apiKey: 'sk-1' });
+    expect(api.testProfile).not.toHaveBeenCalled();
+    expect(r.test).toEqual({ ok: false, error: null, models: ['deepseek-flash', 'deepseek-v4-pro'] });
+
+    const bad = fakeApi({ profileModels: vi.fn(async () => { throw new Error('invalid key'); }) });
+    const r2 = await saveAiSettings(bad, null, { provider: 'deepseek', model: '', apiKey: 'sk-x' }, 'DeepSeek');
+    expect(r2.test).toEqual({ ok: false, error: 'invalid key', models: [] });
   });
 });

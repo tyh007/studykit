@@ -160,6 +160,26 @@ export interface LocalAiChatResponse {
   readonly model: string;
 }
 
+/** Cloud AI in a local workspace: the person's own provider and key (the key stays in the keychain). */
+export interface CloudAiProfile {
+  readonly provider: string;
+  readonly model: string;
+  readonly baseUrl: string;
+  readonly credentialMask: string | null;
+}
+
+export interface CloudAiProvider {
+  readonly id: string;
+  readonly label: string;
+  readonly custom: boolean;
+}
+
+export interface CloudAiChatResponse {
+  readonly content: string;
+  readonly provider: 'cloud';
+  readonly model: string;
+}
+
 export interface GlobalShortcutStatus {
   readonly shortcut: string;
   readonly available: boolean;
@@ -300,6 +320,13 @@ export interface WorkspaceClient {
   discoverLocalAi?(): Promise<LocalAiDiscovery>;
   localAiChat?(model: string, messages: ReadonlyArray<LocalAiMessage>): Promise<LocalAiChatResponse>;
   getGlobalShortcutStatus?(): Promise<GlobalShortcutStatus>;
+  cloudAiProviders?(): Promise<ReadonlyArray<CloudAiProvider>>;
+  cloudAiGet?(): Promise<CloudAiProfile | null>;
+  cloudAiSave?(input: { provider: string; model: string; baseUrl?: string; apiKey?: string }): Promise<CloudAiProfile>;
+  cloudAiRemove?(): Promise<void>;
+  cloudAiModels?(): Promise<ReadonlyArray<string>>;
+  cloudAiTest?(): Promise<void>;
+  cloudAiChat?(messages: ReadonlyArray<LocalAiMessage>): Promise<CloudAiChatResponse>;
   chooseAndImportPdfAsset?(): Promise<WorkspaceAssetSummary | null>;
   readWorkspaceAsset?(assetId: string): Promise<Uint8Array>;
   discardWorkspaceAsset?(assetId: string): Promise<void>;
@@ -379,6 +406,13 @@ export function createWorkspaceClient(invoke: TauriInvoke): WorkspaceClient {
       call<LocalAiChatResponse>('local_ai_chat_v1', { model, messages }),
     getGlobalShortcutStatus: () =>
       call<GlobalShortcutStatus>('get_global_shortcut_status_v1', {}),
+    cloudAiProviders: () => call<ReadonlyArray<CloudAiProvider>>('cloud_ai_providers_v1', {}),
+    cloudAiGet: () => call<CloudAiProfile | null>('cloud_ai_get_v1', {}),
+    cloudAiSave: (input) => call<CloudAiProfile>('cloud_ai_save_v1', { ...input }),
+    cloudAiRemove: () => call<void>('cloud_ai_remove_v1', {}),
+    cloudAiModels: () => call<ReadonlyArray<string>>('cloud_ai_models_v1', {}),
+    cloudAiTest: () => call<void>('cloud_ai_test_v1', {}),
+    cloudAiChat: (messages) => call<CloudAiChatResponse>('cloud_ai_chat_v1', { messages }),
     chooseAndImportPdfAsset: () =>
       call<WorkspaceAssetSummary | null>('choose_and_import_pdf_asset_v1', {}),
     readWorkspaceAsset: async (assetId) => {

@@ -29,7 +29,7 @@ describe('AI settings panel', () => {
     const a = api(false, true);
     render(<AiSettingsPanel api={a} onClose={() => undefined} />);
     expect((await screen.findByTestId('ai-settings-current')).textContent).toBe('No AI is set up yet.');
-    fireEvent.change(screen.getByTestId('ai-settings-model'), { target: { value: 'deepseek-flash' } });
+    expect((screen.getByTestId('ai-settings-model') as HTMLInputElement).value).toBe('deepseek-flash');
     fireEvent.click(screen.getByTestId('ai-settings-save'));
     expect(screen.getByTestId('ai-settings-message').textContent).toBe('Fill in the API key.');
     expect(a.createProfile).not.toHaveBeenCalled();
@@ -39,6 +39,25 @@ describe('AI settings panel', () => {
     expect(screen.getByTestId('ai-settings-current').textContent).toContain('In use: DeepSeek · deepseek-flash');
     expect((screen.getByTestId('ai-settings-key') as HTMLInputElement).value).toBe('');
     expect(screen.queryByText(/sk-secret/)).toBeNull();
+  });
+
+  it('choosing another provider swaps in its model; with none, saving lists models to pick, and a pick is saved and tested', async () => {
+    const a = api(false, true);
+    render(<AiSettingsPanel api={a} onClose={() => undefined} />);
+    const model = (await screen.findByTestId('ai-settings-model')) as HTMLInputElement;
+    fireEvent.change(screen.getByTestId('ai-settings-provider'), { target: { value: 'custom' } });
+    expect(model.value).toBe('');
+    fireEvent.change(screen.getByTestId('ai-settings-provider'), { target: { value: 'deepseek' } });
+    expect(model.value).toBe('deepseek-flash');
+    fireEvent.change(model, { target: { value: '' } });
+    fireEvent.change(screen.getByTestId('ai-settings-key'), { target: { value: 'sk-secret' } });
+    fireEvent.click(screen.getByTestId('ai-settings-save'));
+    await waitFor(() => expect(screen.getByTestId('ai-settings-message').textContent).toBe('The key works. Pick a model to use:'));
+    expect(a.testProfile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'deepseek-v4-pro' }));
+    await waitFor(() => expect(screen.getByTestId('ai-settings-message').textContent).toContain('The model replied'));
+    expect(a.updateProfile).toHaveBeenLastCalledWith('new', { name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-v4-pro' });
+    expect(a.testProfile).toHaveBeenCalledWith('new');
   });
 
   it('a wrong model: the test fails and the models offered can be picked', async () => {
@@ -52,6 +71,7 @@ describe('AI settings panel', () => {
     expect(a.updateProfile).toHaveBeenCalledWith('p1', { name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flas' });
     fireEvent.click(screen.getByRole('button', { name: 'deepseek-flash' }));
     expect(model.value).toBe('deepseek-flash');
+    await waitFor(() => expect(a.updateProfile).toHaveBeenLastCalledWith('p1', { name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash' }));
   });
 
   it('removing asks first', async () => {

@@ -1,7 +1,7 @@
 /**
  * v0.6 — the AI settings panel: choose the provider and model, give your
  * own key, and test it with a short real reply. Opened from the header
- * when signed in to an account.
+ * when signed in to an account, or in the desktop app's local workspace.
  */
 
 import React from 'react';
@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import {
   checkAiSettings,
   loadAiSettings,
+  modelFor,
   removeAiSettings,
   saveAiSettings,
   type AiProfile,
@@ -21,8 +22,13 @@ import './aiSettings.css';
 
 type Loaded = { readonly providers: readonly AiProviderOption[]; readonly current: AiProfile | null };
 
-export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly onClose: () => void }): React.ReactElement {
-  const { api, onClose } = props;
+export function AiSettingsPanel(props: {
+  readonly api: AiSettingsApi;
+  readonly onClose: () => void;
+  /** Where the key is kept: on the StudyKit server (account) or on this computer (desktop). */
+  readonly keyPlace?: 'server' | 'device';
+}): React.ReactElement {
+  const { api, onClose, keyPlace = 'server' } = props;
   const t = useT();
   const [loaded, setLoaded] = React.useState<Loaded | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -38,8 +44,9 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
 
   const fill = React.useCallback((next: Loaded) => {
     setLoaded(next);
-    setProvider(next.current?.provider ?? next.providers[0]?.id ?? '');
-    setModel(next.current?.model ?? '');
+    const first = next.current?.provider ?? next.providers[0]?.id ?? '';
+    setProvider(first);
+    setModel(modelFor(first, next.current));
     setBaseUrl(next.current?.baseUrl ?? '');
     setApiKey('');
   }, []);
@@ -69,10 +76,22 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
   const current = loaded?.current ?? null;
   const keepsKey = current !== null && current.provider === provider && current.credentialMask !== null;
 
-  const save = async (event: React.FormEvent) => {
+  const chooseProvider = (next: string) => {
+    setProvider(next);
+    setModel(modelFor(next, current));
+    setModels([]);
+    setMessage(null);
+  };
+
+  const save = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!loaded || !option) return;
-    const input = { provider, model, baseUrl: option.custom ? baseUrl : undefined, apiKey };
+    void run(model);
+  };
+
+  /** Save with this model and test it; a model picked from the list is saved straight away. */
+  const run = async (modelName: string) => {
+    if (!loaded || !option || busy) return;
+    const input = { provider, model: modelName, baseUrl: option.custom ? baseUrl : undefined, apiKey };
     const problem = checkAiSettings(input, current, option.custom);
     if (problem) {
       setMessage({ tone: 'error', text: t(`aiSettings.problem.${problem}`) });
@@ -96,6 +115,9 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
   const showTest = (test: AiTestResult) => {
     if (test.ok) {
       setMessage({ tone: 'ok', text: t('aiSettings.ok') });
+    } else if (test.error === null) {
+      setMessage(test.models.length > 0 ? { tone: 'ok', text: t('aiSettings.pick') } : { tone: 'error', text: t('aiSettings.noList') });
+      setModels(test.models);
     } else {
       setMessage({ tone: 'error', text: t('aiSettings.failed', { error: test.error }) });
       setModels(test.models);
@@ -156,7 +178,7 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
             <form onSubmit={save} className="sk-ai-settings-form">
               <label>
                 <span>{t('aiSettings.provider')}</span>
-                <select value={provider} onChange={(e) => setProvider(e.target.value)} data-testid="ai-settings-provider">
+                <select value={provider} onChange={(e) => chooseProvider(e.target.value)} data-testid="ai-settings-provider">
                   {loaded.providers.map((p) => (
                     <option key={p.id} value={p.id}>
                       {label(p)}
@@ -186,7 +208,7 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
                   placeholder={keepsKey ? t('aiSettings.keyKeep') : ''}
                   data-testid="ai-settings-key"
                 />
-                <small>{t('aiSettings.keyNote')}</small>
+                <small>{t(keyPlace === 'device' ? 'aiSettings.keyNoteDevice' : 'aiSettings.keyNote')}</small>
               </label>
               <div className="sk-ai-settings-actions">
                 <button type="submit" className="btn btn-primary btn-sm" disabled={busy} data-testid="ai-settings-save">
@@ -204,7 +226,16 @@ export function AiSettingsPanel(props: { readonly api: AiSettingsApi; readonly o
               <div className="sk-ai-settings-models" data-testid="ai-settings-models">
                 <span>{t('aiSettings.models')}</span>
                 {models.map((m) => (
-                  <button key={m} type="button" className="btn btn-ghost btn-sm" onClick={() => setModel(m)}>
+                  <button
+                    key={m}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setModel(m);
+                      void run(m);
+                    }}
+                  >
                     {m}
                   </button>
                 ))}

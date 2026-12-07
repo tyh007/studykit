@@ -29,6 +29,7 @@ import { useStore } from '../../store/useStore';
 import { ThemeSwitcher } from '../ThemeSwitcher';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 import { AiSettingsButton } from './AiSettingsButton';
+import { createDesktopAiSettingsApi } from '../../platforms/desktop/desktopCloudAi';
 import { useT } from '../../shared/i18n';
 import { LogoMarkWithWordmark } from '../../components/ui/Logo';
 import { ModeSwitch } from './ModeSwitch';
@@ -305,6 +306,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
   const [captureOpen, setCaptureOpen] = React.useState(false);
   const flavour = useWorkspaceFlavour();
   const desktopWorkspace = useDesktopWorkspace();
+  const desktopAiApi = React.useMemo(() => (desktopWorkspace.enabled ? createDesktopAiSettingsApi() : undefined), [desktopWorkspace.enabled]);
   React.useEffect(() => {
     if (!desktopWorkspace.enabled) return;
     let unlisten: (() => void) | undefined;
@@ -382,6 +384,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
           <HeaderAskButton container={location.container ?? null} />
           {desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready' ? (
             <>
+            <AiSettingsButton api={desktopAiApi} keyPlace="device" />
             <BackupButton createBackup={desktopWorkspace.createBackup} />
             <button
               type="button"
