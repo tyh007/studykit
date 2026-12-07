@@ -12,6 +12,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "i18n:scan": "vite-node scripts/i18n-scan.ts --",
     "desktop:dev": "npm --prefix src-tauri run dev:desktop",
     "desktop:build:unsigned": "npm --prefix src-tauri run build:desktop:unsigned",
     "desktop:bundle": "npm --prefix src-tauri run build:desktop:app",

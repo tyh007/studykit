@@ -6,6 +6,7 @@
    ========================================================================== */
 
 import React, { useId } from 'react';
+import { useT } from '../../shared/i18n';
 
 type LogoSize = 'sm' | 'md' | 'lg' | 'xl' | number;
 
@@ -156,6 +157,7 @@ export function LogoMarkWithWordmark({
   title = 'StudyKit',
   animated = false,
 }: LogoMarkProps) {
+  const t = useT();
   const rawId = useId();
   const uid = safeId(rawId);
   const px = toPx(size);
@@ -174,7 +176,7 @@ export function LogoMarkWithWordmark({
         className="logo-wordmark"
         style={{ fontSize: `${fontSize}px` }}
       >
-        StudyKit
+        {t('legacy.brand')}
       </span>
     </span>
   );

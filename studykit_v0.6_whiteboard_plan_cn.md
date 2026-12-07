@@ -641,6 +641,13 @@ W0 原型已实现（AI 用规则模拟）：焦点可改、跑题提醒与“�
 - **签名和公证**：这台电脑没有代码签名证书，需要发布者本人的 Apple 开发者账号（付费，每年一次）。已写好 `frontend/src-tauri/release-macos.sh`：找到 Developer ID 证书、读环境变量里的 Apple ID / 专用密码 / Team ID，打包、签名、送 Apple 公证，再用 `codesign` 和 Gatekeeper 检查。步骤写进 `RELEASE_SIGNING.md`。没有证书时脚本会直接停下并说明缺什么（已试过）。
 - **还缺**：发布者注册 Apple 开发者账号、建 Developer ID 证书和专用密码，然后运行一次脚本。在那之前，发给测试者的是未签名版，对方要右键选“打开”。
 
+**进度（2026-12-07，开发工具与经验沉淀）**：把这段时间重复做的事做成工具和 skill，教训写成笔记。
+- **工具**：`npm run i18n:scan`（列出还有写死文字的界面文件；带文件名时逐行列出）；`frontend/scripts/i18n_edit.py`（批量把文字搬进中英文表，每步先检查再写）；硬编码检查逻辑移到 `shared/i18n/tooling/hardcodedText.ts`，测试和扫描共用；`scripts/dev/set-test-ai-key.sh`（给两个测试账号配同一个 AI key，用户自己运行）。
+- **Skill**（`.claude/skills/`）：`studykit-i18n`（翻译流程）、`studykit-check`（验证和桌面打包）、`studykit-ship`（记进度、汇报、提交）、`studykit-real-ai`（真实模型测试）。根目录 `CLAUDE.md` 只放指针。
+- **笔记**：`docs/WORKING_NOTES_cn.md`，踩过的坑、省 token 和保证质量的习惯。
+- 顺带：Logo 的“StudyKit”字样和 aiKernelWiring 注释里的箭头已处理，两个文件加入检查列表；扫描只剩开发用的 IconGallery（不改）。
+- **测试**：前端 2028 个全过；类型检查通过。
+
 **进度（2026-12-07，AI 设置三项改进）**：
 - **推荐模型**：选 DeepSeek 时模型自动填 `deepseek-flash`（真实测过能用）；其他服务商不猜，留空。换回正在用的服务商时，填回正在用的模型。
 - **模型可以留空**：留空保存时不测回复，而是列出这个密钥能用的模型；测试没通过时也会列出。点任意一个就直接保存并测试，不用再点“保存并测试”。用真实 DeepSeek 密钥在网页版走过一遍：留空 → 列出 `deepseek-flash`、`deepseek-v4-pro` → 点 `deepseek-flash` → 有回复。
