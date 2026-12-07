@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore';
 import { AnnotationIcon, CloseIcon, CheckIcon } from './ui/Icons';
 import { db } from '../lib/db';
 import type { NoteBlock, BlockContent } from '../types';
+import { useT } from '../shared/i18n';
 
 interface AnnotationPanelProps {
   lectureId: string;
@@ -16,6 +17,7 @@ interface AnnotationEntry {
 }
 
 export default function AnnotationPanel({ lectureId }: AnnotationPanelProps) {
+  const t = useT();
   const { deviceId, selectedModuleId } = useStore();
   const [annotations, setAnnotations] = useState<AnnotationEntry[]>([]);
 
@@ -71,24 +73,24 @@ export default function AnnotationPanel({ lectureId }: AnnotationPanelProps) {
   return (
     <div className="annotation-panel">
       <div className="annotation-panel-header">
-        <span>Annotations</span>
+        <span>{t('anno.title')}</span>
       </div>
       <div className="annotation-panel-content">
         {annotations.length === 0 && (
           <p className="text-xs text-muted" style={{ padding: '0.75rem', textAlign: 'center', lineHeight: 1.5 }}>
-            Click on any paragraph in the notes to add a margin annotation here.
+            {t('anno.empty')}
           </p>
         )}
 
         {annotations.map((anno) => (
           <div key={anno.id} className="annotation-entry">
             <div className="annotation-entry-header">
-              <span className="annotation-entry-label"><AnnotationIcon size="sm" /> Paragraph {anno.paragraphIndex + 1}</span>
+              <span className="annotation-entry-label"><AnnotationIcon size="sm" /> {t('anno.paragraph', { n: anno.paragraphIndex + 1 })}</span>
               <button
                 className="btn btn-ghost btn-sm"
                 onClick={(e) => { e.stopPropagation(); deleteAnnotation(anno.id); }}
                 style={{ fontSize: '0.65rem', padding: '0.1rem 0.3rem', marginLeft: 'auto' }}
-                title="Delete"
+                title={t('side.delete')}
               ><CloseIcon size="sm" />
               </button>
             </div>
@@ -110,6 +112,7 @@ interface AddAnnotationButtonProps {
 }
 
 export function AddAnnotationButton({ paragraphIndex, paragraphPreview, hasAnnotation }: AddAnnotationButtonProps) {
+  const t = useT();
   const [showInput, setShowInput] = useState(false);
   const [text, setText] = useState('');
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -168,7 +171,7 @@ export function AddAnnotationButton({ paragraphIndex, paragraphPreview, hasAnnot
         <button
           className={`annotation-add-btn${hasAnnotation ? ' has-annotation' : ''}`}
           onClick={(e) => { e.stopPropagation(); setShowInput(true); }}
-          title={hasAnnotation ? 'Edit annotation' : 'Add margin annotation'}
+          title={hasAnnotation ? t('anno.edit') : t('anno.add')}
         >
           <>{hasAnnotation ? <AnnotationIcon size="sm" /> : <AnnotationIcon size="sm" />}</>
         </button>
@@ -182,7 +185,7 @@ export function AddAnnotationButton({ paragraphIndex, paragraphPreview, hasAnnot
               if (e.key === 'Enter') { e.preventDefault(); handleSave(); }
               if (e.key === 'Escape') { setShowInput(false); setText(''); }
             }}
-            placeholder={hasAnnotation ? 'Add another annotation...' : 'Annotation...'}
+            placeholder={hasAnnotation ? t('anno.another') : t('anno.placeholder')}
             className="annotation-inline-input"
           />
           <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={!text.trim()}

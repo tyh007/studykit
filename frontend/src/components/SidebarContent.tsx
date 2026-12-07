@@ -6,6 +6,7 @@ import { ModulesIcon, LiteratureIcon, GraphIcon, RenameIcon, CopyIcon, TrashIcon
 import { LogoMarkWithWordmark } from './ui/Logo';
 import { LegacyHubNotice } from './LegacyHubNotice';
 import type { Module, Lecture } from '../types';
+import { useT } from '../shared/i18n';
 
 
 interface SidebarContentProps {
@@ -16,6 +17,7 @@ interface SidebarContentProps {
 type SelectableItem = { type: 'module'; id: string } | { type: 'lecture'; id: string };
 
 export default function SidebarContent({ onShowNewModule, onShowNewLecture }: SidebarContentProps) {
+  const t = useT();
   const {
     modules, setModules, selectedModuleId, selectModule,
     lectures, setLectures, selectedLectureId, selectLecture,
@@ -131,7 +133,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         const mod = modules.find((m) => m.id === item.id);
         if (!mod) return;
         const copy = await modulesApi.create({
-          title: `${mod.title} (Copy)`,
+          title: t('side.copyTitle', { title: mod.title }),
           code: mod.code,
           colour: mod.colour,
         });
@@ -140,7 +142,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         for (const lec of moduleLectures) {
           await lecturesApi.create({
             module_id: copy.id,
-            title: `${lec.title} (Copy)`,
+            title: t('side.copyTitle', { title: lec.title }),
             week_label: lec.week_label,
           });
         }
@@ -151,7 +153,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         if (!lec) return;
         const copy = await lecturesApi.create({
           module_id: lec.module_id,
-          title: `${lec.title} (Copy)`,
+          title: t('side.copyTitle', { title: lec.title }),
           week_label: lec.week_label,
         });
         addLecture(copy);
@@ -235,7 +237,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         const targetLecture = lectures.find((l) => l.id === targetItem.id);
         if (!sourceLecture || !targetLecture) return;
         if (sourceLecture.module_id !== targetLecture.module_id) {
-          showToast('Lectures can only be reordered within the same module.');
+          showToast(t('side.reorderSame'));
           return;
         }
         const moduleLectures = lectures
@@ -259,7 +261,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         const targetModule = modules.find((m) => m.id === targetItem.id);
         if (!lecture || !targetModule) return;
         if (lecture.module_id === targetItem.id) {
-          showToast('This lecture already belongs to that module.');
+          showToast(t('side.alreadyIn'));
           return;
         }
         await lecturesApi.update(source.id, { module_id: targetItem.id });
@@ -308,9 +310,9 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
 
   const contextActions = (item: SelectableItem) => (
     <div className="context-menu" style={{ position: 'fixed', left: contextMenu!.x, top: contextMenu!.y, zIndex: 1000 }}>
-      <button onClick={() => startRename(item)}><RenameIcon size="sm" /> Rename</button>
-      <button onClick={() => { handleCopy(item); setContextMenu(null); }}><CopyIcon size="sm" /> Copy</button>
-      <button onClick={() => { setContextMenu(null); setDeleteConfirm({ items: [item], checkboxAccepted: false }); }}><TrashIcon size="sm" /> Delete</button>
+      <button onClick={() => startRename(item)}><RenameIcon size="sm" /> {t('side.rename')}</button>
+      <button onClick={() => { handleCopy(item); setContextMenu(null); }}><CopyIcon size="sm" /> {t('side.copy')}</button>
+      <button onClick={() => { setContextMenu(null); setDeleteConfirm({ items: [item], checkboxAccepted: false }); }}><TrashIcon size="sm" /> {t('side.delete')}</button>
       {item.type === 'lecture' && (
         <>
           <button onClick={async () => {
@@ -328,7 +330,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
               }));
             }
             setContextMenu(null);
-          }}><ChevronUpIcon size="sm" /> Move Up</button>
+          }}><ChevronUpIcon size="sm" /> {t('side.moveUp')}</button>
           <button onClick={async () => {
             const lec = lectures.find((l) => l.id === item.id);
             const lecs = lectures.filter((l) => l.module_id === lec?.module_id).sort((a, b) => a.sort_order - b.sort_order);
@@ -344,7 +346,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
               }));
             }
             setContextMenu(null);
-          }}><ChevronDownIcon size="sm" /> Move Down</button>
+          }}><ChevronDownIcon size="sm" /> {t('side.moveDown')}</button>
         </>
       )}
       {item.type === 'module' && (
@@ -362,7 +364,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
               setModules(reordered);
             }
             setContextMenu(null);
-          }}><ChevronUpIcon size="sm" /> Move Up</button>
+          }}><ChevronUpIcon size="sm" /> {t('side.moveUp')}</button>
           <button onClick={async () => {
             const idx = modules.findIndex((m) => m.id === item.id);
             if (idx < modules.length - 1) {
@@ -376,7 +378,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
               setModules(reordered);
             }
             setContextMenu(null);
-          }}><ChevronDownIcon size="sm" /> Move Down</button>
+          }}><ChevronDownIcon size="sm" /> {t('side.moveDown')}</button>
         </>
       )}
     </div>
@@ -394,13 +396,13 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
           workspace but reuses literature projects for paper context. */}
       <div className="lit-mode-toggle">
         <button className={sidebarMode === 'modules' ? 'active' : ''} onClick={() => setSidebarMode('modules')}>
-          <ModulesIcon size="sm" /> Modules
+          <ModulesIcon size="sm" /> {t('side.modules')}
         </button>
         <button className={sidebarMode === 'literature' ? 'active' : ''} onClick={() => setSidebarMode('literature')}>
-          <LiteratureIcon size="sm" /> Library
+          <LiteratureIcon size="sm" /> {t('side.library')}
         </button>
         <button className={sidebarMode === 'canvas' ? 'active' : ''} onClick={() => setSidebarMode('canvas')}>
-          <GraphIcon size="sm" /> Canvas
+          <GraphIcon size="sm" /> {t('side.canvas')}
         </button>
       </div>
 
@@ -410,12 +412,12 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
           ? <LiteratureNavigation mode="canvas" />
         : <div className="sidebar-modules">
       <div className="sidebar-header">
-        <h2>{showTrash ? 'Trash' : 'Modules'}</h2>
+        <h2>{showTrash ? t('side.trash') : t('side.modules')}</h2>
         <div className="flex gap-1">
-          <button className="btn btn-ghost btn-sm" onClick={() => { setShowTrash(!showTrash); clearSelection(); }} title={showTrash ? 'Back to modules' : 'Trash'}>
-            {showTrash ? <><BackIcon size="sm" /> Back</> : <TrashIcon size="sm" />}
+          <button className="btn btn-ghost btn-sm" onClick={() => { setShowTrash(!showTrash); clearSelection(); }} title={showTrash ? t('side.backToModules') : t('side.trash')}>
+            {showTrash ? <><BackIcon size="sm" /> {t('side.back')}</> : <TrashIcon size="sm" />}
           </button>
-          {!showTrash && <button className="btn btn-ghost btn-sm" onClick={onShowNewModule}>+ New</button>}
+          {!showTrash && <button className="btn btn-ghost btn-sm" onClick={onShowNewModule}>{t('side.new')}</button>}
         </div>
       </div>
 
@@ -428,15 +430,15 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
         ) : (
           <>
             {modules.length === 0 && (
-              <p className="text-sm text-muted" style={{ padding: '0.75rem' }}>No modules yet. Create your first module to get started.</p>
+              <p className="text-sm text-muted" style={{ padding: '0.75rem' }}>{t('side.noModules')}</p>
             )}
 
             {selectedIds.size > 0 && (
               <div className="batch-bar">
-                <span className="text-xs">{selectedIds.size} selected</span>
+                <span className="text-xs">{t('side.selected', { count: selectedIds.size })}</span>
                 <button className="btn btn-ghost btn-sm" onClick={clearSelection}><CloseIcon size="sm" /></button>
-                <button className="btn btn-ghost btn-sm" onClick={batchCopy}><CopyIcon size="sm" /> Copy</button>
-                <button className="btn btn-ghost btn-sm" onClick={batchDelete}><TrashIcon size="sm" /> Delete</button>
+                <button className="btn btn-ghost btn-sm" onClick={batchCopy}><CopyIcon size="sm" /> {t('side.copy')}</button>
+                <button className="btn btn-ghost btn-sm" onClick={batchDelete}><TrashIcon size="sm" /> {t('side.delete')}</button>
               </div>
             )}
 
@@ -464,7 +466,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
                       setContextMenu({ x: e.clientX, y: e.clientY, item: { type: 'module', id: mod.id } });
                     }}
                   >
-                    <input type="checkbox" className="item-checkbox" aria-label={`Select ${mod.title}`} checked={isSelected(mod.id)}
+                    <input type="checkbox" className="item-checkbox" aria-label={t('side.select', { title: mod.title })} checked={isSelected(mod.id)}
                       onChange={(e) => { e.stopPropagation(); toggleSelect(mod.id, e as any); }} onClick={(e) => e.stopPropagation()} />
                     <span className="colour-dot" style={{ background: mod.colour || 'var(--color-primary)' }} />
                     {renamingItem?.type === 'module' && renamingItem.id === mod.id ? (
@@ -477,7 +479,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
                       <span className="module-title">{mod.title}</span>
                     )}
                     {mod.code && !renamingItem && <span className="module-code">{mod.code}</span>}
-                    <span className="drag-handle" title="Drag to reorder"><DragIcon size="sm" /></span>
+                    <span className="drag-handle" title={t('side.drag')}><DragIcon size="sm" /></span>
                   </div>
 
                   {selectedModuleId === mod.id && (
@@ -507,7 +509,7 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
                               setContextMenu({ x: e.clientX, y: e.clientY, item: { type: 'lecture', id: lec.id } });
                             }}
                           >
-                            <input type="checkbox" className="item-checkbox" aria-label={`Select ${lec.title}`} checked={isSelected(lec.id)}
+                            <input type="checkbox" className="item-checkbox" aria-label={t('side.select', { title: lec.title })} checked={isSelected(lec.id)}
                               onChange={(e) => { e.stopPropagation(); toggleSelect(lec.id, e as any); }} onClick={(e) => e.stopPropagation()} />
                             <div style={{ flex: 1 }}>
                               {renamingItem?.type === 'lecture' && renamingItem.id === lec.id ? (
@@ -521,14 +523,14 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
                               )}
                               {lec.week_label && <div className="lecture-week">{lec.week_label}</div>}
                             </div>
-                            <span className="drag-handle" title="Drag to reorder"><DragIcon size="sm" /></span>
+                            <span className="drag-handle" title={t('side.drag')}><DragIcon size="sm" /></span>
                           </div>
                         ))
                       ) : (
-                        <p className="text-xs text-muted" style={{ padding: '0.375rem 0.625rem' }}>No lectures yet</p>
+                        <p className="text-xs text-muted" style={{ padding: '0.375rem 0.625rem' }}>{t('side.noLectures')}</p>
                       )}
                       <div style={{ padding: '0.375rem 0.625rem' }}>
-                        <button className="btn btn-ghost btn-sm" onClick={onShowNewLecture} style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>+ Add lecture</button>
+                        <button className="btn btn-ghost btn-sm" onClick={onShowNewLecture} style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{t('side.addLecture')}</button>
                       </div>
                     </div>
                   )}
@@ -544,25 +546,25 @@ export default function SidebarContent({ onShowNewModule, onShowNewLecture }: Si
       {deleteConfirm && (
         <div className="modal-overlay glass-overlay" onClick={() => setDeleteConfirm(null)}>
           <div className="modal-content glass-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380 }}>
-            <h2>Move to Trash?</h2>
+            <h2>{t('side.trashTitle')}</h2>
             <p className="text-sm" style={{ marginBottom: '0.75rem', color: 'var(--color-text-secondary)' }}>
               {deleteConfirm.items.length === 1
-                ? `Are you sure you want to delete "${deleteConfirm.items[0].type === 'module'
+                ? t('side.deleteOne', { title: (deleteConfirm.items[0].type === 'module'
                   ? modules.find((m) => m.id === deleteConfirm.items[0].id)?.title
-                  : lectures.find((l) => l.id === deleteConfirm.items[0].id)?.title}"?`
-                : `Are you sure you want to delete ${deleteConfirm.items.length} items?`}
+                  : lectures.find((l) => l.id === deleteConfirm.items[0].id)?.title) ?? '' })
+                : t('side.deleteMany', { count: deleteConfirm.items.length })}
             </p>
             <p className="text-xs text-muted" style={{ marginBottom: '0.75rem' }}>
-              Deleted items will be moved to trash. Notes and annotations will also be soft-deleted.
+              {t('side.trashNote')}
             </p>
             <label className="delete-checkbox" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', cursor: 'pointer', fontSize: '0.85rem' }}>
               <input type="checkbox" checked={deleteConfirm.checkboxAccepted}
                 onChange={(e) => setDeleteConfirm({ ...deleteConfirm, checkboxAccepted: e.target.checked })} />
-              I understand, move to trash
+              {t('side.understand')}
             </label>
             <div className="flex gap-1" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => setDeleteConfirm(null)}>Cancel</button>
-              <button className="btn btn-danger btn-sm" disabled={!deleteConfirm.checkboxAccepted} onClick={handleDeleteConfirm}>Move to Trash</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setDeleteConfirm(null)}>{t('studyHome.cancel')}</button>
+              <button className="btn btn-danger btn-sm" disabled={!deleteConfirm.checkboxAccepted} onClick={handleDeleteConfirm}>{t('side.moveToTrash')}</button>
             </div>
           </div>
         </div>
@@ -603,6 +605,7 @@ function LiteratureNavigation({ mode }: { mode: 'literature' | 'canvas' }): Reac
 }
 
 function TrashView({ onRestore }: { onRestore: () => void }) {
+  const t = useT();
   const { modules, setModules, removeModule, lectures, setLectures, removeLecture, selectedModuleId } = useStore();
   const [loading, setLoading] = useState(true);
   const [trashedModules, setTrashedModules] = useState<any[]>([]);
@@ -655,29 +658,29 @@ function TrashView({ onRestore }: { onRestore: () => void }) {
     } catch (err) { console.error('Permanent delete failed:', err); }
   };
 
-  if (loading) return <p className="text-sm text-muted" style={{ padding: '0.75rem' }}>Loading trash...</p>;
+  if (loading) return <p className="text-sm text-muted" style={{ padding: '0.75rem' }}>{t('side.loadingTrash')}</p>;
   if (trashedModules.length === 0 && trashedLectures.length === 0) {
-    return <p className="text-sm text-muted" style={{ padding: '0.75rem', textAlign: 'center' }}>Trash is empty.</p>;
+    return <p className="text-sm text-muted" style={{ padding: '0.75rem', textAlign: 'center' }}>{t('side.trashEmpty')}</p>;
   }
 
   return (
     <div>
-      <p className="text-xs text-muted" style={{ padding: '0 0 0.5rem 0' }}>Deleted items appear here. You can restore or permanently delete them.</p>
+      <p className="text-xs text-muted" style={{ padding: '0 0 0.5rem 0' }}>{t('side.trashLede')}</p>
       {trashedModules.map((mod: any) => (
         <div key={mod.id} className="trash-item">
-          <div className="trash-item-info"><span className="trash-item-type">Module</span><span>{mod.title}</span></div>
+          <div className="trash-item-info"><span className="trash-item-type">{t('side.module')}</span><span>{mod.title}</span></div>
           <div className="flex gap-1">
-            <button className="btn btn-ghost btn-sm" onClick={() => handleRestore('module', mod.id)}><RestoreIcon size="sm" /> Restore</button>
-            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-danger)' }} onClick={() => handlePermanentDelete('module', mod.id)}><TrashIcon size="sm" /> Delete</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => handleRestore('module', mod.id)}><RestoreIcon size="sm" /> {t('side.restore')}</button>
+            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-danger)' }} onClick={() => handlePermanentDelete('module', mod.id)}><TrashIcon size="sm" /> {t('side.delete')}</button>
           </div>
         </div>
       ))}
       {trashedLectures.map((lec: any) => (
         <div key={lec.id} className="trash-item">
-          <div className="trash-item-info"><span className="trash-item-type">Lecture</span><span>{lec.title}</span></div>
+          <div className="trash-item-info"><span className="trash-item-type">{t('side.lecture')}</span><span>{lec.title}</span></div>
           <div className="flex gap-1">
-            <button className="btn btn-ghost btn-sm" onClick={() => handleRestore('lecture', lec.id)}><RestoreIcon size="sm" /> Restore</button>
-            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-danger)' }} onClick={() => handlePermanentDelete('lecture', lec.id)}><TrashIcon size="sm" /> Delete</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => handleRestore('lecture', lec.id)}><RestoreIcon size="sm" /> {t('side.restore')}</button>
+            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-danger)' }} onClick={() => handlePermanentDelete('lecture', lec.id)}><TrashIcon size="sm" /> {t('side.delete')}</button>
           </div>
         </div>
       ))}

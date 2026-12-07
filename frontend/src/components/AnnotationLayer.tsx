@@ -11,12 +11,14 @@ import type {
   UndoEntry,
 } from '../types';
 import { SEMANTIC_LABELS } from '../types';
+import { useT } from '../shared/i18n';
 
 interface AnnotationLayerProps {
   page: SourcePage;
 }
 
 export default function AnnotationLayer({ page }: AnnotationLayerProps) {
+  const t = useT();
   const {
     annotations, setAnnotations, addAnnotation, removeAnnotation,
     deviceId, selectedLectureId,
@@ -225,12 +227,12 @@ export default function AnnotationLayer({ page }: AnnotationLayerProps) {
   return (
     <>
       {/* Annotation toolbar - floating above the canvas */}
-      <div className="annotation-toolbar" role="toolbar" aria-label="Slide annotation tools" style={{ pointerEvents: 'auto', position: 'absolute', top: '0.5rem', right: '0.5rem' }}>
+      <div className="annotation-toolbar" role="toolbar" aria-label={t('slideAnno.tools')} style={{ pointerEvents: 'auto', position: 'absolute', top: '0.5rem', right: '0.5rem' }}>
         <button
           className={activeTool === 'highlight' ? 'active' : ''}
           onClick={() => setActiveTool(activeTool === 'highlight' ? null : 'highlight')}
-          title="Highlight (H)"
-          aria-label="Highlight tool"
+          title={t('slideAnno.highlight.tip')}
+          aria-label={t('slideAnno.highlight')}
           aria-pressed={activeTool === 'highlight'}
         >
           ▨
@@ -238,28 +240,28 @@ export default function AnnotationLayer({ page }: AnnotationLayerProps) {
         <button
           className={activeTool === 'ink' ? 'active' : ''}
           onClick={() => setActiveTool(activeTool === 'ink' ? null : 'ink')}
-          title="Draw (D)"
-          aria-label="Freehand draw tool"
+          title={t('slideAnno.draw.tip')}
+          aria-label={t('slideAnno.draw')}
           aria-pressed={activeTool === 'ink'}
         >
           <AnnotationIcon size="sm" />
         </button>
-        <button onClick={handleUndo} title="Undo (Ctrl+Z)" aria-label="Undo annotation"><UndoIcon size="sm" /></button>
-        <button onClick={handleRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo annotation"><RedoIcon size="sm" /></button>
+        <button onClick={handleUndo} title={t('note.undo.tip')} aria-label={t('slideAnno.undo')}><UndoIcon size="sm" /></button>
+        <button onClick={handleRedo} title={t('note.redo.tip')} aria-label={t('slideAnno.redo')}><RedoIcon size="sm" /></button>
       </div>
 
       {/* Semantic label picker */}
       {activeTool && (
-        <div className="semantic-label-picker" role="radiogroup" aria-label="Annotation colour label" style={{ position: 'absolute', top: '2.75rem', right: '0.5rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-md)', pointerEvents: 'auto', zIndex: 5 }}>
+        <div className="semantic-label-picker" role="radiogroup" aria-label={t('slideAnno.labels')} style={{ position: 'absolute', top: '2.75rem', right: '0.5rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-md)', pointerEvents: 'auto', zIndex: 5 }}>
           {(Object.entries(SEMANTIC_LABELS) as [SemanticLabel, { label: string; colour: string }][]).map(
-            ([key, { label, colour }]) => (
+            ([key, { colour }]) => (
               <button
                 key={key}
                 className={selectedLabel === key ? 'active' : ''}
                 style={{ background: colour }}
                 onClick={() => setSelectedLabel(key)}
-                title={label}
-                aria-label={label}
+                title={t(`slideAnno.label.${key}`)}
+                aria-label={t(`slideAnno.label.${key}`)}
                 role="radio"
                 aria-checked={selectedLabel === key}
               />

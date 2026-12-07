@@ -20,6 +20,7 @@ import { AddAnnotationButton } from './CornellPanel';
 import CitationPicker from './CitationPicker';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import { OpenIntentCapsuleButton } from '../features/ai';
+import { useT, type MessageKey } from '../shared/i18n';
 
 const lowlight = createLowlight(common);
 
@@ -27,11 +28,31 @@ interface NoteEditorProps {
   lectureId: string;
 }
 
+/** Keyboard shortcuts: the label is translated, the keys are the same in every language. */
+const SHORTCUTS: ReadonlyArray<readonly [MessageKey, string]> = [
+  ['note.bold', '⌘B / Ctrl+B'],
+  ['note.italic', '⌘I / Ctrl+I'],
+  ['note.underline', '⌘U / Ctrl+U'],
+  ['note.headings', '⌘⌥1-3 / Ctrl+Alt+1-3'],
+  ['note.bullet', '⌘⇧8 / Ctrl+Shift+8'],
+  ['note.ordered', '⌘⇧7 / Ctrl+Shift+7'],
+  ['note.code', '⌘⌥C / Ctrl+Alt+C'],
+  ['note.undo', '⌘Z / Ctrl+Z'],
+  ['note.redo', '⌘⇧Z / Ctrl+Shift+Z'],
+  ['note.saveNow', '⌘S / Ctrl+S'],
+];
+
+/** The coloured dot before the save status, with a non-breaking space. */
+const SAVE_DOT = '\u25CF\u00A0';
+
+const EQUATION_EXAMPLE = 'z = \\frac{x - \\mu}{\\sigma}';
+
 function generateId(): string {
   return crypto.randomUUID();
 }
 
 export default function NoteEditor({ lectureId }: NoteEditorProps) {
+  const t = useT();
   const setNoteBlocks = useStore((s) => s.setNoteBlocks);
   const selectedModuleId = useStore((s) => s.selectedModuleId);
   const deviceId = useStore((s) => s.deviceId);
@@ -100,7 +121,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
         codeBlock: false,
       }),
       Placeholder.configure({
-        placeholder: 'Start writing notes here... Use the toolbar above for formatting',
+        placeholder: t('note.placeholder'),
       }),
       Underline,
       Highlight.configure({ multicolor: true }),
@@ -563,7 +584,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
   const handleFileUploadToEditor = async (file: File) => {
     if (!editor) return;
     if (!file.type.startsWith('image/')) {
-      setImageUploadError('Only image files are supported (JPEG, PNG, GIF, WebP)');
+      setImageUploadError(t('note.imageOnly'));
       return;
     }
     setIsUploadingImage(true);
@@ -572,7 +593,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       const result = await uploadsApi.uploadImage(file);
       editor.chain().focus().setImage({ src: result.url }).run();
     } catch (err: any) {
-      setImageUploadError(err.message || 'Upload failed');
+      setImageUploadError(err.message || t('note.uploadFailed'));
     } finally {
       setIsUploadingImage(false);
     }
@@ -582,37 +603,37 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
 
   return (
     <div>
-      <div role="toolbar" aria-label="Note formatting tools" style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1 (Ctrl+Alt+1)" aria-label="Heading 1" aria-pressed={editor.isActive('heading', { level: 1 })}><Heading1Icon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading 2 (Ctrl+Alt+2)" aria-label="Heading 2" aria-pressed={editor.isActive('heading', { level: 2 })}><Heading2Icon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title="Heading 3 (Ctrl+Alt+3)" aria-label="Heading 3" aria-pressed={editor.isActive('heading', { level: 3 })}><Heading3Icon size="sm" /></button>
+      <div role="toolbar" aria-label={t('note.toolbar')} style={{ marginBottom: '0.5rem', display: 'flex', gap: '0.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title={t('note.h1.tip')} aria-label={t('note.h1')} aria-pressed={editor.isActive('heading', { level: 1 })}><Heading1Icon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title={t('note.h2.tip')} aria-label={t('note.h2')} aria-pressed={editor.isActive('heading', { level: 2 })}><Heading2Icon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()} title={t('note.h3.tip')} aria-label={t('note.h3')} aria-pressed={editor.isActive('heading', { level: 3 })}><Heading3Icon size="sm" /></button>
         <span role="separator" aria-orientation="vertical" style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBold().run()} title="Bold (Ctrl+B)" aria-label="Bold" aria-pressed={editor.isActive('bold')}><BoldIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic (Ctrl+I)" aria-label="Italic" aria-pressed={editor.isActive('italic')}><ItalicIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleUnderline().run()} title="Underline (Ctrl+U)" aria-label="Underline" aria-pressed={editor.isActive('underline')}><UnderlineIcon size="sm" /></button>
-        <span className="highlight-colors" role="group" aria-label="Highlight colours">
-          <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHighlight().run()} title="Remove highlight" aria-label="Remove highlight"><HighlightClearIcon size="sm" /></button>
-          <button className="hl-btn hl-yellow" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fef08a' }).run()} title="Yellow highlight" aria-label="Yellow highlight" />
-          <button className="hl-btn hl-green" onClick={() => editor.chain().focus().toggleHighlight({ color: '#bbf7d0' }).run()} title="Green highlight" aria-label="Green highlight" />
-          <button className="hl-btn hl-blue" onClick={() => editor.chain().focus().toggleHighlight({ color: '#bfdbfe' }).run()} title="Blue highlight" aria-label="Blue highlight" />
-          <button className="hl-btn hl-pink" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fecdd3' }).run()} title="Pink highlight" aria-label="Pink highlight" />
-          <button className="hl-btn hl-orange" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fed7aa' }).run()} title="Orange highlight" aria-label="Orange highlight" />
-          <button className="hl-btn hl-purple" onClick={() => editor.chain().focus().toggleHighlight({ color: '#d8b4fe' }).run()} title="Purple highlight" aria-label="Purple highlight" />
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBold().run()} title={t('note.bold.tip')} aria-label={t('note.bold')} aria-pressed={editor.isActive('bold')}><BoldIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleItalic().run()} title={t('note.italic.tip')} aria-label={t('note.italic')} aria-pressed={editor.isActive('italic')}><ItalicIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleUnderline().run()} title={t('note.underline.tip')} aria-label={t('note.underline')} aria-pressed={editor.isActive('underline')}><UnderlineIcon size="sm" /></button>
+        <span className="highlight-colors" role="group" aria-label={t('note.hlColours')}>
+          <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleHighlight().run()} title={t('note.hl.remove')} aria-label={t('note.hl.remove')}><HighlightClearIcon size="sm" /></button>
+          <button className="hl-btn hl-yellow" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fef08a' }).run()} title={t('note.hl.yellow')} aria-label={t('note.hl.yellow')} />
+          <button className="hl-btn hl-green" onClick={() => editor.chain().focus().toggleHighlight({ color: '#bbf7d0' }).run()} title={t('note.hl.green')} aria-label={t('note.hl.green')} />
+          <button className="hl-btn hl-blue" onClick={() => editor.chain().focus().toggleHighlight({ color: '#bfdbfe' }).run()} title={t('note.hl.blue')} aria-label={t('note.hl.blue')} />
+          <button className="hl-btn hl-pink" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fecdd3' }).run()} title={t('note.hl.pink')} aria-label={t('note.hl.pink')} />
+          <button className="hl-btn hl-orange" onClick={() => editor.chain().focus().toggleHighlight({ color: '#fed7aa' }).run()} title={t('note.hl.orange')} aria-label={t('note.hl.orange')} />
+          <button className="hl-btn hl-purple" onClick={() => editor.chain().focus().toggleHighlight({ color: '#d8b4fe' }).run()} title={t('note.hl.purple')} aria-label={t('note.hl.purple')} />
         </span>
         <span role="separator" aria-orientation="vertical" style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBulletList().run()} title="Bullet list (Ctrl+Shift+8)" aria-label="Bullet list" aria-pressed={editor.isActive('bulletList')}><BulletListIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Ordered list (Ctrl+Shift+7)" aria-label="Ordered list" aria-pressed={editor.isActive('orderedList')}><OrderedListIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBlockquote().run()} title="Callout/quote" aria-label="Callout or quote block" aria-pressed={editor.isActive('blockquote')}><QuoteIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleCodeBlock().run()} title="Code block (Ctrl+Alt+C)" aria-label="Code block" aria-pressed={editor.isActive('codeBlock')}><CodeIcon size="sm" /></button>
-        <button className="btn btn-ghost btn-sm" onClick={() => { setEquationLatex(''); setShowEquationInput(true); }} title="Insert equation (LaTeX)" aria-label="Insert equation using LaTeX"><EquationIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBulletList().run()} title={t('note.bullet.tip')} aria-label={t('note.bullet')} aria-pressed={editor.isActive('bulletList')}><BulletListIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleOrderedList().run()} title={t('note.ordered.tip')} aria-label={t('note.ordered')} aria-pressed={editor.isActive('orderedList')}><OrderedListIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleBlockquote().run()} title={t('note.quote.tip')} aria-label={t('note.quote')} aria-pressed={editor.isActive('blockquote')}><QuoteIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => editor.chain().focus().toggleCodeBlock().run()} title={t('note.code.tip')} aria-label={t('note.code')} aria-pressed={editor.isActive('codeBlock')}><CodeIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => { setEquationLatex(''); setShowEquationInput(true); }} title={t('note.equation.tip')} aria-label={t('note.equation')}><EquationIcon size="sm" /></button>
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => {
             if (!uploadsCapability.supported) return;
             setImageUrl(''); setImageCaption(''); setShowImageInput(true);
           }}
-          title={uploadsCapability.supported ? 'Insert image' : uploadsCapability.tooltip}
-          aria-label="Insert image"
+          title={uploadsCapability.supported ? t('note.image') : uploadsCapability.tooltip}
+          aria-label={t('note.image')}
           aria-disabled={!uploadsCapability.supported}
           disabled={!uploadsCapability.supported}
           data-testid="note-editor-image-button"
@@ -627,13 +648,13 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
             if (editor?.isActive('link')) {
               // Remove existing link
               editor.chain().focus().unsetLink().run();
-              setResultMessage('Link removed.');
+              setResultMessage(t('note.linkRemoved'));
               setTimeout(() => setResultMessage(null), 2000);
               return;
             }
             const { from, to } = editor.state.selection ?? { from: 0, to: 0 };
             if (from === to) {
-              setResultMessage('Please select some text first, then click the link button.');
+              setResultMessage(t('note.selectFirst'));
               setTimeout(() => setResultMessage(null), 3000);
               return;
             }
@@ -642,10 +663,10 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
             setLinkUrl('');
             setShowLinkInput(true);
           }}
-          title="Insert or remove link"
-          aria-label="Insert or remove hyperlink"
+          title={t('note.link.tip')}
+          aria-label={t('note.link')}
           aria-pressed={editor?.isActive('link') ?? false}
-        >{editor?.isActive("link") ? <><UnlinkIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>Unlink</span></> : <><LinkIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>Link</span></>}</button>
+        >{editor?.isActive("link") ? <><UnlinkIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>{t('note.unlink')}</span></> : <><LinkIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>{t('note.linkShort')}</span></>}</button>
         <span style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
         <button
           className="btn btn-ghost btn-sm"
@@ -653,44 +674,44 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
             if (!citationsCapability.supported) return;
             setShowCitationPicker(true);
           }}
-          title={citationsCapability.supported ? 'Insert citation' : citationsCapability.tooltip}
-          aria-label="Insert citation"
+          title={citationsCapability.supported ? t('note.cite') : citationsCapability.tooltip}
+          aria-label={t('note.cite')}
           aria-disabled={!citationsCapability.supported}
           disabled={!citationsCapability.supported}
           data-testid="note-editor-cite-button"
           data-capability="citations.crud"
           style={!citationsCapability.supported ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
         >
-          <CiteIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>Cite</span>
+          <CiteIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>{t('note.citeShort')}</span>
         </button>
         <span style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => editor.chain().focus().undo().run()}
           disabled={!editor.can().undo()}
-          title="Undo (Ctrl+Z)"
-          aria-label="Undo"
+          title={t('note.undo.tip')}
+          aria-label={t('note.undo')}
         ><UndoIcon size="sm" /></button>
         <button
           className="btn btn-ghost btn-sm"
           onClick={() => editor.chain().focus().redo().run()}
           disabled={!editor.can().redo()}
-          title="Redo (Ctrl+Shift+Z)"
-          aria-label="Redo"
+          title={t('note.redo.tip')}
+          aria-label={t('note.redo')}
         ><RedoIcon size="sm" /></button>
         <span style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
         <button
           className="btn btn-ghost btn-sm"
           onClick={saveNow}
           disabled={saveStatus === 'saving' || saveStatus === 'saved'}
-          title="Save now (Ctrl+S)"
-          aria-label="Save notes"
-        ><SaveIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>{saveStatus === 'saving' ? 'Saving…' : 'Save'}</span></button>
+          title={t('note.saveNow.tip')}
+          aria-label={t('note.saveNotes')}
+        ><SaveIcon size="sm" /> <span style={{ marginLeft: '0.25rem' }}>{saveStatus === 'saving' ? t('legacy.sync.pending') : t('common.save')}</span></button>
         <SaveStatusIndicator status={saveStatus} lastSavedAt={lastSavedAt} />
         <span style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
         <OpenIntentCapsuleButton
           surface="selection"
-          label="Open in Intent Capsule"
+          label={t('note.openCapsule')}
           selectedText={
             activeParagraphPreview
               ? activeParagraphPreview
@@ -712,7 +733,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
               : null
           }
         />
-        <button className="btn btn-ghost btn-sm" onClick={() => setShowShortcuts(true)} title="Keyboard shortcuts" aria-label="Show keyboard shortcuts"><KeyboardIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => setShowShortcuts(true)} title={t('note.shortcuts.tip')} aria-label={t('note.shortcuts')}><KeyboardIcon size="sm" /></button>
         <span style={{ width: '1px', background: 'var(--color-border)', margin: '0 0.125rem' }} />
         {activeParagraphIndex !== null && (
           <AddAnnotationButton
@@ -722,7 +743,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
           />
         )}
         {activeParagraphIndex === null && (
-          <span className="text-xs text-muted" style={{ fontStyle: 'italic' }}>Click a paragraph to annotate</span>
+          <span className="text-xs text-muted" style={{ fontStyle: 'italic' }}>{t('note.clickToAnnotate')}</span>
         )}
         {resultMessage && (
           <span className="text-xs" style={{ color: 'var(--color-warning)', marginLeft: '0.5rem', fontStyle: 'italic' }}>
@@ -765,17 +786,17 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       {showEquationInput && (
         <div className="modal-overlay" onClick={() => setShowEquationInput(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <h2>Insert Equation</h2>
+            <h2>{t('note.insertEquation')}</h2>
             <p className="text-sm text-muted" style={{ marginBottom: '0.75rem' }}>
-              Enter LaTeX equation code. Example: <code>z = {'\\frac{x - \\mu}{\\sigma}'}</code>
+              {t('note.equationHelp')} <code>{EQUATION_EXAMPLE}</code>
             </p>
             <div className="form-group">
-              <label htmlFor="eq-latex">LaTeX</label>
+              <label htmlFor="eq-latex">{t('note.latex')}</label>
               <input
                 id="eq-latex"
                 value={equationLatex}
                 onChange={(e) => setEquationLatex(e.target.value)}
-                placeholder="z = \frac{x - \mu}{\sigma}"
+                placeholder={EQUATION_EXAMPLE}
                 style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.9rem', fontFamily: 'var(--font-mono)' }}
                 autoFocus
                 onKeyDown={(e) => {
@@ -805,7 +826,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
               </div>
             )}
             <div className="flex gap-2 justify-between">
-              <button className="btn" onClick={() => { setShowEquationInput(false); setEquationLatex(''); }}>Cancel</button>
+              <button className="btn" onClick={() => { setShowEquationInput(false); setEquationLatex(''); }}>{t('studyHome.cancel')}</button>
               <button
                 className="btn btn-primary"
                 disabled={!equationLatex.trim()}
@@ -815,7 +836,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   setEquationLatex('');
                 }}
               >
-                Insert Equation
+                {t('note.insertEquation')}
               </button>
             </div>
           </div>
@@ -826,7 +847,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       {showImageInput && (
         <div className="modal-overlay" onClick={() => setShowImageInput(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <h2>Insert Image</h2>
+            <h2>{t('note.insertImage')}</h2>
 
             {/* Tab bar */}
             <div style={{ display: 'flex', gap: 0, marginBottom: '1rem', borderBottom: '1px solid var(--color-border)' }}>
@@ -841,7 +862,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   fontSize: '0.9rem', borderRadius: 0,
                 }}
               >
-                URL
+                {t('note.url')}
               </button>
               <button
                 className={imageUploadTab === 'upload' ? 'tab-active' : 'tab-inactive'}
@@ -854,7 +875,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   fontSize: '0.9rem', borderRadius: 0,
                 }}
               >
-                Upload Local File
+                {t('note.uploadLocal')}
               </button>
             </div>
 
@@ -862,12 +883,12 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
             {imageUploadTab === 'url' && (
               <>
                 <div className="form-group">
-                  <label htmlFor="img-url">Image URL</label>
+                  <label htmlFor="img-url">{t('note.imageUrl')}</label>
                   <input
                     id="img-url"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://example.com/diagram.png"
+                    placeholder={t('note.imageUrlPlaceholder')}
                     style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.9rem' }}
                     autoFocus
                     onKeyDown={(e) => {
@@ -885,12 +906,12 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   />
                 </div>
                 <div className="form-group">
-                  <label htmlFor="img-caption">Caption (optional)</label>
+                  <label htmlFor="img-caption">{t('note.caption')}</label>
                   <input
                     id="img-caption"
                     value={imageCaption}
                     onChange={(e) => setImageCaption(e.target.value)}
-                    placeholder="Diagram description"
+                    placeholder={t('note.captionPlaceholder')}
                     style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.9rem' }}
                   />
                 </div>
@@ -898,14 +919,14 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   <div style={{ marginBottom: '0.75rem', textAlign: 'center' }}>
                     <img
                       src={imageUrl.trim()}
-                      alt="Preview"
+                      alt={t('note.preview')}
                       style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
                   </div>
                 )}
                 <div className="flex gap-2 justify-between">
-                  <button className="btn" onClick={() => { setShowImageInput(false); setImageUrl(''); setImageCaption(''); }}>Cancel</button>
+                  <button className="btn" onClick={() => { setShowImageInput(false); setImageUrl(''); setImageCaption(''); }}>{t('studyHome.cancel')}</button>
                   <button
                     className="btn btn-primary"
                     disabled={!imageUrl.trim()}
@@ -919,7 +940,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                       setImageCaption('');
                     }}
                   >
-                    Insert Image
+                    {t('note.insertImage')}
                   </button>
                 </div>
               </>
@@ -965,11 +986,11 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                     <div>
                       <img
                         src={URL.createObjectURL(selectedImageFile)}
-                        alt="Preview"
+                        alt={t('note.preview')}
                         style={{ maxWidth: '100%', maxHeight: 200, borderRadius: 'var(--radius-sm)', marginBottom: '0.5rem' }}
                       />
                       <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-                        {selectedImageFile.name} ({(selectedImageFile.size / 1024).toFixed(1)} KB)
+                        {t('note.fileSize', { name: selectedImageFile.name, size: (selectedImageFile.size / 1024).toFixed(1) })}
                       </p>
                     </div>
                   ) : (
@@ -978,10 +999,10 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                         <ImageIcon size="2xl" />
                       </div>
                       <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
-                        Click to select an image, or drag & drop one here
+                        {t('note.dropImage')}
                       </p>
                       <p className="text-xs text-muted" style={{ marginTop: '0.25rem' }}>
-                        Supports JPEG, PNG, GIF, WebP
+                        {t('note.imageTypes')}
                       </p>
                     </div>
                   )}
@@ -992,18 +1013,18 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                 )}
 
                 <div className="form-group">
-                  <label htmlFor="img-caption-upload">Caption (optional)</label>
+                  <label htmlFor="img-caption-upload">{t('note.caption')}</label>
                   <input
                     id="img-caption-upload"
                     value={imageCaption}
                     onChange={(e) => setImageCaption(e.target.value)}
-                    placeholder="Diagram description"
+                    placeholder={t('note.captionPlaceholder')}
                     style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.9rem' }}
                   />
                 </div>
 
                 <div className="flex gap-2 justify-between">
-                  <button className="btn" onClick={() => { setShowImageInput(false); setImageUrl(''); setImageCaption(''); setSelectedImageFile(null); setImageUploadError(null); }}>Cancel</button>
+                  <button className="btn" onClick={() => { setShowImageInput(false); setImageUrl(''); setImageCaption(''); setSelectedImageFile(null); setImageUploadError(null); }}>{t('studyHome.cancel')}</button>
                   <button
                     className="btn btn-primary"
                     disabled={!selectedImageFile || isUploadingImage}
@@ -1023,13 +1044,13 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                         setSelectedImageFile(null);
                         setImageUploadError(null);
                       } catch (err: any) {
-                        setImageUploadError(err.message || 'Upload failed');
+                        setImageUploadError(err.message || t('note.uploadFailed'));
                       } finally {
                         setIsUploadingImage(false);
                       }
                     }}
                   >
-                    {isUploadingImage ? 'Uploading...' : 'Upload & Insert'}
+                    {isUploadingImage ? t('legacy.uploading') : t('note.uploadInsert')}
                   </button>
                 </div>
               </>
@@ -1042,17 +1063,17 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       {showLinkInput && (
         <div className="modal-overlay" onClick={() => setShowLinkInput(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
-            <h2>Insert Link</h2>
+            <h2>{t('note.insertLink')}</h2>
             <p className="text-sm text-muted" style={{ marginBottom: '0.75rem' }}>
-              Creating a link for: <strong>"{linkText}"</strong>
+              {t('note.linkFor')} <strong>“{linkText}”</strong>
             </p>
             <div className="form-group">
-              <label htmlFor="link-url">URL</label>
+              <label htmlFor="link-url">{t('note.url')}</label>
               <input
                 id="link-url"
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
-                placeholder="https://example.com/reference"
+                placeholder={t('note.linkPlaceholder')}
                 style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.9rem' }}
                 autoFocus
                 onKeyDown={(e) => {
@@ -1070,7 +1091,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
               />
             </div>
             <div className="flex gap-2 justify-between">
-              <button className="btn" onClick={() => { setShowLinkInput(false); setLinkUrl(''); }}>Cancel</button>
+              <button className="btn" onClick={() => { setShowLinkInput(false); setLinkUrl(''); }}>{t('studyHome.cancel')}</button>
               <button
                 className="btn btn-primary"
                 disabled={!linkUrl.trim()}
@@ -1080,7 +1101,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                   setLinkUrl('');
                 }}
               >
-                Insert Link
+                {t('note.insertLink')}
               </button>
             </div>
           </div>
@@ -1091,22 +1112,15 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       {showShortcuts && (
         <div className="modal-overlay" onClick={() => setShowShortcuts(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400 }}>
-            <h2>Keyboard Shortcuts</h2>
+            <h2>{t('note.shortcutsTitle')}</h2>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.5rem 1rem', fontSize: '0.85rem', marginTop: '0.75rem' }}>
-              <span>Bold</span><span className="shortcut-key">⌘B / Ctrl+B</span>
-              <span>Italic</span><span className="shortcut-key">⌘I / Ctrl+I</span>
-              <span>Underline</span><span className="shortcut-key">⌘U / Ctrl+U</span>
-              <span>Heading 1-3</span><span className="shortcut-key">⌘⌥1-3 / Ctrl+Alt+1-3</span>
-              <span>Bullet list</span><span className="shortcut-key">⌘⇧8 / Ctrl+Shift+8</span>
-              <span>Ordered list</span><span className="shortcut-key">⌘⇧7 / Ctrl+Shift+7</span>
-              <span>Code block</span><span className="shortcut-key">⌘⌥C / Ctrl+Alt+C</span>
-              <span>Undo</span><span className="shortcut-key">⌘Z / Ctrl+Z</span>
-              <span>Redo</span><span className="shortcut-key">⌘⇧Z / Ctrl+Shift+Z</span>
-              <span>Save now</span><span className="shortcut-key">⌘S / Ctrl+S</span>
-              <span>Auto-save</span><span className="shortcut-key">every 1.5s, flushes on tab switch &amp; page close</span>
+              {SHORTCUTS.map(([key, keys]) => (
+                <React.Fragment key={key}><span>{t(key)}</span><span className="shortcut-key">{keys}</span></React.Fragment>
+              ))}
+              <span>{t('note.autoSave')}</span><span className="shortcut-key">{t('note.autoSaveHow')}</span>
             </div>
             <div className="flex gap-2" style={{ justifyContent: 'flex-end', marginTop: '1rem' }}>
-              <button className="btn" onClick={() => setShowShortcuts(false)}>Close</button>
+              <button className="btn" onClick={() => setShowShortcuts(false)}>{t('course.close')}</button>
             </div>
           </div>
         </div>
@@ -1298,6 +1312,7 @@ function SaveStatusIndicator({
   status: 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
   lastSavedAt: number | null;
 }) {
+  const t = useT();
   const [, force] = useState(0);
   // Re-render every 30s so "Saved 2 min ago" stays current
   useEffect(() => {
@@ -1312,7 +1327,7 @@ function SaveStatusIndicator({
         style={{ color: 'var(--color-text-muted)', marginLeft: '0.25rem', fontStyle: 'italic' }}
         aria-live="polite"
       >
-        ●&nbsp;Not saved yet
+        {SAVE_DOT}{t('note.status.notYet')}
       </span>
     );
   }
@@ -1324,7 +1339,7 @@ function SaveStatusIndicator({
         style={{ color: 'var(--color-warning)', marginLeft: '0.25rem', fontStyle: 'italic' }}
         aria-live="polite"
       >
-        ●&nbsp;Saving…
+        {SAVE_DOT}{t('legacy.sync.pending')}
       </span>
     );
   }
@@ -1336,7 +1351,7 @@ function SaveStatusIndicator({
         style={{ color: 'var(--color-warning)', marginLeft: '0.25rem', fontStyle: 'italic' }}
         aria-live="polite"
       >
-        ●&nbsp;Unsaved changes
+        {SAVE_DOT}{t('note.status.dirty')}
       </span>
     );
   }
@@ -1346,10 +1361,10 @@ function SaveStatusIndicator({
       <span
         className="text-xs"
         style={{ color: 'var(--color-danger)', marginLeft: '0.25rem', fontStyle: 'italic' }}
-        title="Last save failed. Click Save to retry."
+        title={t('note.status.failedTip')}
         aria-live="polite"
       >
-        ●&nbsp;Save failed
+        {SAVE_DOT}{t('note.status.failed')}
       </span>
     );
   }
@@ -1358,17 +1373,17 @@ function SaveStatusIndicator({
   const ago = Math.max(0, Math.floor((Date.now() - lastSavedAt) / 1000));
   const label =
     ago < 5
-      ? 'Saved just now'
+      ? t('note.status.justNow')
       : ago < 60
-        ? `Saved ${ago}s ago`
-        : `Saved ${Math.floor(ago / 60)} min ago`;
+        ? t('note.status.seconds', { count: ago })
+        : t('note.status.minutes', { count: Math.floor(ago / 60) });
   return (
     <span
       className="text-xs"
       style={{ color: 'var(--color-text-muted)', marginLeft: '0.25rem', fontStyle: 'italic' }}
       aria-live="polite"
     >
-      ●&nbsp;{label}
+      {SAVE_DOT}{label}
     </span>
   );
 }

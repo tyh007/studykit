@@ -42,6 +42,7 @@ import {
   type UseCaseDeps,
 } from '../../application/collaboration/collaborationUseCases';
 import type { PrivateScratch, PublishDiff } from '../../domain/collaboration';
+import { useT } from '../../shared/i18n';
 
 export interface PublishScratchDialogProps {
   readonly projectId: string;
@@ -63,6 +64,7 @@ export interface PublishScratchDialogProps {
 export function PublishScratchDialog(
   props: PublishScratchDialogProps,
 ): React.ReactElement {
+  const t = useT();
   const [diff, setDiff] = React.useState<PublishDiff | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -80,7 +82,7 @@ export function PublishScratchDialog(
         if (!cancelled) setDiff(d);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to preview publish.');
+          setError(err instanceof Error ? err.message : t('publish.previewFailed'));
         }
       }
     })();
@@ -105,7 +107,7 @@ export function PublishScratchDialog(
       }
       props.onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to cancel publish.');
+      setError(err instanceof Error ? err.message : t('publish.cancelFailed'));
     } finally {
       setBusy(false);
     }
@@ -124,7 +126,7 @@ export function PublishScratchDialog(
       });
       props.onPublished(props.scratch.id, canonicalId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to confirm publish.');
+      setError(err instanceof Error ? err.message : t('publish.confirmFailed'));
     } finally {
       setBusy(false);
     }
@@ -133,13 +135,13 @@ export function PublishScratchDialog(
   return (
     <div
       role="dialog"
-      aria-label="Publish private scratch"
+      aria-label={t('publish.title')}
       data-testid="publish-scratch-dialog"
       className="sk-publish-dialog"
     >
-      <h2>Publish private scratch</h2>
+      <h2>{t('publish.title')}</h2>
       <p data-testid="publish-scratch-target">
-        <strong>{props.scratch.title || '(untitled)'}</strong> ({props.scratch.kind})
+        <strong>{props.scratch.title || t('publish.untitled')}</strong> ({t(`publish.kind.${props.scratch.kind}`)})
       </p>
       {error && (
         <p data-testid="publish-scratch-error" role="alert">
@@ -150,9 +152,9 @@ export function PublishScratchDialog(
         <table data-testid="publish-scratch-diff">
           <thead>
             <tr>
-              <th>Field</th>
-              <th>Before</th>
-              <th>After</th>
+              <th>{t('publish.field')}</th>
+              <th>{t('publish.before')}</th>
+              <th>{t('publish.after')}</th>
             </tr>
           </thead>
           <tbody>
@@ -160,22 +162,20 @@ export function PublishScratchDialog(
               <tr key={i} data-testid={`diff-row-${row.path}`}>
                 <td>{row.path} ({row.op})</td>
                 <td>
-                  <pre>{row.before ?? '(empty)'}</pre>
+                  <pre>{row.before ?? t('publish.empty')}</pre>
                 </td>
                 <td>
-                  <pre>{row.after ?? '(empty)'}</pre>
+                  <pre>{row.after ?? t('publish.empty')}</pre>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <p>Loading preview…</p>
+        <p>{t('publish.loading')}</p>
       )}
       <p>
-        <strong>This is an explicit publish.</strong> The scratch will leave
-        your private space and become visible to the project members. Inviting
-        a collaborator does NOT auto-publish your private scratch.
+        <strong>{t('publish.explicit')}</strong> {t('publish.explain')}
       </p>
       <button
         type="button"
@@ -183,7 +183,7 @@ export function PublishScratchDialog(
         onClick={() => void onConfirm()}
         disabled={busy || !diff}
       >
-        Publish to project
+        {t('publish.confirm')}
       </button>
       <button
         type="button"
@@ -191,7 +191,7 @@ export function PublishScratchDialog(
         onClick={() => void onCancel()}
         disabled={busy}
       >
-        Cancel
+        {t('studyHome.cancel')}
       </button>
     </div>
   );

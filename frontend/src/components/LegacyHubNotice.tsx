@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { DESKTOP_DEFAULT_FLAGS, setFeatureFlagOverride, type FeatureFlagId } from '../app/feature-flags';
+import { useT } from '../shared/i18n';
 
 export function openNewInterface(): void {
   // The same set the desktop app opens with.
@@ -16,30 +17,29 @@ export function openNewInterface(): void {
 }
 
 export function LegacyHubNotice(props: { readonly mode: 'literature' | 'canvas'; readonly compact?: boolean }): React.ReactElement {
-  const what = props.mode === 'canvas' ? 'The research canvas' : 'The literature library';
+  const t = useT();
+  const what = props.mode === 'canvas' ? t('hub.canvas') : t('hub.library');
   if (props.compact) {
     return (
       <p className="text-sm text-muted" style={{ padding: '0.75rem 0.5rem' }} data-testid="legacy-hub-notice-compact">
-        {what} has moved to Research.
+        {t('hub.moved', { what })}
       </p>
     );
   }
   return (
     <div className="empty-state" data-testid="legacy-hub-notice">
-      <h2>{what} is now part of Research</h2>
+      <h2>{t('hub.title', { what })}</h2>
       <p>
-        Papers, highlights, notes and canvases live in Research projects, where highlights become excerpts you check at the page and
-        your canvas sits next to your argument.
+        {t('hub.body1')}
       </p>
       <p>
-        Your old projects are still here. On the Research home page, choose <strong>Bring it in</strong> next to each one: it copies
-        papers, highlights, notes, AI summaries and canvases into a Research project, and says what it left out.
+        {t('hub.body2a')} <strong>{t('hub.bringIn')}</strong>{t('hub.body2b')}
       </p>
       <button type="button" className="btn btn-primary" onClick={openNewInterface} data-testid="legacy-hub-open-research">
-        Open Research
+        {t('hub.open')}
       </button>
       <p className="text-sm text-muted" style={{ marginTop: '0.5rem' }}>
-        This switches this browser to the new interface, the one the desktop app uses.
+        {t('hub.switch')}
       </p>
     </div>
   );

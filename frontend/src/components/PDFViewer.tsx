@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import type { SourceDocument, SourcePage } from '../types';
 import { useStore } from '../store/useStore';
 import { ZoomInIcon, ZoomOutIcon } from './ui/Icons';
+import { useT } from '../shared/i18n';
 
 // Set worker path
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -27,6 +28,7 @@ export default function PDFViewer({
   annotationOverlay,
   sourceBlob,
 }: PDFViewerProps) {
+  const t = useT();
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [loading, setLoading] = useState(false);
@@ -62,8 +64,8 @@ export default function PDFViewer({
       .catch((err) => {
         if (!cancelled) {
           const message = err?.name === 'AbortException'
-            ? 'Failed to load PDF. The file may still be processing.'
-            : `Failed to load PDF: ${err?.message || 'Unknown error'}`;
+            ? t('pdf.processing')
+            : t('pdf.failedWith', { error: err?.message || t('pdf.unknown') });
           setError(message);
           setLoading(false);
           console.error('PDF load error:', err);
@@ -136,12 +138,12 @@ export default function PDFViewer({
           </button>
         </div>
         <div className="spacer" />
-        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom - 25)} disabled={zoom <= 25} aria-label="Zoom out" title="Zoom out"><ZoomOutIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom - 25)} disabled={zoom <= 25} aria-label={t('pdf.zoomOut')} title={t('pdf.zoomOut')}><ZoomOutIcon size="sm" /></button>
         <span className="text-xs text-muted" style={{ minWidth: '2.5rem', textAlign: 'center' }}>{zoom}%</span>
-        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom + 25)} disabled={zoom >= 200} aria-label="Zoom in" title="Zoom in"><ZoomInIcon size="sm" /></button>
+        <button className="btn btn-ghost btn-sm" onClick={() => useStore.getState().setZoom(zoom + 25)} disabled={zoom >= 200} aria-label={t('pdf.zoomIn')} title={t('pdf.zoomIn')}><ZoomInIcon size="sm" /></button>
       </div>
       <div className="slide-canvas-container" ref={canvasContainerRef}>
-        {loading && <p className="text-sm text-muted">Loading PDF...</p>}
+        {loading && <p className="text-sm text-muted">{t('pdf.loading')}</p>}
         <canvas ref={canvasRef} style={{ position: 'relative', zIndex: 1 }} />
         {annotationOverlay && (
           <div style={{ position: 'absolute', inset: 0, zIndex: 2 }}>

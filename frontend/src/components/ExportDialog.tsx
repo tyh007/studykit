@@ -4,6 +4,7 @@ import { exportsApi } from '../application/dataApi';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import type { Lecture, Module, NoteBlock } from '../types';
 import { WarningIcon } from './ui/Icons';
+import { useT } from '../shared/i18n';
 
 const EXPIRY_DAYS = 30;
 
@@ -14,6 +15,7 @@ interface ExportDialogProps {
 }
 
 export default function ExportDialog({ lecture, module, onClose }: ExportDialogProps) {
+  const t = useT();
   const [exportType, setExportType] = useState<'pdf' | 'markdown'>('pdf');
   const [includeAnnotations, setIncludeAnnotations] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -76,7 +78,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
               a.click();
               document.body.removeChild(a);
               setResult({
-                message: `Markdown exported! ${status.report_json?.block_count || ''} blocks. File will be kept for ${EXPIRY_DAYS} days.`,
+                message: t('export.mdDone', { count: status.report_json?.block_count ?? 0, days: EXPIRY_DAYS }),
                 jobId: job.id,
               });
               setExporting(false);
@@ -91,7 +93,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
               const contentBlocks = blocks.filter((b: any) => b.block_type !== 'cue' && b.block_type !== 'summary' && b.block_type !== 'annotation');
               const markdown = generateMarkdown(lecture, contentBlocks, annoBlocks, module);
               downloadText(markdown, `${lecture.title.replace(/\s+/g, '_')}.md`, 'text/markdown');
-              setResult({ message: `Server export failed — downloaded client-side instead. ${blocks.length} blocks.` });
+              setResult({ message: t('export.serverFailed', { count: blocks.length }) });
               setExporting(false);
             }
           } catch {
@@ -105,7 +107,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
               const contentBlocks = blocks.filter((b: any) => b.block_type !== 'cue' && b.block_type !== 'summary' && b.block_type !== 'annotation');
               const markdown = generateMarkdown(lecture, contentBlocks, [], module);
               downloadText(markdown, `${lecture.title.replace(/\s+/g, '_')}.md`, 'text/markdown');
-              setResult({ message: 'Markdown downloaded (client-side fallback).' });
+              setResult({ message: t('export.mdFallback') });
               setExporting(false);
             }
           }
@@ -114,7 +116,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
         // PDF: use browser print, but job is tracked
         window.print();
         setResult({
-          message: `PDF export job created. Use browser print (⌘P / Ctrl+P) to save as PDF. Download link expires in ${EXPIRY_DAYS} days.`,
+          message: t('export.pdfJob', { days: EXPIRY_DAYS }),
           jobId: job.id,
         });
         setExporting(false);
@@ -130,13 +132,13 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
           const contentBlocks = blocks.filter((b: any) => b.block_type !== 'cue' && b.block_type !== 'summary' && b.block_type !== 'annotation');
           const markdown = generateMarkdown(lecture, contentBlocks, [], module);
           downloadText(markdown, `${lecture.title.replace(/\s+/g, '_')}.md`, 'text/markdown');
-          setResult({ message: `Markdown downloaded (client-side). ${blocks.length} blocks.` });
+          setResult({ message: t('export.mdLocal', { count: blocks.length }) });
         } else {
           window.print();
-          setResult({ message: 'PDF: Use browser print (⌘P / Ctrl+P) to save as PDF.' });
+          setResult({ message: t('export.pdfPrint') });
         }
       } catch {
-        setResult({ message: `Export failed: ${err.message}`, isError: true });
+        setResult({ message: t('export.failed', { error: err.message }), isError: true });
       }
       setExporting(false);
     }
@@ -154,10 +156,10 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
           data-testid="export-dialog-local-notice"
           data-capability="exports.create"
         >
-          <h2>Export Lecture</h2>
+          <h2>{t('export.title')}</h2>
           <p className="text-sm text-muted" style={{ margin: '0.5rem 0 0 0' }}>{exportsCapability.tooltip}</p>
           <div className="flex gap-2 justify-between" style={{ marginTop: '1rem' }}>
-            <button className="btn" onClick={onClose}>Close</button>
+            <button className="btn" onClick={onClose}>{t('course.close')}</button>
           </div>
         </div>
       </div>
@@ -167,32 +169,32 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <h2>Export Lecture</h2>
+        <h2>{t('export.title')}</h2>
         <p className="text-sm text-secondary mb-3">
           {module?.title} — {lecture.title}
         </p>
 
         <div className="form-group">
-          <label>Format</label>
+          <label>{t('export.format')}</label>
           <div className="flex gap-2">
-            <button className={`btn btn-sm ${exportType === 'pdf' ? 'btn-primary' : ''}`} onClick={() => setExportType('pdf')}>PDF</button>
-            <button className={`btn btn-sm ${exportType === 'markdown' ? 'btn-primary' : ''}`} onClick={() => setExportType('markdown')}>Markdown</button>
+            <button className={`btn btn-sm ${exportType === 'pdf' ? 'btn-primary' : ''}`} onClick={() => setExportType('pdf')}>{t('export.pdf')}</button>
+            <button className={`btn btn-sm ${exportType === 'markdown' ? 'btn-primary' : ''}`} onClick={() => setExportType('markdown')}>{t('export.markdown')}</button>
           </div>
         </div>
 
         <div className="form-group">
-          <label>Include</label>
+          <label>{t('export.include')}</label>
           <div className="flex gap-3">
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.85rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={includeAnnotations} onChange={(e) => setIncludeAnnotations(e.target.checked)} />
-              Margin Annotations
+              {t('export.annotations')}
             </label>
           </div>
         </div>
 
         {/* Retention policy info */}
         <div className="text-xs text-muted" style={{ padding: '0.375rem 0', marginBottom: '0.5rem', borderTop: '1px solid var(--color-border-light)', paddingTop: '0.5rem' }}>
-          Export files are retained for <strong>{EXPIRY_DAYS} days</strong>. After that, re-export the lecture.
+          {t('export.retention', { days: EXPIRY_DAYS })}
         </div>
 
         {result && (
@@ -200,7 +202,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
             {result.message}
             {result.expired && (
               <div style={{ marginTop: '0.375rem', color: 'var(--color-warning)' }}>
-                <WarningIcon size="sm" /> This export has expired. Please re-export.
+                <WarningIcon size="sm" /> {t('export.expiredNote')}
               </div>
             )}
           </div>
@@ -209,7 +211,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
         {/* Recent exports list */}
         {recentExports.length > 0 && (
           <div style={{ marginBottom: '0.75rem' }}>
-            <div className="text-xs text-muted" style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Previous exports:</div>
+            <div className="text-xs text-muted" style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{t('export.previous')}</div>
             {recentExports.map((job: any) => {
               const expired = job.completed_at && isExpired(job.completed_at);
               return (
@@ -217,9 +219,9 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
                   <span style={{ fontWeight: 500 }}>{job.export_type?.toUpperCase()}</span>
                   <span className="text-muted">{new Date(job.created_at).toLocaleDateString()}</span>
                   <span style={{ color: job.status === 'succeeded' ? 'var(--color-success)' : 'var(--color-text-muted)' }}>
-                    {job.status}
+                    {t(`export.status.${job.status as 'succeeded'}`)}
                   </span>
-                  {expired && <span style={{ color: 'var(--color-warning)' }}>Expired</span>}
+                  {expired && <span style={{ color: 'var(--color-warning)' }}>{t('export.expired')}</span>}
                   {!expired && job.status === 'succeeded' && job.output_storage_key && (
                     <a
                       href={`/api/exports/${job.id}/download`}
@@ -227,7 +229,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
                       style={{ fontSize: '0.7rem', padding: '0.1rem 0.4rem', textDecoration: 'none' }}
                       download
                     >
-                      Download
+                      {t('export.download')}
                     </a>
                   )}
                 </div>
@@ -237,9 +239,9 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
         )}
 
         <div className="flex gap-2 justify-between">
-          <button className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn" onClick={onClose}>{t('studyHome.cancel')}</button>
           <button className="btn btn-primary" onClick={handleExport} disabled={exporting}>
-            {exporting ? 'Exporting...' : `Export ${exportType.toUpperCase()}`}
+            {exporting ? t('export.exporting') : t('export.go', { format: exportType === 'pdf' ? t('export.pdf') : t('export.markdown') })}
           </button>
         </div>
       </div>

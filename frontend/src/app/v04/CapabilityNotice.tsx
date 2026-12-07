@@ -28,6 +28,7 @@
 
 import React from 'react';
 import { useSupports, type Capability } from '../../application/dataApi';
+import { useT } from '../../shared/i18n';
 
 export type CapabilityNoticeMode = 'gate' | 'disable';
 
@@ -42,9 +43,10 @@ export interface CapabilityNoticeProps {
 }
 
 export function CapabilityNotice(props: CapabilityNoticeProps): React.ReactElement {
+  const t = useT();
   const supported = useSupports(props.capability);
   const mode = props.mode ?? 'gate';
-  const workspaceLabel = props.workspaceLabel ?? 'Sync workspace';
+  const workspaceLabel = props.workspaceLabel ?? t('cap.syncWorkspace');
   if (supported) {
     return <>{props.children}</>;
   }
@@ -63,7 +65,7 @@ export function CapabilityNotice(props: CapabilityNoticeProps): React.ReactEleme
           style={{ margin: '0.25rem 0 0 0', fontStyle: 'italic' }}
           data-testid={`capability-notice-message-${props.capability}`}
         >
-          {props.hint ?? `此项需要 ${workspaceLabel}。`}
+          {props.hint ?? t('cap.needs', { workspace: workspaceLabel })}
         </p>
       </div>
     );
@@ -85,7 +87,7 @@ export function CapabilityNotice(props: CapabilityNoticeProps): React.ReactEleme
         lineHeight: 1.4,
       }}
     >
-      {props.hint ?? `此项需要 ${workspaceLabel}。`}
+      {props.hint ?? t('cap.needs', { workspace: workspaceLabel })}
     </div>
   );
 }
@@ -113,11 +115,12 @@ export function useCapability(
   capability: Capability,
   hint?: string,
 ): { supported: boolean; tooltip: string } {
+  const t = useT();
   const supported = useSupports(capability);
   return {
     supported,
     tooltip: supported
       ? ''
-      : hint ?? `需要 Sync workspace 才能使用此功能。`,
+      : hint ?? t('cap.tooltip'),
   };
 }

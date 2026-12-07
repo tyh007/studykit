@@ -686,7 +686,7 @@ describe('audit-2 / NoteEditor adapter smoke', () => {
       'utf8',
     );
     expect(src).toMatch(/OpenIntentCapsuleButton/);
-    expect(src).toMatch(/Open in Intent Capsule/);
+    expect(src).toContain("label={t('note.openCapsule')}");
   });
 });
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { citationsApi } from '../application/dataApi';
 import { CloseIcon } from './ui/Icons';
 import { useCapability } from '../app/v04/CapabilityNotice';
+import { useT } from '../shared/i18n';
 
 interface CitationPickerProps {
   onSelect: (citation: any) => void;
@@ -9,6 +10,7 @@ interface CitationPickerProps {
 }
 
 export default function CitationPicker({ onSelect, onClose }: CitationPickerProps) {
+  const t = useT();
   const [search, setSearch] = useState('');
   const [citations, setCitations] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -68,7 +70,7 @@ export default function CitationPicker({ onSelect, onClose }: CitationPickerProp
           style={{ maxWidth: 480, padding: '1rem 1.25rem' }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <h3 style={{ margin: 0, fontSize: '1rem' }}>Insert Citation</h3>
+            <h3 style={{ margin: 0, fontSize: '1rem' }}>{t('note.cite')}</h3>
             <button className="btn btn-ghost btn-sm" onClick={onClose}><CloseIcon size="sm" /></button>
           </div>
           <p className="text-sm text-muted" style={{ margin: 0 }}>{citationsCapability.tooltip}</p>
@@ -85,13 +87,13 @@ export default function CitationPicker({ onSelect, onClose }: CitationPickerProp
         style={{ maxWidth: 500, maxHeight: 400, display: 'flex', flexDirection: 'column' }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <h3 style={{ margin: 0, fontSize: '1rem' }}>Insert Citation</h3>
+          <h3 style={{ margin: 0, fontSize: '1rem' }}>{t('note.cite')}</h3>
           <button className="btn btn-ghost btn-sm" onClick={onClose}><CloseIcon size="sm" /></button>
         </div>
 
         <input
           ref={inputRef}
-          placeholder="Search citations by title or abstract..."
+          placeholder={t('cite.search')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{
@@ -110,13 +112,13 @@ export default function CitationPicker({ onSelect, onClose }: CitationPickerProp
         <div style={{ flex: 1, overflowY: 'auto' }}>
           {loading && (
             <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-              Searching...
+              {t('cite.searching')}
             </div>
           )}
 
           {!loading && search.length >= 2 && citations.length === 0 && (
             <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-              No citations found.
+              {t('cite.none')}
             </div>
           )}
 
@@ -150,7 +152,7 @@ export default function CitationPicker({ onSelect, onClose }: CitationPickerProp
 
           {search.length < 2 && (
             <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-              Type at least 2 characters to search.
+              {t('cite.min')}
             </div>
           )}
         </div>

@@ -1,11 +1,13 @@
 import React from 'react';
 import type { QuickCapture } from '../../platforms/desktop';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
+import { useT } from '../../shared/i18n';
 
 export function QuickCapturePanel(props: {
   readonly open: boolean;
   readonly onClose: () => void;
 }): React.ReactElement | null {
+  const t = useT();
   const workspace = useDesktopWorkspace();
   const [body, setBody] = React.useState('');
   const [items, setItems] = React.useState<ReadonlyArray<QuickCapture>>([]);
@@ -31,11 +33,11 @@ export function QuickCapturePanel(props: {
         className="v04-capture-panel glass-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Quick Capture"
+        aria-label={t('capture.title')}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header><h2>Quick Capture</h2><button className="btn btn-ghost btn-sm" onClick={props.onClose}>Close</button></header>
-        <p>Capture first. Organise when you are ready.</p>
+        <header><h2>{t('capture.title')}</h2><button className="btn btn-ghost btn-sm" onClick={props.onClose}>{t('course.close')}</button></header>
+        <p>{t('capture.lede')}</p>
         <textarea
           autoFocus
           value={body}
@@ -43,10 +45,10 @@ export function QuickCapturePanel(props: {
           onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void save();
           }}
-          placeholder="A thought, question, quote, or next step…"
+          placeholder={t('capture.placeholder')}
         />
         <button className="btn btn-primary" disabled={!body.trim()} onClick={() => void save()}>
-          Save to private inbox
+          {t('capture.save')}
         </button>
         {error ? <p role="alert" className="v04-entry-error">{error}</p> : null}
         <div className="v04-capture-list">
@@ -57,7 +59,7 @@ export function QuickCapturePanel(props: {
                 className="btn btn-ghost btn-sm"
                 onClick={() => void workspace.archiveQuickCapture(item.id).then(() =>
                   setItems((current) => current.filter((row) => row.id !== item.id)))}
-              >Archive</button>
+              >{t('capture.archive')}</button>
             </article>
           ))}
         </div>

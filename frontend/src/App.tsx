@@ -21,6 +21,7 @@ import { Button } from './shared/ui/Button';
 import { Input } from './shared/ui/Input';
 import type { Module, Lecture, SourceDocument, SourcePage, NoteBlock } from './types';
 import { useStudyDepsOptional } from './features/study/studyContext';
+import { useT } from './shared/i18n';
 
 // WP-11: feature code is loaded only when its surface is visible. This keeps
 // PDF, rich-text, literature, canvas, and export dependencies off startup.
@@ -35,14 +36,19 @@ const AnnotationLayer = React.lazy(() => import('./components/AnnotationLayer'))
 const AnnotationPanel = React.lazy(() => import('./components/CornellPanel'));
 const ExportDialog = React.lazy(() => import('./components/ExportDialog'));
 
-const SURFACE_LOADING_FALLBACK = (
-  <div className="empty-state sk-delayed-fallback" role="status" aria-live="polite">
-    Loading…
-  </div>
-);
+function SurfaceLoading(): React.ReactElement {
+  const t = useT();
+  return (
+    <div className="empty-state sk-delayed-fallback" role="status" aria-live="polite">
+      {t('studyHome.loading')}
+    </div>
+  );
+}
+const SURFACE_LOADING_FALLBACK = <SurfaceLoading />;
 
 // ===== Auth Page =====
 function AuthPage() {
+  const t = useT();
   const { login, register, loading, error, clearError } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
@@ -71,64 +77,64 @@ function AuthPage() {
     <div className="auth-container">
       <div className="auth-card glass-dialog">
         <div className="auth-card-header">
-          <h1>StudyKit</h1>
+          <h1>{t('legacy.brand')}</h1>
           <ThemeSwitcher size="compact" />
         </div>
-        <p>{isLogin ? 'Welcome back' : 'Create your account'}</p>
+        <p>{isLogin ? t('auth.welcomeBack') : t('auth.createAccountTitle')}</p>
 
         {displayError && <div className="error-message">{displayError}</div>}
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t('auth.email')}</label>
             <Input
               id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@university.ac.uk"
+              placeholder={t('auth.emailPlaceholder')}
               required
               autoFocus
             />
           </div>
           <div className="form-group">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t('auth.password')}</label>
             <Input
               id="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder={t('auth.passwordPlaceholder')}
               required
               minLength={6}
             />
           </div>
           {!isLogin && (
             <div className="form-group">
-              <label htmlFor="displayName">Display Name (optional)</label>
+              <label htmlFor="displayName">{t('auth.displayName')}</label>
               <Input
                 id="displayName"
                 type="text"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Your name"
+                placeholder={t('auth.namePlaceholder')}
               />
             </div>
           )}
           <Button type="submit" variant="primary" fullWidth disabled={loading} style={{ marginTop: '0.5rem' }}>
-            {loading ? 'Please wait...' : isLogin ? 'Sign In' : 'Create Account'}
+            {loading ? t('auth.wait') : isLogin ? t('auth.signIn') : t('auth.createAccount')}
           </Button>
         </form>
 
         <p style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.85rem' }}>
-          {isLogin ? "Don't have an account? " : 'Already have an account? '}
+          {isLogin ? t('auth.needAccount') : t('auth.haveAccount')}{' '}
           <Button
             variant="ghost"
             size="sm"
             onClick={() => { setIsLogin(!isLogin); setLocalError(null); clearError(); }}
             style={{ fontSize: '0.85rem', textDecoration: 'underline' }}
           >
-            {isLogin ? 'Sign up' : 'Sign in'}
+            {isLogin ? t('auth.signUp') : t('auth.signIn')}
           </Button>
         </p>
       </div>
@@ -138,6 +144,7 @@ function AuthPage() {
 
 // ===== Main App =====
 export default function App() {
+  const t = useT();
   const { user, loading: authLoading, login, register } = useAuth();
   const v04 = isFeatureEnabled('v04Shell');
 
@@ -155,7 +162,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="auth-container">
-        <p>Loading...</p>
+        <p>{t('studyHome.loading')}</p>
       </div>
     );
   }
@@ -240,6 +247,7 @@ function StudyKitApp() {
 export type StudyKitAppMode = 'standalone' | 'embedded';
 
 export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
+  const t = useT();
   const studyDeps = useStudyDepsOptional();
   const isEmbedded = props.mode === 'embedded';
 
@@ -414,41 +422,41 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
     <>
       {/* Skip-to-content link for keyboard users */}
       <a href="#main-content" className="skip-to-content">
-        Skip to content
+        {t('legacy.skip')}
       </a>
 
       {/* Live region for screen reader status announcements */}
       <div aria-live="polite" aria-atomic="true" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
-        {syncStatus === 'synced' ? 'Notes saved' : syncStatus === 'error' ? 'Save error' : ''}
+        {syncStatus === 'synced' ? t('legacy.notesSaved') : syncStatus === 'error' ? t('legacy.saveError') : ''}
       </div>
 
       {/* Header (standalone mode only) */}
       <header className="app-header glass-header">
-        <button className="btn btn-ghost btn-icon" onClick={toggleSidebar} title="Toggle sidebar" aria-label="Toggle sidebar">
+        <button className="btn btn-ghost btn-icon" onClick={toggleSidebar} title={t('legacy.toggleSidebar')} aria-label={t('legacy.toggleSidebar')}>
           <SidebarIcon size="lg" />
         </button>
         <div className="logo"><LogoMarkWithWordmark size="md" /></div>
         <div className="spacer" />
         <div className="header-right">
           <ThemeSwitcher size="compact" />
-          <div className="sync-indicator" role="status" aria-label={`Save status: ${syncStatus}`}>
+          <div className="sync-indicator" role="status" aria-label={t('legacy.saveStatus', { status: t(`legacy.sync.${syncStatus}`) })}>
             <span className={`dot ${syncStatus}`} />
-            <span>{syncStatus === 'synced' ? 'Saved' : syncStatus === 'pending' ? 'Saving...' : syncStatus === 'error' ? 'Error' : 'Offline'}</span>
+            <span>{t(`legacy.sync.${syncStatus}`)}</span>
           </div>
           <button
             className="btn btn-sm"
             onClick={() => setShowExport(true)}
             disabled={sidebarMode !== 'modules' || !selectedLecture}
             title={sidebarMode !== 'modules'
-              ? 'Switch to Modules and pick a lecture to export'
+              ? t('legacy.exportSwitch')
               : !selectedLecture
-                ? 'Select a lecture to export'
-                : 'Export this lecture'}
+                ? t('legacy.exportSelect')
+                : t('legacy.exportThis')}
           >
-            Export
+            {t('legacy.export')}
           </button>
           <span className="text-sm text-muted">{user?.display_name || user?.email}</span>
-          <button className="btn btn-ghost btn-sm" onClick={logout}>Sign out</button>
+          <button className="btn btn-ghost btn-sm" onClick={logout}>{t('legacy.signOut')}</button>
         </div>
       </header>
     </>
@@ -457,7 +465,7 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
   const bodyNode = (
     <div className="app-body">
       {/* Sidebar */}
-      <aside className={`sidebar glass-sidebar ${sidebarOpen ? '' : 'closed'} ${sidebarResizing ? 'resizing' : ''}`} aria-label="Module navigation" style={{ width: sidebarOpen ? sidebarWidth : 0 }}>
+      <aside className={`sidebar glass-sidebar ${sidebarOpen ? '' : 'closed'} ${sidebarResizing ? 'resizing' : ''}`} aria-label={t('legacy.moduleNav')} style={{ width: sidebarOpen ? sidebarWidth : 0 }}>
         <SidebarContent
           onShowNewModule={() => setShowNewModule(true)}
           onShowNewLecture={() => setShowNewLecture(true)}
@@ -474,15 +482,15 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
           <div style={{ padding: '0.5rem', borderTop: '1px solid var(--color-border)' }}>
             <input
               autoFocus
-              placeholder="Module name"
+              placeholder={t('legacy.moduleName')}
               value={newModuleTitle}
               onChange={(e) => setNewModuleTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreateModule()}
               style={{ width: '100%', padding: '0.375rem 0.5rem', fontSize: '0.85rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text)', marginBottom: '0.375rem' }}
             />
             <div className="flex gap-1">
-              <button className="btn btn-primary btn-sm" onClick={handleCreateModule}>Create</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowNewModule(false)}>Cancel</button>
+              <button className="btn btn-primary btn-sm" onClick={handleCreateModule}>{t('studyHome.create')}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setShowNewModule(false)}>{t('studyHome.cancel')}</button>
             </div>
           </div>
         )}
@@ -492,15 +500,15 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
           <div className="lecture-list" style={{ padding: '0.5rem', borderTop: '1px solid var(--color-border)' }}>
             <input
               autoFocus
-              placeholder="Lecture title"
+              placeholder={t('legacy.lectureTitle')}
               value={newLectureTitle}
               onChange={(e) => setNewLectureTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreateLecture()}
               style={{ width: '100%', padding: '0.375rem 0.5rem', fontSize: '0.85rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text)', marginBottom: '0.375rem' }}
             />
             <div className="flex gap-1">
-              <button className="btn btn-primary btn-sm" onClick={handleCreateLecture}>Create</button>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowNewLecture(false)}>Cancel</button>
+              <button className="btn btn-primary btn-sm" onClick={handleCreateLecture}>{t('studyHome.create')}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setShowNewLecture(false)}>{t('studyHome.cancel')}</button>
             </div>
           </div>
         )}
@@ -588,14 +596,13 @@ export function StudyKitAppContent(props: { mode: StudyKitAppMode }) {
     }
     return (
       <div className="empty-state">
-        <h2>Welcome to StudyKit</h2>
+        <h2>{t('legacy.welcome')}</h2>
         <p>
-          Create a module and lecture to get started. Upload your lecture slides,
-          then take structured notes beside them.
+          {t('legacy.welcomeBody')}
         </p>
         {modules.length === 0 && (
           <button className="btn btn-primary" onClick={() => setShowNewModule(true)}>
-            Create your first module
+            {t('legacy.firstModule')}
           </button>
         )}
       </div>
@@ -662,6 +669,7 @@ export function LectureView({
   courseId: string;
   sourceBlob?: Blob | null;
 }) {
+  const t = useT();
   const { currentLayout, cornellMode, selectPage, setCurrentPages, setCurrentDocument,
     setActiveLectureTab } = useStore();
   // Notes is the only tab left (the Citations tab went with the old literature hub).
@@ -725,7 +733,7 @@ export function LectureView({
           <div
             className={`note-panel-tab glass-tab ${activeLectureTab === 'notes' ? 'active' : ''}`}
             onClick={() => setActiveLectureTab('notes')}
-          >Notes</div>
+          >{t('legacy.notes')}</div>
         </div>
         {activeLectureTab === 'notes' && (
         <div className="flex gap-1">
@@ -738,12 +746,12 @@ export function LectureView({
                 : 'slide_left_notes_right',
             )}
             title={currentLayout === 'slide_left_notes_right'
-              ? 'Switch to slides on top, notes below'
-              : 'Switch to slides on left, notes on right'}
+              ? t('legacy.layoutStacked')
+              : t('legacy.layoutSide')}
             aria-pressed={currentLayout === 'slide_top_notes_below'}
             style={currentLayout === 'slide_top_notes_below' ? { color: 'var(--color-primary)', fontWeight: 600 } : {}}
           >
-            {currentLayout === 'slide_left_notes_right' ? 'Stacked' : 'Side-by-side'}
+            {currentLayout === 'slide_left_notes_right' ? t('legacy.stacked') : t('legacy.sideBySide')}
           </button>
           )}
           <button
@@ -751,7 +759,7 @@ export function LectureView({
             onClick={() => useStore.getState().setCornellMode(!cornellMode)}
             style={cornellMode ? { color: 'var(--color-primary)', fontWeight: 600 } : {}}
           >
-            Annotation
+            {t('legacy.annotation')}
           </button>
         </div>
         )}
@@ -765,7 +773,7 @@ export function LectureView({
 
   const renderAnnotationPanel = () => (
     <>
-      {/* Resize handle: notes ↔ annotation */}
+      {/* Resize handle: notes and annotation */}
       {cornellMode && <ResizeHandle onResize={handleAnnotationResize} />}
 
       {/* Annotation panel - margin annotations linked to note positions */}
@@ -787,19 +795,19 @@ export function LectureView({
   if (!hasSlides || !doc) {
     const status = doc?.processing_status;
     const message = status === 'failed'
-      ? 'Could not process the slides. The PDF may be corrupt or unreadable — try attaching it again.'
+      ? t('legacy.slidesFailed')
       : status === 'processing' || status === 'pending'
-        ? 'Processing slides… you can keep taking notes.'
+        ? t('legacy.slidesProcessing')
         : canUploadSlides
-          ? 'No slides attached. Take notes now, or attach a PDF to see slides beside them.'
-          : 'No slides attached. This workspace keeps notes only; import slides from the course page in the desktop app.';
+          ? t('legacy.noSlides')
+          : t('legacy.noSlidesLocal');
     return (
       <div className="lecture-notes-only" data-testid="lecture-notes-only">
         <div className="lecture-source-bar" role="status">
           <span className="lecture-source-bar-message">{message}</span>
           {canUploadSlides && status !== 'processing' && status !== 'pending' && (
             <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
-              {uploading ? 'Uploading…' : doc ? 'Attach PDF again' : 'Attach slides (PDF)'}
+              {uploading ? t('legacy.uploading') : doc ? t('legacy.attachAgain') : t('legacy.attach')}
               <input
                 type="file"
                 accept=".pdf,application/pdf"
@@ -848,7 +856,7 @@ export function LectureView({
         />
       </div>
 
-      {/* Resize handle: slide ↔ notes */}
+      {/* Resize handle: slide and notes */}
       <ResizeHandle onResize={handleSlideResize} />
 
       {/* Note panel - continuous per lecture */}

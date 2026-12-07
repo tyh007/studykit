@@ -34,6 +34,7 @@ import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
+import { useT } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import { getDataApi, sourceDocumentsApi, useSupports } from '../../application/dataApi';
 import type { Module, Lecture } from '../../types';
@@ -49,6 +50,7 @@ export interface CourseHomeProps {
 }
 
 export function CourseHome(props: CourseHomeProps): React.ReactElement {
+  const t = useT();
   const deps = useStudyDeps();
   const [course, setCourse] = React.useState<Module | null>(null);
   const [lectures, setLectures] = React.useState<readonly Lecture[]>([]);
@@ -80,7 +82,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       const qs = await deps.repository.listQuestions({ containerId: props.courseId });
       setQuestions(qs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load course.');
+      setError(err instanceof Error ? err.message : t('course.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -125,7 +127,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       props.onOpenLecture({ courseId: props.courseId, lectureId: lecture.id });
       return { id: lecture.id, title: lecture.title };
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : 'Could not create lecture.');
+      setStartError(err instanceof Error ? err.message : t('course.createFailed'));
       return null;
     } finally {
       setCreatingLecture(false);
@@ -141,7 +143,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
   const handleStartBlankNotes = async (): Promise<void> => {
     const today = new Date();
     const stamp = today.toISOString().slice(0, 10);
-    await createBlankLectureAndOpen({ title: `Blank notes · ${stamp}` });
+    await createBlankLectureAndOpen({ title: t('course.blankTitle', { date: stamp }) });
   };
 
   const handleImportClick = async (): Promise<void> => {
@@ -154,14 +156,14 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
         await reload();
         props.onOpenLecture({ courseId: props.courseId, lectureId: result.lecture.id });
       } catch (err) {
-        setStartError(err instanceof Error ? err.message : 'Could not import this PDF.');
+        setStartError(err instanceof Error ? err.message : t('course.importPdfFailed'));
       } finally {
         setCreatingLecture(false);
       }
       return;
     }
     if (!canImportSource) {
-      setStartError('Material import is not available in this workspace yet. Start blank notes now, or use a sync workspace for slide/PDF import.');
+      setStartError(t('course.importUnavailable'));
       return;
     }
     fileInputRef.current?.click();
@@ -176,14 +178,14 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
     setCreatingLecture(true);
     setStartError(null);
     try {
-      const title = file.name.replace(/\.(pdf|pptx?|key)$/i, '').trim() || `Imported · ${new Date().toISOString().slice(0, 10)}`;
+      const title = file.name.replace(/\.(pdf|pptx?|key)$/i, '').trim() || t('course.importedTitle', { date: new Date().toISOString().slice(0, 10) });
       const lecture = await getDataApi().lectures.create({ module_id: props.courseId, title });
       await sourceDocumentsApi.upload(lecture.id, file);
       await reload();
       props.onOpenLecture({ courseId: props.courseId, lectureId: lecture.id });
     } catch (err) {
       await reload();
-      setStartError(err instanceof Error ? err.message : 'Could not import this material.');
+      setStartError(err instanceof Error ? err.message : t('course.importFailed'));
     } finally {
       setCreatingLecture(false);
     }
@@ -191,7 +193,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
 
   return (
     <div className="v04-course-home" data-testid="v04-course-home">
-      {loading && <p className="v04-course-home-empty">Loading…</p>}
+      {loading && <p className="v04-course-home-empty">{t('studyHome.loading')}</p>}
       {error && (
         <Surface level="surface" role="alert" className="v04-course-home-error">
           <p>{error}</p>
@@ -199,7 +201,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       )}
       {!loading && !course && (
         <Surface level="sunken" className="v04-course-home-empty" data-testid="v04-course-home-missing">
-          <p>This course is not available. It may have been deleted or moved.</p>
+          <p>{t('course.missing')}</p>
         </Surface>
       )}
       {course && (
@@ -207,8 +209,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
           <header className="v04-course-home-header">
             <h1>{course.title}</h1>
             <p className="v04-course-home-lede">
-              Resume a lecture, capture the next question, or jump to the open questions
-              from this course.
+              {t('course.lede')}
             </p>
           </header>
 
@@ -222,13 +223,13 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
           {(lectures.length === 0 || showAdd) && (
             <section
               className="v04-course-home-section v04-course-home-start"
-              aria-label="Start this course"
+              aria-label={t('course.start')}
               data-testid="v04-course-home-start"
             >
               <div className="v04-course-home-section-header">
-                <h2>{lectures.length === 0 ? 'Start this course' : 'Add to this course'}</h2>
+                <h2>{lectures.length === 0 ? t('course.start') : t('course.addTo')}</h2>
                 {lectures.length > 0 ? (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdd(false)}>Close</Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdd(false)}>{t('course.close')}</Button>
                 ) : null}
               </div>
               <div className="v04-course-home-start-actions" data-testid="v04-course-home-start-actions">
@@ -237,12 +238,12 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                   onSubmit={handleCreateLecture}
                   data-testid="v04-course-home-new-lecture-form"
                 >
-                  <label htmlFor="v04-new-lecture-title" className="text-meta">New lecture</label>
+                  <label htmlFor="v04-new-lecture-title" className="text-meta">{t('course.newLecture')}</label>
                   <Input
                     id="v04-new-lecture-title"
                     value={newLectureTitle}
                     onChange={(e) => setNewLectureTitle(e.currentTarget.value)}
-                    placeholder="e.g. Lecture 1 — Memory models"
+                    placeholder={t('course.lecturePlaceholder')}
                     disabled={creatingLecture}
                   />
                   <Button
@@ -252,11 +253,11 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                     disabled={creatingLecture || !newLectureTitle.trim()}
                     data-testid="v04-course-home-new-lecture-submit"
                   >
-                    {creatingLecture ? 'Creating…' : 'Create lecture'}
+                    {creatingLecture ? t('studyHome.creating') : t('course.createLecture')}
                   </Button>
                 </form>
                 <div className="v04-course-home-start-action" data-testid="v04-course-home-import-action">
-                  <label className="text-meta">{deps.sourceAssets ? 'Import PDF' : 'Import slides or PDF'}</label>
+                  <label className="text-meta">{deps.sourceAssets ? t('course.importPdf') : t('course.importSlides')}</label>
                   <Button
                     type="button"
                     variant="secondary"
@@ -266,10 +267,10 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                     data-testid="v04-course-home-import-button"
                     aria-describedby={!canImportMaterial ? 'v04-course-home-import-note' : undefined}
                   >
-                    Choose file
+                    {t('course.chooseFile')}
                   </Button>
                   {!canImportMaterial ? (
-                    <small id="v04-course-home-import-note" className="text-muted">Available in a sync workspace; blank notes remain local.</small>
+                    <small id="v04-course-home-import-note" className="text-muted">{t('course.importNote')}</small>
                   ) : null}
                   <input
                     ref={fileInputRef}
@@ -281,7 +282,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                   />
                 </div>
                 <div className="v04-course-home-start-action" data-testid="v04-course-home-blank-action">
-                  <label className="text-meta">Start blank notes</label>
+                  <label className="text-meta">{t('course.blankLabel')}</label>
                   <Button
                     type="button"
                     variant="ghost"
@@ -290,7 +291,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                     disabled={creatingLecture}
                     data-testid="v04-course-home-blank-button"
                   >
-                    Open blank lecture
+                    {t('course.blankButton')}
                   </Button>
                 </div>
               </div>
@@ -302,9 +303,9 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
             </section>
           )}
 
-          <section className="v04-course-home-section" aria-label="Unresolved questions">
+          <section className="v04-course-home-section" aria-label={t('course.unresolved')}>
             <div className="v04-course-home-section-header">
-              <h2>Unresolved questions</h2>
+              <h2>{t('course.unresolved')}</h2>
               <Button
                 type="button"
                 size="sm"
@@ -312,14 +313,13 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                 disabled={unresolved.length === 0}
                 data-testid="v04-course-home-review-button"
               >
-                Open Review ({unresolved.length})
+                {t('studyHome.openReview', { count: unresolved.length })}
               </Button>
             </div>
             {unresolved.length === 0 && (
               <Surface level="sunken" className="v04-course-home-empty" data-testid="v04-course-home-no-questions">
                 <p>
-                  No open questions for this course. As you capture questions in lecture
-                  they will appear here.
+                  {t('course.noQuestions')}
                 </p>
               </Surface>
             )}
@@ -340,7 +340,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                       data-testid="v04-course-home-question"
                     >
                       <span className="v04-course-home-question-body">{q.body}</span>
-                      <Pill tone="neutral">{q.status}</Pill>
+                      <Pill tone="neutral">{t(`course.status.${q.status}`)}</Pill>
                     </button>
                   </li>
                 ))}
@@ -348,18 +348,18 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
             )}
           </section>
 
-          <section className="v04-course-home-section" aria-label="Lectures">
+          <section className="v04-course-home-section" aria-label={t('course.lectures')}>
             <div className="v04-course-home-section-header">
-              <h2>Lectures</h2>
+              <h2>{t('course.lectures')}</h2>
               {lectures.length > 0 && !showAdd ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdd(true)} data-testid="v04-course-home-add-toggle">
-                  Add
+                  {t('course.add')}
                 </Button>
               ) : null}
             </div>
             {lectures.length === 0 && (
               <Surface level="sunken" className="v04-course-home-empty" data-testid="v04-course-home-no-lectures">
-                <p>No lectures yet. Pick one of the three start actions above to add the first one.</p>
+                <p>{t('course.noLectures')}</p>
               </Surface>
             )}
             {lectures.length > 0 && (
@@ -373,7 +373,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
                         onClick={() => props.onOpenLecture({ courseId: props.courseId, lectureId: l.id })}
                         data-testid="v04-course-home-open-lecture"
                       >
-                        <span className="v04-course-home-lecture-title">{index === 0 ? `Resume · ${l.title}` : l.title}</span>
+                        <span className="v04-course-home-lecture-title">{index === 0 ? t('course.resumeLecture', { title: l.title }) : l.title}</span>
                         {l.lecture_date && (
                           <Pill tone="neutral">{l.lecture_date}</Pill>
                         )}

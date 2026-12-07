@@ -3,6 +3,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import katex from 'katex';
 import { WarningIcon } from './ui/Icons';
+import { useT } from '../shared/i18n';
 
 /**
  * Tiptap Equation Node
@@ -77,6 +78,7 @@ export const Equation = Node.create({
 // ===== React Node View =====
 
 function EquationNodeView(props: NodeViewProps) {
+  const t = useT();
   const { node, selected } = props;
   const latex = node.attrs.latex as string;
   const display = node.attrs.display as boolean;
@@ -114,13 +116,13 @@ function EquationNodeView(props: NodeViewProps) {
     >
       {renderError && (
         <div style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-          <WarningIcon size="sm" /> Equation render error: {renderError}
+          <WarningIcon size="sm" /> {t('eq.error', { error: renderError })}
         </div>
       )}
       <div ref={containerRef} />
       {!latex && (
         <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
-          Empty equation. Double-click to edit.
+          {t('eq.empty')}
         </span>
       )}
     </NodeViewWrapper>

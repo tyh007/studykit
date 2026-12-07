@@ -21,6 +21,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
+import { useT } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import { getDataApi } from '../../application/dataApi';
 import type { Module, Lecture } from '../../types';
@@ -41,9 +42,11 @@ interface CourseRow {
 }
 
 export function StudyHome(props: StudyHomeProps): React.ReactElement {
+  const t = useT();
   const deps = useStudyDeps();
   const [courses, setCourses] = React.useState<readonly CourseRow[]>([]);
   const [recentQuestions, setRecentQuestions] = React.useState<readonly StudyQuestion[]>([]);
+  const [lectureTitles, setLectureTitles] = React.useState<ReadonlyMap<string, string>>(new Map());
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [showNewCourse, setShowNewCourse] = React.useState(props.initialAddOpen ?? false);
@@ -64,8 +67,10 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
         const dataApi = getDataApi();
         const mods = await dataApi.modules.list();
         const rows: CourseRow[] = [];
+        const titles = new Map<string, string>();
         for (const m of mods) {
           const lectures: Lecture[] = await dataApi.lectures.list(m.id);
+          for (const l of lectures) titles.set(l.id, l.title);
           const qs = await deps.repository.listQuestions({ containerId: m.id });
           // Pick the most recent lecture (newest
           // `lecture_date` or fallback to the
@@ -86,12 +91,13 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
         }
         if (cancelled) return;
         setCourses(rows);
+        setLectureTitles(titles);
         const allQs = await deps.repository.listQuestions({ status: 'open', limit: 5 });
         if (cancelled) return;
         setRecentQuestions(allQs);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load Study Home.');
+        setError(err instanceof Error ? err.message : t('studyHome.loadFailed'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -135,7 +141,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
       setShowNewCourse(false);
       props.onOpenCourse(course.id);
     } catch (err) {
-      setNewCourseError(err instanceof Error ? err.message : 'Could not create the course.');
+      setNewCourseError(err instanceof Error ? err.message : t('studyHome.createFailed'));
     } finally {
       setCreatingCourse(false);
     }
@@ -144,10 +150,9 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
   return (
     <div className="v04-study-home" data-testid="v04-study-home">
       <header className="v04-study-home-header">
-        <h1>Study</h1>
+        <h1>{t('studyHome.title')}</h1>
         <p className="v04-study-home-lede">
-          Open a course, capture what you notice in lecture, form your own explanation,
-          and ask for feedback when you want a check — not because the system told you to.
+          {t('studyHome.lede')}
         </p>
       </header>
 
@@ -168,9 +173,9 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
           state below carries the single call to action instead of two
           sections repeating "no courses yet". */}
       {(loading || courses.length > 0) && (
-      <section className="v04-study-home-section v04-study-home-resume" aria-label="Resume" data-testid="v04-study-home-resume">
-        <h2>Resume</h2>
-        {loading && <p className="v04-study-home-empty">Loading…</p>}
+      <section className="v04-study-home-section v04-study-home-resume" aria-label={t('studyHome.resume')} data-testid="v04-study-home-resume">
+        <h2>{t('studyHome.resume')}</h2>
+        {loading && <p className="v04-study-home-empty">{t('studyHome.loading')}</p>}
         {!loading && (resumeQuestion || resumeLecture) && (
           <div className="v04-study-home-resume-actions" data-testid="v04-study-home-resume-actions">
             {resumeQuestion && (
@@ -189,7 +194,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                 }
                 data-testid="v04-study-home-resume-question"
               >
-                Continue last question
+                {t('studyHome.continueQuestion')}
               </Button>
             )}
             {resumeLecture && resumeCourseId && (
@@ -206,7 +211,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                 }
                 data-testid="v04-study-home-resume-lecture"
               >
-                Open most recent lecture
+                {t('studyHome.openLecture')}
               </Button>
             )}
             <Button
@@ -217,7 +222,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
               disabled={openReviewCount === 0}
               data-testid="v04-study-home-review-button"
             >
-              Open Review ({openReviewCount})
+              {t('studyHome.openReview', { count: openReviewCount })}
             </Button>
           </div>
         )}
@@ -240,7 +245,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                   <span className="v04-study-home-question-body">{q.body}</span>
                   {q.locator?.lectureId && (
                     <Pill tone="neutral" data-testid="v04-study-home-question-locator">
-                      {q.locator.kind} · {q.locator.lectureId}
+                      {t(`studyHome.locator.${q.locator.kind}`)} · {lectureTitles.get(q.locator.lectureId) ?? t('studyHome.lecture')}
                     </Pill>
                   )}
                 </button>
@@ -251,9 +256,9 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
       </section>
       )}
 
-      <section className="v04-study-home-section" aria-label="Courses" data-testid="v04-study-home-courses">
+      <section className="v04-study-home-section" aria-label={t('studyHome.courses')} data-testid="v04-study-home-courses">
         <div className="v04-study-home-section-header">
-          <h2>Courses</h2>
+          <h2>{t('studyHome.courses')}</h2>
           {!showNewCourse && courses.length > 0 && (
             <Button
               type="button"
@@ -265,7 +270,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
               }}
               data-testid="v04-study-home-new-course"
             >
-              New course
+              {t('studyHome.newCourse')}
             </Button>
           )}
         </div>
@@ -273,17 +278,17 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
           <form
             className="v04-inline-form"
             role="dialog"
-            aria-label="New course"
+            aria-label={t('studyHome.newCourse')}
             onSubmit={handleCreateCourse}
             data-testid="v04-study-home-new-course-form"
           >
-            <label htmlFor="v04-study-home-new-course-title" className="text-meta">Course name</label>
+            <label htmlFor="v04-study-home-new-course-title" className="text-meta">{t('studyHome.courseName')}</label>
             <input
               id="v04-study-home-new-course-title"
               autoFocus
               value={newCourseTitle}
               onChange={(e) => setNewCourseTitle(e.target.value)}
-              placeholder="e.g. Cognitive psychology"
+              placeholder={t('studyHome.coursePlaceholder')}
               disabled={creatingCourse}
             />
             {newCourseError && <p role="alert">{newCourseError}</p>}
@@ -294,7 +299,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                 disabled={!newCourseTitle.trim() || creatingCourse}
                 data-testid="v04-study-home-new-course-submit"
               >
-                {creatingCourse ? 'Creating…' : 'Create'}
+                {creatingCourse ? t('studyHome.creating') : t('studyHome.create')}
               </button>
               <button
                 type="button"
@@ -304,7 +309,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                   setNewCourseError(null);
                 }}
               >
-                Cancel
+                {t('studyHome.cancel')}
               </button>
             </div>
           </form>
@@ -312,7 +317,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
         {courses.length === 0 && !loading && !showNewCourse && (
           <Surface level="sunken" className="v04-study-home-empty" data-testid="v04-study-home-empty-courses">
             <p>
-              No courses yet. A course holds your lectures, notes and the questions you capture.
+              {t('studyHome.empty')}
             </p>
             <Button
               type="button"
@@ -324,7 +329,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
               }}
               data-testid="v04-study-home-new-course"
             >
-              New course
+              {t('studyHome.newCourse')}
             </Button>
           </Surface>
         )}
@@ -344,10 +349,10 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
                     </button>
                     <div className="v04-study-home-course-meta">
                       <Pill tone="neutral">
-                        {row.lectureCount} lecture{row.lectureCount === 1 ? '' : 's'}
+                        {t('studyHome.lectureCount', { count: row.lectureCount })}
                       </Pill>
                       <Pill tone={row.recentQuestionCount > 0 ? 'primary' : 'neutral'}>
-                        {row.recentQuestionCount} question{row.recentQuestionCount === 1 ? '' : 's'}
+                        {t('studyHome.questionCount', { count: row.recentQuestionCount })}
                       </Pill>
                     </div>
                   </div>

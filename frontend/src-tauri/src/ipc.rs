@@ -380,6 +380,10 @@ fn validate_domain_pair(
     }
 }
 
+/// Every namespace `validate_domain_pair` accepts. Reads use the same
+/// list, so a namespace that can be written can always be read back.
+const DOMAIN_NAMESPACES: [&str; 5] = ["study", "research", "canvas", "board", "legacy"];
+
 fn validate_domain_row(row: &DomainRecordRow) -> Result<(), workspace::WorkspaceError> {
     validate_domain_part("namespace", &row.namespace)?;
     validate_domain_part("entity_type", &row.entity_type)?;
@@ -416,10 +420,7 @@ pub async fn read_domain_records_v1(
     namespace: String,
 ) -> Result<Vec<DomainRecordRow>, workspace::WorkspaceError> {
     validate_domain_part("namespace", &namespace)?;
-    if !matches!(
-        namespace.as_str(),
-        "study" | "research" | "canvas" | "legacy"
-    ) {
+    if !DOMAIN_NAMESPACES.contains(&namespace.as_str()) {
         return Err(workspace::WorkspaceError::validation_failed(
             "unsupported domain namespace",
         ));
@@ -774,6 +775,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn every_writable_namespace_can_be_read() {
+        // A namespace missing from the read list made the desktop board
+        // and conversation fail to load ("unsupported domain namespace").
+        for namespace in ["study", "research", "canvas", "board", "legacy"] {
+            assert!(DOMAIN_NAMESPACES.contains(&namespace), "{namespace} must be readable");
+        }
+        assert!(validate_domain_pair("board", "message").is_ok());
+        assert!(!DOMAIN_NAMESPACES.contains(&"other"));
     }
 
     #[test]

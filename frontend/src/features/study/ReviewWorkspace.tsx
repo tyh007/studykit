@@ -32,6 +32,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
+import { useT } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import { markReview } from '../../application/study/studyUseCases';
 import type {
@@ -59,6 +60,7 @@ type Reveal =
   | { kind: 'revealed'; recall: string };
 
 export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement {
+  const t = useT();
   const deps = useStudyDeps();
   const [questions, setQuestions] = React.useState<readonly StudyQuestion[]>([]);
   const [attempts, setAttempts] = React.useState<Record<string, readonly StudyAttempt[]>>({});
@@ -146,10 +148,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
   return (
     <div className="v04-review-workspace" data-testid="v04-review-workspace">
       <header className="v04-review-workspace-header">
-        <h1>Review</h1>
+        <h1>{t('review.title')}</h1>
         <p className="v04-review-workspace-lede">
-          Recall first, then reveal. Mark each question as you go. There is no
-          streak and no required count — exit whenever you want.
+          {t('review.lede')}
         </p>
         <Button
           type="button"
@@ -157,20 +158,20 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
           onClick={props.onExit}
           data-testid="v04-review-exit"
         >
-          Exit review
+          {t('review.exit')}
         </Button>
       </header>
 
-      {loading && <p className="v04-review-workspace-status">Loading…</p>}
+      {loading && <p className="v04-review-workspace-status">{t('studyHome.loading')}</p>}
       {!loading && questions.length === 0 && (
         <Surface level="sunken" className="v04-review-workspace-empty" data-testid="v04-review-empty">
-          <p>No open questions. Capture a question in a lecture to start a review queue.</p>
+          <p>{t('review.empty')}</p>
         </Surface>
       )}
 
       {questions.length > 0 && (
         <div className="v04-review-workspace-layout">
-          <aside className="v04-review-workspace-queue" aria-label="Question queue">
+          <aside className="v04-review-workspace-queue" aria-label={t('review.queue')}>
             <ul data-testid="v04-review-queue">
               {questions.map((q) => (
                 <li key={q.id}>
@@ -181,14 +182,14 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                     data-testid="v04-review-queue-item"
                   >
                     <span className="v04-review-queue-body">{q.body}</span>
-                    <Pill tone={q.review === 'unreviewed' ? 'neutral' : 'primary'}>{q.review}</Pill>
+                    <Pill tone={q.review === 'unreviewed' ? 'neutral' : 'primary'}>{t(`review.state.${q.review}`)}</Pill>
                   </button>
                 </li>
               ))}
             </ul>
           </aside>
 
-          <section className="v04-review-workspace-card" aria-label="Active question">
+          <section className="v04-review-workspace-card" aria-label={t('review.active')}>
             {current ? (
               <Surface level="surface" data-testid="v04-review-card">
                 <header className="v04-review-card-header">
@@ -196,17 +197,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                   <div className="v04-review-card-meta">
                     {current.locator && (
                       <Pill tone={isCompleteSourceLocator(current.locator) ? 'primary' : 'neutral'}>
-                        {current.locator.kind} {current.locator.lectureId}
+                        {t(`studyHome.locator.${current.locator.kind}`)}
                       </Pill>
                     )}
-                    <Pill tone="neutral">{current.status}</Pill>
+                    <Pill tone="neutral">{t(`course.status.${current.status}`)}</Pill>
                   </div>
                 </header>
 
                 {reveal.kind === 'hidden' && (
                   <div className="v04-review-card-recall" data-testid="v04-review-recall">
                     <label className="v04-review-card-label">
-                      Recall (your own answer)
+                      {t('review.recall')}
                       <textarea
                         className="v04-review-card-textarea"
                         value={recallText}
@@ -221,7 +222,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         onClick={() => setReveal({ kind: 'recalling' })}
                         data-testid="v04-review-recall-button"
                       >
-                        Save recall & reveal
+                        {t('review.saveReveal')}
                       </Button>
                       <Button
                         type="button"
@@ -229,7 +230,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         onClick={handleReveal}
                         data-testid="v04-review-reveal-button"
                       >
-                        Reveal
+                        {t('review.reveal')}
                       </Button>
                     </div>
                   </div>
@@ -239,7 +240,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                   <div className="v04-review-card-revealed" data-testid="v04-review-revealed">
                     {currentAttempts.length > 0 && (
                       <div className="v04-review-card-attempts">
-                        <h3>Your attempt</h3>
+                        <h3>{t('review.attempt')}</h3>
                         {currentAttempts.map((a) => (
                           <p key={a.id} className="v04-review-card-attempt">{a.body}</p>
                         ))}
@@ -247,14 +248,14 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                     )}
                     {currentFeedback.length > 0 && (
                       <div className="v04-review-card-feedback">
-                        <h3>Feedback</h3>
+                        <h3>{t('review.feedback')}</h3>
                         {currentFeedback.map((f) => (
                           <Surface key={f.id} level="sunken" className="v04-review-card-feedback-item">
                             <header className="v04-review-card-feedback-header">
                               <Pill tone={f.authorType === 'ai' ? 'primary' : 'neutral'}>
-                                {f.authorType === 'ai' ? 'AI' : 'You'}
+                                {f.authorType === 'ai' ? t('review.byAi') : t('review.byYou')}
                               </Pill>
-                              <Pill tone="neutral">{f.provenance.provider}</Pill>
+                              <Pill tone="neutral">{t(`review.provider.${f.provenance.provider}`)}</Pill>
                             </header>
                             <p>{f.body}</p>
                           </Surface>
@@ -263,7 +264,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                     )}
                     {currentAttempts.length === 0 && currentFeedback.length === 0 && (
                       <p className="v04-review-card-empty">
-                        You have not written an attempt or feedback for this question.
+                        {t('review.nothing')}
                       </p>
                     )}
                     {current.locator && isCompleteSourceLocator(current.locator) && (
@@ -279,7 +280,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         }
                         data-testid="v04-review-open-lecture"
                       >
-                        Open source
+                        {t('review.openSource')}
                       </Button>
                     )}
                     <div className="v04-review-card-mark">
@@ -288,7 +289,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         onClick={() => handleMark('understood')}
                         data-testid="v04-review-mark-understood"
                       >
-                        Understood
+                        {t('review.understood')}
                       </Button>
                       <Button
                         type="button"
@@ -296,7 +297,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         onClick={() => handleMark('uncertain')}
                         data-testid="v04-review-mark-uncertain"
                       >
-                        Uncertain
+                        {t('review.uncertain')}
                       </Button>
                       <Button
                         type="button"
@@ -304,7 +305,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         onClick={() => handleMark('review-later')}
                         data-testid="v04-review-mark-later"
                       >
-                        Review later
+                        {t('review.later')}
                       </Button>
                     </div>
                   </div>
@@ -312,7 +313,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
               </Surface>
             ) : (
               <Surface level="sunken" data-testid="v04-review-no-active">
-                <p>All questions reviewed. Capture a new one in a lecture to keep going.</p>
+                <p>{t('review.done')}</p>
               </Surface>
             )}
           </section>

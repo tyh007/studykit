@@ -45,6 +45,7 @@ import { useStudyDeps } from './studyContext';
 import type { ContainerRef } from '../../domain/workspace';
 import type { SourceLocator } from '../../domain/study';
 import { nowIso } from '../../domain/study';
+import { useT } from '../../shared/i18n';
 
 export interface LectureFocusAdapterProps {
   readonly courseId: string;
@@ -110,6 +111,7 @@ function useActiveSelection(): SelectionState {
 }
 
 export function LectureFocusAdapter(props: LectureFocusAdapterProps): React.ReactElement | null {
+  const t = useT();
   const deps = useStudyDeps();
   const [open, setOpen] = React.useState(false);
   const sel = useActiveSelection();
@@ -152,7 +154,7 @@ export function LectureFocusAdapter(props: LectureFocusAdapterProps): React.Reac
           onClick={() => setOpen(true)}
           data-testid="v04-lecture-focus-open-understand"
         >
-          Capture / Understand
+          {t('lecture.understand')}
         </button>
       </div>
       {open && (
