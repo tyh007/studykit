@@ -5,7 +5,6 @@ import { initSyncDetection } from './lib/sync';
 import App from './App';
 import { configureFeatureFlagRuntimeDefaults, DESKTOP_DEFAULT_FLAGS } from './app/feature-flags';
 import { DesktopWorkspaceProvider } from './app/v04/desktopWorkspaceContext';
-import { isDesktopRuntime } from './platforms/runtime';
 import {
   ThemeProvider,
   createLocalStorageThemeStorage,
@@ -20,13 +19,11 @@ import {
 } from './shared/i18n';
 import './index.css';
 
-// The Web rollout remains opt-in, while the desktop Alpha opens
-// directly into the local-first product with the v0.5 Research
-// workbench (rollout plan, stage A). Collaboration and its remote
-// gateway remain opt-in.
-if (isDesktopRuntime()) {
-  configureFeatureFlagRuntimeDefaults(DESKTOP_DEFAULT_FLAGS);
-}
+// The web and the desktop app open the same interface: the v0.6 board,
+// Research and Study (decided 2026-12-07; before that the web kept the
+// v0.3 interface unless a browser opted in). Collaboration and its
+// remote gateway remain opt-in. A browser's own override still wins.
+configureFeatureFlagRuntimeDefaults(DESKTOP_DEFAULT_FLAGS);
 
 // Initialize sync/offline detection
 initSyncDetection();

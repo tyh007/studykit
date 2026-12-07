@@ -84,10 +84,10 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlagId, boolean>> = O
 });
 
 /**
- * The interface the desktop app opens with (and that the web notice
- * switches a browser to): the v0.4 shell with every slice, plus the v0.5
- * Research workbench (rollout stage A, 2026-12). Collaboration and its
- * remote gateway stay opt-in until two-person testing passes.
+ * The interface both the desktop app and the web open with (the web
+ * since 2026-12-07): the shell with every slice and the Research
+ * workbench. Collaboration and its remote gateway stay opt-in until
+ * two-person testing passes.
  */
 export const DESKTOP_DEFAULT_FLAGS: Readonly<Partial<Record<FeatureFlagId, boolean>>> = Object.freeze({
   v04Shell: true,
