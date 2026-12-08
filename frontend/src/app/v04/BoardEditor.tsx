@@ -17,6 +17,7 @@ import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps } from 
 import { openCapsule } from '../../features/ai/ui/openCapsule';
 import { useResearchDeps } from '../../features/research/researchContext';
 import { movePoint } from '../../application/research/argument';
+import { createClaim } from '../../application/research/researchUseCases';
 import { RelateError, relateExcerptToPoint, undoRelate, unrelate } from '../../application/research/relateExcerpt';
 import type { BoardRelateOutcome, BoardRelationKind } from '../../features/board/content';
 import { migrateToBoard } from '../../application/board/migrateToBoard';
@@ -96,6 +97,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         }
       },
       unrelate: (relationId: string) => unrelate(research.repository, relationId),
+      makePoint: async (title: string) => (await createClaim(research.repository, { projectId, title, body: '' })).id,
       exportProject: async () => {
         const board = latest.current.boardRepository;
         if (!board) throw new Error('board storage is not ready');

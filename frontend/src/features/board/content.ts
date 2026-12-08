@@ -323,6 +323,11 @@ export interface BoardActions {
    * Without it, lines between excerpts and points stay visual.
    */
   readonly relate?: (excerptId: string, pointId: string, relation: BoardRelationKind) => Promise<BoardRelateOutcome>;
+  /**
+   * Make a point from a card's words (plan §3.1 "升级为观点"); returns its id.
+   * Without it, written cards stay cards.
+   */
+  readonly makePoint?: (title: string) => Promise<string>;
   /** Remove a relation (the excerpt stays verified). */
   readonly unrelate?: (relationId: string) => Promise<void>;
   /** Save everything in the project as one JSON file (plan §7.0). */

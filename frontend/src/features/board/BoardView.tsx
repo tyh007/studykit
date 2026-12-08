@@ -40,7 +40,10 @@ import {
   disconnect,
   editFreeCardText,
   moveItems,
+  recordsToRemove,
   removeItems,
+  replaceFreeCard,
+  restoreRecords,
   resizeItem,
   setViewport,
   setLens,
@@ -94,8 +97,8 @@ import {
 import { pairKey, relationIdOfLine, relationLineId, relationPair, relationsByPair, type RelationPair } from './relations';
 import { RELATION_LABEL, RelationChooser, RelationNotice } from './RelationChooser';
 import { BoardGapsPanel, GAP_LABEL } from './BoardGapsPanel';
-import { boardGaps } from './gaps';
-import { decisionRef, disagreementRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
+import { boardGaps, isQuestionText } from './gaps';
+import { decisionRef, disagreementRef, freeRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
 import { aloneZoneAt, ALONE_ZONE_SIZE, hideUnrevealed, isUnrevealed, revealZone, startAloneZone, type ZoneTallies } from '../../application/board/aloneZones';
 import { describeBoardCards, lastSnapshot, momentNow, takeSnapshot, type DescribeCard } from '../../application/board/snapshots';
 import { addAgendaCard, agendaCardHeight, agendaText, AGENDA_CARD_SIZE, buildMeetingAgenda, type AgendaSectionKind } from '../../application/board/meetingAgenda';
@@ -216,6 +219,11 @@ const FALLBACK_SIZE: Size = { width: 1000, height: 700 };
 const SHORTCUT_FIT = '⇧1';
 const SHORTCUT_ZOOM_RESET = '⌘0';
 const SHORTCUT_GROUP = 'G';
+/** How many steps ⌘Z can take back. */
+const UNDO_LIMIT = 50;
+
+/** A relation being chosen. With `freeCardId`, the point is still a written card, made a point when the relation is picked. */
+type Choosing = RelationPair & { readonly freeCardId?: string };
 
 type Gesture =
   | { kind: 'pan'; pointerId: number; last: Point }
@@ -375,7 +383,7 @@ function BoardSurface({
   const relationsById = React.useMemo(() => new Map(relations.map((r) => [r.id, r])), [relations]);
   const relationsPerPair = React.useMemo(() => relationsByPair(relations), [relations]);
   /** An excerpt and a point just linked, waiting for "supports / contradicts / qualifies". */
-  const [choosing, setChoosing] = React.useState<RelationPair | null>(null);
+  const [choosing, setChoosing] = React.useState<Choosing | null>(null);
   const [relating, setRelating] = React.useState(false);
   /** "Linked as support · Undo". */
   const [notice, setNotice] = React.useState<{ readonly text: string; readonly undo?: () => void } | null>(null);
@@ -425,7 +433,7 @@ function BoardSurface({
     if (
       choosing &&
       (!itemsById.has(itemIdFor(container, knowledgeRef(choosing.excerptId, 'evidence'))) ||
-        !itemsById.has(itemIdFor(container, knowledgeRef(choosing.pointId, 'claim'))))
+        !itemsById.has(itemIdFor(container, choosing.freeCardId ? freeRef(choosing.freeCardId) : knowledgeRef(choosing.pointId, 'claim'))))
     ) {
       setChoosing(null);
     }
@@ -601,6 +609,40 @@ function BoardSurface({
     if (announce && next.size > 0) setAnnouncement(t('board.announce.selected', { count: next.size }));
   }, [t]);
 
+  // ---- Undo (⌘Z): your own steps on this board, latest first (plan risk table, "撤销与数据") ----
+
+  const undoSteps = React.useRef<(() => Promise<unknown>)[]>([]);
+  const remember = React.useCallback((undo: () => Promise<unknown>) => {
+    undoSteps.current.push(undo);
+    if (undoSteps.current.length > UNDO_LIMIT) undoSteps.current.shift();
+  }, []);
+  const undoLast = React.useCallback(() => {
+    const step = undoSteps.current.pop();
+    if (!step) {
+      setNotice({ text: t('board.undo.nothing') });
+      return;
+    }
+    setNotice(null);
+    void run(step()).then(() => setAnnouncement(t('board.undo.done')));
+  }, [run, t]);
+  /** Take cards off, remembering what went so ⌘Z can put it back. */
+  const removeRemembered = React.useCallback((ids: readonly string[]) => {
+    const gone = recordsToRemove(stateRef.current, ids);
+    return run(removeItems(deps, container, ids)).then(() => {
+      if (gone.items.length > 0) remember(() => restoreRecords(deps, container, gone));
+    });
+  }, [run, deps, container, remember]);
+  /** Move cards, remembering where they were. */
+  const moveRemembered = React.useCallback((moves: readonly { itemId: string; x: number; y: number }[]) => {
+    const back = moves.flatMap((m) => {
+      const item = stateRef.current.items.find((i) => i.id === m.itemId);
+      return item ? [{ itemId: m.itemId, x: item.x, y: item.y }] : [];
+    });
+    return run(moveItems(deps, container, moves)).then(() => {
+      if (back.length > 0) remember(() => moveItems(deps, container, back));
+    });
+  }, [run, deps, container, remember]);
+
   // ---- Commands (shared by pointer, keyboard and buttons) ----------------------------
 
   // Text typed between asking for a card and its editor appearing goes
@@ -621,11 +663,12 @@ function BoardSurface({
     typedAhead.current = null;
     if (!created) return;
     freshCards.current.add(created.card.id);
+    remember(() => removeItems(deps, container, [created.item.id]));
     if (early) onTextChange(created.card.id, early);
     select([created.item.id], false);
     setEditingId(created.item.id);
     setAnnouncement(t('board.announce.added'));
-  }, [deps, container, run, select, t, onTextChange]);
+  }, [deps, container, run, select, t, onTextChange, remember]);
 
   const createCardInView = React.useCallback(() => {
     const s = sizeRef.current;
@@ -661,6 +704,7 @@ function BoardSurface({
     }
     const item = await run(placeObject(deps, container, ref, { x, y, ...size }));
     if (!item) return;
+    remember(() => removeItems(deps, container, [item.id]));
     // An excerpt placed beside its source card gets a line back to it.
     if (ref.kind === 'knowledge' && ref.objectKind === 'evidence') {
       const workId = content.excerptsById.get(ref.id)?.workId;
@@ -672,7 +716,7 @@ function BoardSurface({
     // Stepping aside can take it out of view (or under the toolbar): bring it back.
     reveal(item);
     setAnnouncement(t('board.announce.placed'));
-  }, [showRef, index, run, deps, container, select, reveal, t, content.excerptsById, itemsById, coveredLeft]);
+  }, [showRef, index, run, deps, container, select, reveal, t, content.excerptsById, itemsById, coveredLeft, remember]);
 
   /** Open a source card for reading, at `page`, at 100% and in view. */
   const startReading = React.useCallback((itemId: string, page = 1) => {
@@ -774,6 +818,15 @@ function BoardSurface({
   }, [startReading, container, openSource]);
 
   const relate = actions.relate;
+  const makePoint = actions.makePoint;
+  /** A written card that can become a point (not a question, a marked card or one still written alone): its free card id. */
+  const pointable = React.useCallback((item: BoardItem | undefined): string | null => {
+    if (!makePoint || item?.ref.kind !== 'free') return null;
+    const card = freeById.get(item.ref.id);
+    if (!card || card.mark || card.aloneIn) return null;
+    const text = readText(card.text).trim();
+    return text && !isQuestionText(text) ? card.id : null;
+  }, [makePoint, freeById]);
   const unrelateAction = actions.unrelate;
   const linkCards = React.useCallback((fromId: string, toId: string) => {
     const from = itemsById.get(fromId);
@@ -795,10 +848,43 @@ function BoardSurface({
       setAnnouncement(t('board.relation.ask'));
       return;
     }
+    // An excerpt and a written card: the card becomes a point once the relation is picked (plan §3.1).
+    const excerpt = [from, to].find((i) => i.ref.kind === 'knowledge' && i.ref.objectKind === 'evidence');
+    const written = excerpt && pointable([from, to].find((i) => i !== excerpt)!);
+    if (relate && excerpt && written) {
+      setSelection(new Set());
+      setSelectedGroup(null);
+      setSelectedLink(null);
+      setChoosing({ excerptId: excerpt.ref.id, pointId: '', freeCardId: written });
+      setAnnouncement(t('board.relation.askCard'));
+      return;
+    }
+    const had = new Set(stateRef.current.links.map((l) => l.id));
     void run(connect(deps, container, { from: from.ref, to: to.ref })).then((link) => {
-      if (link) setAnnouncement(t('board.announce.linked'));
+      if (!link) return;
+      if (!had.has(link.id)) remember(() => disconnect(deps, container, link.id));
+      setAnnouncement(t('board.announce.linked'));
     });
-  }, [itemsById, deps, container, run, t, relate, relationsPerPair]);
+  }, [itemsById, deps, container, run, t, relate, relationsPerPair, pointable, remember]);
+
+  /** Turn a written card into a point in its place; returns the point's id. */
+  const makePointOf = React.useCallback(async (freeCardId: string): Promise<string> => {
+    const card = freeById.get(freeCardId);
+    if (!makePoint || !card) throw new Error('This card cannot become a point');
+    const pointId = await makePoint(readText(card.text).trim());
+    await replaceFreeCard(deps, container, { freeCardId, ref: knowledgeRef(pointId, 'claim') });
+    return pointId;
+  }, [makePoint, freeById, deps, container]);
+
+  const upgradeToPoint = React.useCallback(async () => {
+    const only = selection.size === 1 ? itemsById.get([...selection][0]!) : undefined;
+    const freeCardId = only && pointable(only);
+    if (!freeCardId) return;
+    const pointId = await run(makePointOf(freeCardId));
+    if (!pointId) return;
+    setSelection(new Set([itemIdFor(container, knowledgeRef(pointId, 'claim'))]));
+    setAnnouncement(t('board.point.made'));
+  }, [selection, itemsById, pointable, run, makePointOf, container, t]);
 
   const selectedRelation = React.useMemo(() => {
     const id = relationIdOfLine(selectedLink);
@@ -817,34 +903,40 @@ function BoardSurface({
   const pickRelation = React.useCallback(async (kind: BoardRelationKind) => {
     if (!relate) return;
     const before = selectedRelation;
-    const pair: RelationPair | null = choosing ?? (before ? { excerptId: before.excerptId, pointId: before.pointId } : null);
+    let pair: RelationPair | null = choosing ?? (before ? { excerptId: before.excerptId, pointId: before.pointId } : null);
     if (!pair) return;
     if (before && before.relation === kind) {
       closeChooser();
       return;
     }
+    const fromCard = choosing?.freeCardId;
     setRelating(true);
     try {
+      if (fromCard) pair = { excerptId: pair.excerptId, pointId: await makePointOf(fromCard) };
+      const made = pair;
       if (before) await unrelateAction?.(before.id);
-      const out = await relate(pair.excerptId, pair.pointId, kind);
+      const out = await relate(made.excerptId, made.pointId, kind);
       if (!out.ok) {
         // A change that could not be made leaves the old relation in place.
-        if (before) await relate(pair.excerptId, pair.pointId, before.relation);
+        if (before) await relate(made.excerptId, made.pointId, before.relation);
         setFailure(t(RELATE_PROBLEM[out.problem]));
         return;
       }
       setFailure(null);
-      const text = t(before ? 'board.relation.changed' : 'board.relation.made', { relation: t(RELATION_LABEL[kind]) });
+      const text = t(before ? 'board.relation.changed' : fromCard ? 'board.relation.madePoint' : 'board.relation.made', { relation: t(RELATION_LABEL[kind]) });
       setAnnouncement(text);
+      const takeBack = () =>
+        out.undo().then(async () => {
+          if (before) await relate(made.excerptId, made.pointId, before.relation);
+        });
+      remember(takeBack);
       setNotice({
         text,
         undo: () => {
           setNotice(null);
-          void run(
-            out.undo().then(async () => {
-              if (before) await relate(pair.excerptId, pair.pointId, before.relation);
-            }),
-          ).then(() => setAnnouncement(t('board.relation.undone')));
+          // Taken back here: ⌘Z should not take it back a second time.
+          undoSteps.current = undoSteps.current.filter((step) => step !== takeBack);
+          void run(takeBack()).then(() => setAnnouncement(t('board.relation.undone')));
         },
       });
       setChoosing(null);
@@ -855,7 +947,7 @@ function BoardSurface({
     } finally {
       setRelating(false);
     }
-  }, [relate, unrelateAction, selectedRelation, choosing, closeChooser, run, t]);
+  }, [relate, unrelateAction, selectedRelation, choosing, closeChooser, run, t, makePointOf, remember]);
 
   const dismissNotice = React.useCallback(() => setNotice(null), []);
 
@@ -865,20 +957,20 @@ function BoardSurface({
     void run(unrelateAction(rel.id)).then(() => {
       const text = t('board.relation.removed', { relation: t(RELATION_LABEL[rel.relation]) });
       setAnnouncement(text);
+      if (!relate) return setNotice({ text });
+      const takeBack = () => relate(rel.excerptId, rel.pointId, rel.relation);
+      remember(takeBack);
       setNotice({
         text,
-        ...(relate
-          ? {
-              undo: () => {
-                setNotice(null);
-                void run(relate(rel.excerptId, rel.pointId, rel.relation)).then(() => setAnnouncement(t('board.relation.undone')));
-              },
-            }
-          : {}),
+        undo: () => {
+          setNotice(null);
+          undoSteps.current = undoSteps.current.filter((step) => step !== takeBack);
+          void run(takeBack()).then(() => setAnnouncement(t('board.relation.undone')));
+        },
       });
     });
     rootRef.current?.focus({ preventScroll: true });
-  }, [unrelateAction, relate, run, t]);
+  }, [unrelateAction, relate, run, t, remember]);
 
   const removeSelected = React.useCallback(() => {
     if (selectedGroup) {
@@ -897,7 +989,11 @@ function BoardSurface({
       return;
     }
     if (selectedLink) {
-      void run(disconnect(deps, container, selectedLink)).then(() => setAnnouncement(t('board.announce.unlinked')));
+      const line = stateRef.current.links.find((l) => l.id === selectedLink);
+      void run(disconnect(deps, container, selectedLink)).then(() => {
+        if (line) remember(() => restoreRecords(deps, container, { items: [], freeCards: [], links: [line] }));
+        setAnnouncement(t('board.announce.unlinked'));
+      });
       setSelectedLink(null);
       return;
     }
@@ -907,9 +1003,9 @@ function BoardSurface({
       const item = itemsById.get(id);
       if (item?.ref.kind === 'free') pendingText.current.delete(item.ref.id);
     }
-    void run(removeItems(deps, container, ids)).then(() => setAnnouncement(t('board.announce.removed', { count: ids.length })));
+    void removeRemembered(ids).then(() => setAnnouncement(t('board.announce.removed', { count: ids.length })));
     setSelection(new Set());
-  }, [selectedGroup, selectedLink, selectedRelation, removeRelation, selection, itemsById, deps, container, run, t]);
+  }, [selectedGroup, selectedLink, selectedRelation, removeRelation, selection, itemsById, deps, container, run, t, remember, removeRemembered]);
 
   // Key presses can come faster than moves land: each nudge starts from
   // where the previous one put the card, not from the last stored state.
@@ -1367,7 +1463,7 @@ function BoardSurface({
           return item ? [{ itemId: id, x: item.x + offset.dx, y: item.y + offset.dy }] : [];
         });
         void (async () => {
-          await run(moveItems(deps, container, moves));
+          await moveRemembered(moves);
           await run(bringToFront(deps, container, g.pressed));
           done();
         })();
@@ -1376,7 +1472,11 @@ function BoardSurface({
       case 'resize': {
         const s = preview.size;
         if (!s) return done();
-        void run(resizeItem(deps, container, s.id, { w: s.w, h: s.h })).then(done);
+        const was = itemsById.get(s.id);
+        void run(resizeItem(deps, container, s.id, { w: s.w, h: s.h })).then(() => {
+          if (was) remember(() => resizeItem(deps, container, s.id, { w: was.w, h: was.h }));
+          done();
+        });
         return;
       }
       case 'link': {
@@ -1678,6 +1778,9 @@ function BoardSurface({
     items.push(command('group', 'group', t(selection.size > 0 ? 'board.group.wrap' : 'board.group.new'), () => void createGroup(), SHORTCUT_GROUP));
     if (writeFromPoints && selectedPoints.length > 0) items.push(command('write-up', 'pen', t('board.output.writeUp', { count: selectedPoints.length }), () => void writeUp()));
     if (actions.group) items.push(command('alone-zone', 'pen', t('board.alone.start'), () => void startZone()));
+    if (selection.size === 1 && pointable(itemsById.get([...selection][0]!))) {
+      items.push(command('make-point', 'pen', t('board.point.make'), () => void upgradeToPoint()));
+    }
     if (disagreementOps?.canManage && selection.size === 1) {
       const only = itemsById.get([...selection][0]!);
       if (only && (only.ref.kind === 'free' || (only.ref.kind === 'knowledge' && only.ref.objectKind === 'claim'))) {
@@ -1719,7 +1822,7 @@ function BoardSurface({
             },
           },
     );
-  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, actions.places, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length]);
+  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, actions.places, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length, selection, pointable, upgradeToPoint]);
 
   // ---- Outline lens ------------------------------------------------------------------------
 
@@ -1818,6 +1921,11 @@ function BoardSurface({
     if (mod && e.key === '-') return void (e.preventDefault(), zoomBy(1 / ZOOM_STEP));
     if (mod && e.key === '0') return void (e.preventDefault(), resetZoom());
     if (e.shiftKey && (e.key === '!' || e.code === 'Digit1')) return void (e.preventDefault(), fitAll());
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undoLast();
+      return;
+    }
     if (mod && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       select(state.items.map((i) => i.id));
@@ -1975,9 +2083,9 @@ function BoardSurface({
     return intersects(bounds, view) || group.id === renamingGroup ? [{ group, bounds }] : [];
   });
 
-  const pairEnds = (pair: RelationPair) => {
+  const pairEnds = (pair: Choosing) => {
     const a = itemsById.get(itemIdFor(container, knowledgeRef(pair.excerptId, 'evidence')));
-    const b = itemsById.get(itemIdFor(container, knowledgeRef(pair.pointId, 'claim')));
+    const b = itemsById.get(itemIdFor(container, pair.freeCardId ? freeRef(pair.freeCardId) : knowledgeRef(pair.pointId, 'claim')));
     if (!a || !b) return null;
     const ra = shownBounds(a);
     const rb = shownBounds(b);
@@ -2006,7 +2114,7 @@ function BoardSurface({
     return [{ link, p1, p2 }];
   });
 
-  const chooserPair: RelationPair | null = choosing ?? (selectedRelation && lens !== 'outline' ? selectedRelation : null);
+  const chooserPair: Choosing | null = choosing ?? (selectedRelation && lens !== 'outline' ? selectedRelation : null);
   const chooserEnds = chooserPair ? pairEnds(chooserPair) : null;
   const chooserAt = chooserEnds
     ? boardToScreen(viewport, { x: (chooserEnds.p1.x + chooserEnds.p2.x) / 2, y: (chooserEnds.p1.y + chooserEnds.p2.y) / 2 })
@@ -2398,12 +2506,13 @@ function BoardSurface({
 
       {chooserPair && chooserAt && (
         <RelationChooser
-          key={choosing ? `new:${pairKey(choosing)}` : `rel:${selectedRelation?.id}`}
+          key={choosing ? `new:${pairKey(choosing)}:${choosing.freeCardId ?? ''}` : `rel:${selectedRelation?.id}`}
           x={chooserAt.x}
           y={chooserAt.y}
           above={chooserAt.y > size.height / 2}
           busy={relating}
           {...(!choosing && selectedRelation ? { current: selectedRelation.relation } : {})}
+          {...(choosing?.freeCardId ? { question: t('board.relation.askCard'), note: t('board.relation.becomesPoint') } : {})}
           onPick={(kind) => void pickRelation(kind)}
           onCancel={closeChooser}
           {...(!choosing && selectedRelation && unrelateAction ? { onRemove: () => removeRelation(selectedRelation) } : {})}

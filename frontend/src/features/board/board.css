@@ -259,6 +259,13 @@
   font-weight: 600;
 }
 
+.board-relation__note {
+  margin: -4px 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  max-width: 28ch;
+}
+
 .board-relation__options {
   display: flex;
   gap: 6px;

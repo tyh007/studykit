@@ -21,6 +21,7 @@ import {
   openBoard,
   placeObject,
   removeItems,
+  replaceFreeCard,
   setLens,
   setViewport,
   type BoardDeps,
@@ -201,5 +202,22 @@ describe('board use cases', () => {
       const item = (id: string, x: number, y: number) => ({ id, x, y, w: 100, h: 100 }) as Parameters<typeof itemsInside>[1][number];
       expect(itemsInside({ x: 0, y: 0, w: 200, h: 200 }, [item('a', 120, 120), item('b', 160, 0)])).toEqual(['a']);
     });
+  });
+
+  it('a written card becomes a point in its place; its lines move over to the point', async () => {
+    const { deps, repository } = setup();
+    const { card } = await addFreeCard(deps, P, { x: 40, y: 60, text: 'Naps help memory' });
+    const { card: other } = await addFreeCard(deps, P, { x: 400, y: 60, text: 'Why?' });
+    const point = knowledgeRef('c1', 'claim');
+    await placeObject(deps, P, knowledgeRef('e1', 'evidence'), { x: 0, y: 300 });
+    await connect(deps, P, { from: freeRef(card.id), to: freeRef(other.id) });
+    await connect(deps, P, { from: knowledgeRef('e1', 'evidence'), to: freeRef(card.id) });
+
+    const item = await replaceFreeCard(deps, P, { freeCardId: card.id, ref: point });
+    expect(item).toMatchObject({ id: itemIdFor(P, point), x: 40, y: 60, w: 240, h: 120 });
+    const state = await repository.load(P);
+    expect(state.freeCards.map((c) => c.id)).toEqual([other.id]);
+    expect(state.items.some((i) => i.id === itemIdFor(P, freeRef(card.id)))).toBe(false);
+    expect(state.links.map((l) => [l.from.id, l.to.id])).toEqual([['c1', other.id], ['e1', 'c1']]);
   });
 });

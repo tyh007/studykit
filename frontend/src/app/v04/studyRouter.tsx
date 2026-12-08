@@ -49,9 +49,26 @@ function openLecture(courseId: string, lectureId: string, questionId?: string): 
   );
 }
 
+/**
+ * A lecture's address opened directly (a reload, a link): the lecture
+ * view still reads its selection from the v0.3 store, so set it from the
+ * address. Before, a reload showed the "welcome" page instead.
+ */
+export function useLectureFromLocation(location: ReturnType<typeof useLocation>): void {
+  const courseId = location.mode === 'study' && location.surface === 'lecture' ? location.container?.id ?? null : null;
+  const lectureId = courseId ? location.surfaceId ?? null : null;
+  React.useEffect(() => {
+    if (!courseId || !lectureId) return;
+    const store = useStore.getState();
+    if (store.selectedModuleId !== courseId) store.selectModule(courseId);
+    if (useStore.getState().selectedLectureId !== lectureId) useStore.getState().selectLecture(lectureId);
+  }, [courseId, lectureId]);
+}
+
 export function StudyRouter(): React.ReactElement | null {
   const flagOn = isFeatureEnabled('v04Study');
   const location = useLocation();
+  useLectureFromLocation(location);
   if (!flagOn) return null;
   if (location.mode !== 'study') return null;
 

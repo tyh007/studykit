@@ -301,6 +301,93 @@ export async function disconnect(deps: BoardDeps, container: EntityContainer, li
   });
 }
 
+/** Records taken off the board, kept so the step can be taken back (⌘Z). */
+export interface RemovedRecords {
+  readonly items: readonly BoardItem[];
+  readonly freeCards: readonly FreeCard[];
+  readonly links: readonly BoardLink[];
+}
+
+/** What `removeItems` would take off for these cards: the cards, their text, the lines touching them. */
+export function recordsToRemove(state: Pick<BoardState, 'items' | 'freeCards' | 'links'>, itemIds: readonly string[]): RemovedRecords {
+  const ids = new Set(itemIds);
+  const items = state.items.filter((i) => ids.has(i.id));
+  const freeIds = new Set(items.flatMap((i) => (i.ref.kind === 'free' ? [i.ref.id] : [])));
+  const links = state.links.filter((l) => items.some((i) => sameRef(i.ref, l.from) || sameRef(i.ref, l.to)));
+  return { items, freeCards: state.freeCards.filter((c) => freeIds.has(c.id)), links };
+}
+
+/**
+ * Put removed records back (undo). A line comes back only if both its
+ * cards are on the board again.
+ */
+export async function restoreRecords(deps: BoardDeps, container: EntityContainer, records: RemovedRecords): Promise<void> {
+  await deps.repository.transact(container, (tx) => {
+    const at = now(deps);
+    for (const card of records.freeCards) if (!tx.get('free_card', card.id)) tx.save('free_card', touchMeta(card, deps.actor, at));
+    for (const item of records.items) if (!tx.get('item', item.id)) tx.save('item', touchMeta(item, deps.actor, at));
+    const onBoard = new Set(tx.list('item').map((i) => i.id));
+    for (const link of records.links) {
+      if (tx.get('link', link.id)) continue;
+      if (!onBoard.has(itemIdFor(container, link.from)) || !onBoard.has(itemIdFor(container, link.to))) continue;
+      tx.save('link', touchMeta(link, deps.actor, at));
+    }
+  });
+}
+
+/**
+ * A written card becomes an object (plan §3.1 "升级为观点"): the object's
+ * card takes the free card's place and size, the lines move over to it,
+ * and the free card goes (its words now live in the object). The object
+ * itself is made by its own use case first.
+ */
+export async function replaceFreeCard(
+  deps: BoardDeps,
+  container: EntityContainer,
+  input: { readonly freeCardId: string; readonly ref: CanvasObjectRef },
+): Promise<BoardItem> {
+  if (input.ref.kind === 'free') throw new Error('A free card is replaced by an object, not another free card');
+  return deps.repository.transact(container, (tx) => {
+    const old = freeRef(input.freeCardId);
+    const oldId = itemIdFor(container, old);
+    const before = tx.get('item', oldId);
+    if (!before) throw new Error(`Free card ${input.freeCardId} is not on this board`);
+    const id = itemIdFor(container, input.ref);
+    const item: BoardItem = tx.get('item', id) ?? {
+      ...newEntityMeta({ id, container, actor: deps.actor, now: now(deps), visibility: before.visibility }),
+      ref: input.ref,
+      x: before.x,
+      y: before.y,
+      w: before.w,
+      h: before.h,
+      z: before.z,
+      collapsed: false,
+      excerptsDocked: true,
+    };
+    tx.save('item', item);
+    tx.remove('item', oldId, deps.actor);
+    tx.remove('free_card', input.freeCardId, deps.actor);
+    const kept: BoardLink[] = [];
+    for (const link of tx.list('link')) {
+      const from = sameRef(link.from, old) ? input.ref : link.from;
+      const to = sameRef(link.to, old) ? input.ref : link.to;
+      if (from === link.from && to === link.to) {
+        kept.push(link);
+        continue;
+      }
+      const twin = kept.find((l) => (sameRef(l.from, from) && sameRef(l.to, to)) || (sameRef(l.from, to) && sameRef(l.to, from)));
+      if (sameRef(from, to) || twin) {
+        tx.remove('link', link.id, deps.actor);
+        continue;
+      }
+      const moved: BoardLink = { ...touchMeta(link, deps.actor, now(deps)), from, to };
+      tx.save('link', moved);
+      kept.push(moved);
+    }
+    return item;
+  });
+}
+
 export async function setViewport(deps: BoardDeps, container: EntityContainer, viewport: BoardViewport): Promise<void> {
   await deps.repository.transact(container, (tx) => {
     const board = ensureBoardIn(tx, deps, container);

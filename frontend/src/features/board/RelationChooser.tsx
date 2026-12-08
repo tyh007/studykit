@@ -31,6 +31,10 @@ export interface RelationChooserProps {
   readonly onCancel: () => void;
   /** Offered for an existing relation. */
   readonly onRemove?: () => void;
+  /** The question, when it is not about a point yet. */
+  readonly question?: string;
+  /** A line under the question, e.g. that the card will become a point. */
+  readonly note?: string;
 }
 
 export function RelationChooser(props: RelationChooserProps): React.ReactElement {
@@ -66,8 +70,13 @@ export function RelationChooser(props: RelationChooserProps): React.ReactElement
       onPointerDown={(e) => e.stopPropagation()}
     >
       <p id={headingId} className="board-relation__title">
-        {t(props.current ? 'board.relation.change' : 'board.relation.ask')}
+        {props.question ?? t(props.current ? 'board.relation.change' : 'board.relation.ask')}
       </p>
+      {props.note && (
+        <p className="board-relation__note" data-testid="board-relation-note">
+          {props.note}
+        </p>
+      )}
       <div className="board-relation__options">
         {BOARD_RELATION_KINDS.map((kind, i) => (
           <button
