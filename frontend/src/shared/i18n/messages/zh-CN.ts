@@ -164,6 +164,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'board.relation.madePoint': '卡片已变成观点，并挂上：{relation}。这条摘录算作已核实。',
   'board.undo.done': '已撤销。',
   'board.undo.nothing': '这块白板上没有可以撤销的操作。',
+  'board.undo.skipped': { other: '已撤销；有 {count} 处之后被人改过，保留了现在的样子。' },
   'board.relation.changed': '已改为：{relation}',
   'board.relation.removed': '已去掉关系（{relation}）',
   'board.relation.undone': '已撤销',

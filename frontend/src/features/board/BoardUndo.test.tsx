@@ -59,6 +59,19 @@ describe('⌘Z on the board', () => {
     expect(await screen.findAllByTestId('board-card')).toHaveLength(2);
   });
 
+  it('takes back a new group (every board step is undoable now, not only a few)', async () => {
+    const { repository, board, undo } = await setupCards();
+    fireEvent.keyDown(board, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(board, { key: 'g' });
+    await waitFor(async () => expect((await repository.load(P)).groups).toHaveLength(1));
+    // Naming the group is the same step's business; leave the name field.
+    fireEvent.keyDown(document.activeElement ?? board, { key: 'Escape' });
+    expect((await repository.load(P)).groups).toHaveLength(1);
+    undo();
+    await waitFor(async () => expect((await repository.load(P)).groups).toHaveLength(0));
+    expect((await repository.load(P)).items).toHaveLength(2);
+  });
+
   it('says so when there is nothing to undo', async () => {
     const { undo } = await setupCards();
     undo();

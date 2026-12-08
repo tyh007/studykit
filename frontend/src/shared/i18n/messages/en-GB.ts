@@ -189,6 +189,7 @@ export const enGB = {
   'board.relation.madePoint': 'The card is now a point. Linked: {relation}; the excerpt counts as checked.',
   'board.undo.done': 'Undone.',
   'board.undo.nothing': 'Nothing on this board to undo.',
+  'board.undo.skipped': { one: 'Undone, except {count} thing someone changed since.', other: 'Undone, except {count} things someone changed since.' },
   'board.relation.changed': 'Changed to: {relation}',
   'board.relation.removed': 'Relation removed ({relation})',
   'board.relation.undone': 'Undone',

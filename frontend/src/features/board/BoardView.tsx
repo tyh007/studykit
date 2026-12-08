@@ -40,16 +40,15 @@ import {
   disconnect,
   editFreeCardText,
   moveItems,
-  recordsToRemove,
   removeItems,
   replaceFreeCard,
-  restoreRecords,
   resizeItem,
   setViewport,
   setLens,
   DEFAULT_CARD_SIZE,
   type BoardDeps,
 } from '../../application/board/boardUseCases';
+import { boardHistoryFor } from '../../application/board/boardHistory';
 import { itemIdFor, type BoardGroup, type BoardItem, type BoardLens, type BoardLink, type BoardViewport, type Bounds, type FreeCard } from '../../domain/board';
 import { readText } from '../../domain/text';
 import type { MessageKey } from '../../shared/i18n';
@@ -301,7 +300,7 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 function BoardSurface({
-  deps,
+  deps: plainDeps,
   container,
   state,
   content = EMPTY_BOARD_CONTENT,
@@ -309,6 +308,11 @@ function BoardSurface({
   tallies,
 }: BoardViewProps & { state: BoardState; tallies: ZoneTallies }): React.ReactElement {
   const t = useT();
+  // Every board write goes through the board's history, so ⌘Z (and later the AI's
+  // "undo this task") can take it back (AI agent plan §7). `plainDeps` writes without
+  // recording: undo itself, and steps that must not be taken back from here.
+  const history = React.useMemo(() => boardHistoryFor(plainDeps.repository, container), [plainDeps.repository, container]);
+  const deps = React.useMemo(() => history.wrap(plainDeps), [history, plainDeps]);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState<Size>(FALLBACK_SIZE);
   const [viewport, setLocalViewport] = React.useState<BoardViewport>(() => state.board?.viewport ?? { x: 0, y: 0, zoom: 1 });
@@ -611,37 +615,31 @@ function BoardSurface({
 
   // ---- Undo (⌘Z): your own steps on this board, latest first (plan risk table, "撤销与数据") ----
 
-  const undoSteps = React.useRef<(() => Promise<unknown>)[]>([]);
-  const remember = React.useCallback((undo: () => Promise<unknown>) => {
-    undoSteps.current.push(undo);
-    if (undoSteps.current.length > UNDO_LIMIT) undoSteps.current.shift();
-  }, []);
+  /** A step whose undo is outside the board (a research relation). */
+  const remember = React.useCallback(
+    (undo: () => Promise<unknown>) => history.pushExtra(container, plainDeps.actor, undo),
+    [history, container, plainDeps.actor],
+  );
   const undoLast = React.useCallback(() => {
-    const step = undoSteps.current.pop();
-    if (!step) {
+    if (history.size === 0) {
       setNotice({ text: t('board.undo.nothing') });
       return;
     }
     setNotice(null);
-    void run(step()).then(() => setAnnouncement(t('board.undo.done')));
-  }, [run, t]);
-  /** Take cards off, remembering what went so ⌘Z can put it back. */
-  const removeRemembered = React.useCallback((ids: readonly string[]) => {
-    const gone = recordsToRemove(stateRef.current, ids);
-    return run(removeItems(deps, container, ids)).then(() => {
-      if (gone.items.length > 0) remember(() => restoreRecords(deps, container, gone));
+    void run(history.undoLast(plainDeps)).then((out) => {
+      if (!out) return;
+      if (out.skipped > 0) setNotice({ text: t('board.undo.skipped', { count: out.skipped }) });
+      setAnnouncement(t('board.undo.done'));
     });
-  }, [run, deps, container, remember]);
-  /** Move cards, remembering where they were. */
-  const moveRemembered = React.useCallback((moves: readonly { itemId: string; x: number; y: number }[]) => {
-    const back = moves.flatMap((m) => {
-      const item = stateRef.current.items.find((i) => i.id === m.itemId);
-      return item ? [{ itemId: m.itemId, x: item.x, y: item.y }] : [];
-    });
-    return run(moveItems(deps, container, moves)).then(() => {
-      if (back.length > 0) remember(() => moveItems(deps, container, back));
-    });
-  }, [run, deps, container, remember]);
+  }, [history, plainDeps, run, t]);
+  const removeRemembered = React.useCallback(
+    (ids: readonly string[]) => run(removeItems(deps, container, ids)),
+    [run, deps, container],
+  );
+  const moveRemembered = React.useCallback(
+    (moves: readonly { itemId: string; x: number; y: number }[]) => run(moveItems(deps, container, moves)),
+    [run, deps, container],
+  );
 
   // ---- Commands (shared by pointer, keyboard and buttons) ----------------------------
 
@@ -663,12 +661,11 @@ function BoardSurface({
     typedAhead.current = null;
     if (!created) return;
     freshCards.current.add(created.card.id);
-    remember(() => removeItems(deps, container, [created.item.id]));
     if (early) onTextChange(created.card.id, early);
     select([created.item.id], false);
     setEditingId(created.item.id);
     setAnnouncement(t('board.announce.added'));
-  }, [deps, container, run, select, t, onTextChange, remember]);
+  }, [deps, container, run, select, t, onTextChange]);
 
   const createCardInView = React.useCallback(() => {
     const s = sizeRef.current;
@@ -702,21 +699,26 @@ function BoardSurface({
         y += 40;
       }
     }
-    const item = await run(placeObject(deps, container, ref, { x, y, ...size }));
-    if (!item) return;
-    remember(() => removeItems(deps, container, [item.id]));
+    // The card and its line back to its source are one step.
+    const step = history.begin(plainDeps, container);
+    const item = await run(placeObject(step.deps, container, ref, { x, y, ...size }));
+    if (!item) {
+      step.end();
+      return;
+    }
     // An excerpt placed beside its source card gets a line back to it.
     if (ref.kind === 'knowledge' && ref.objectKind === 'evidence') {
       const workId = content.excerptsById.get(ref.id)?.workId;
       if (workId && itemsById.has(itemIdFor(container, sourceRef(workId)))) {
-        await run(connect(deps, container, { from: sourceRef(workId), to: ref }));
+        await run(connect(step.deps, container, { from: sourceRef(workId), to: ref }));
       }
     }
+    step.end();
     select([item.id], false);
     // Stepping aside can take it out of view (or under the toolbar): bring it back.
     reveal(item);
     setAnnouncement(t('board.announce.placed'));
-  }, [showRef, index, run, deps, container, select, reveal, t, content.excerptsById, itemsById, coveredLeft, remember]);
+  }, [showRef, index, run, history, plainDeps, container, select, reveal, t, content.excerptsById, itemsById, coveredLeft]);
 
   /** Open a source card for reading, at `page`, at 100% and in view. */
   const startReading = React.useCallback((itemId: string, page = 1) => {
@@ -859,22 +861,21 @@ function BoardSurface({
       setAnnouncement(t('board.relation.askCard'));
       return;
     }
-    const had = new Set(stateRef.current.links.map((l) => l.id));
     void run(connect(deps, container, { from: from.ref, to: to.ref })).then((link) => {
       if (!link) return;
-      if (!had.has(link.id)) remember(() => disconnect(deps, container, link.id));
       setAnnouncement(t('board.announce.linked'));
     });
-  }, [itemsById, deps, container, run, t, relate, relationsPerPair, pointable, remember]);
+  }, [itemsById, deps, container, run, t, relate, relationsPerPair, pointable]);
 
   /** Turn a written card into a point in its place; returns the point's id. */
   const makePointOf = React.useCallback(async (freeCardId: string): Promise<string> => {
     const card = freeById.get(freeCardId);
     if (!makePoint || !card) throw new Error('This card cannot become a point');
     const pointId = await makePoint(readText(card.text).trim());
-    await replaceFreeCard(deps, container, { freeCardId, ref: knowledgeRef(pointId, 'claim') });
+    // Not a board step: the point it makes lives outside the board and is kept.
+    await replaceFreeCard(plainDeps, container, { freeCardId, ref: knowledgeRef(pointId, 'claim') });
     return pointId;
-  }, [makePoint, freeById, deps, container]);
+  }, [makePoint, freeById, plainDeps, container]);
 
   const upgradeToPoint = React.useCallback(async () => {
     const only = selection.size === 1 ? itemsById.get([...selection][0]!) : undefined;
@@ -929,13 +930,13 @@ function BoardSurface({
         out.undo().then(async () => {
           if (before) await relate(made.excerptId, made.pointId, before.relation);
         });
-      remember(takeBack);
+      const stepId = remember(takeBack);
       setNotice({
         text,
         undo: () => {
           setNotice(null);
           // Taken back here: ⌘Z should not take it back a second time.
-          undoSteps.current = undoSteps.current.filter((step) => step !== takeBack);
+          history.remove(stepId);
           void run(takeBack()).then(() => setAnnouncement(t('board.relation.undone')));
         },
       });
@@ -947,7 +948,7 @@ function BoardSurface({
     } finally {
       setRelating(false);
     }
-  }, [relate, unrelateAction, selectedRelation, choosing, closeChooser, run, t, makePointOf, remember]);
+  }, [relate, unrelateAction, selectedRelation, choosing, closeChooser, run, t, makePointOf, remember, history]);
 
   const dismissNotice = React.useCallback(() => setNotice(null), []);
 
@@ -959,18 +960,18 @@ function BoardSurface({
       setAnnouncement(text);
       if (!relate) return setNotice({ text });
       const takeBack = () => relate(rel.excerptId, rel.pointId, rel.relation);
-      remember(takeBack);
+      const stepId = remember(takeBack);
       setNotice({
         text,
         undo: () => {
           setNotice(null);
-          undoSteps.current = undoSteps.current.filter((step) => step !== takeBack);
+          history.remove(stepId);
           void run(takeBack()).then(() => setAnnouncement(t('board.relation.undone')));
         },
       });
     });
     rootRef.current?.focus({ preventScroll: true });
-  }, [unrelateAction, relate, run, t, remember]);
+  }, [unrelateAction, relate, run, t, remember, history]);
 
   const removeSelected = React.useCallback(() => {
     if (selectedGroup) {
@@ -989,9 +990,7 @@ function BoardSurface({
       return;
     }
     if (selectedLink) {
-      const line = stateRef.current.links.find((l) => l.id === selectedLink);
       void run(disconnect(deps, container, selectedLink)).then(() => {
-        if (line) remember(() => restoreRecords(deps, container, { items: [], freeCards: [], links: [line] }));
         setAnnouncement(t('board.announce.unlinked'));
       });
       setSelectedLink(null);
@@ -1005,7 +1004,7 @@ function BoardSurface({
     }
     void removeRemembered(ids).then(() => setAnnouncement(t('board.announce.removed', { count: ids.length })));
     setSelection(new Set());
-  }, [selectedGroup, selectedLink, selectedRelation, removeRelation, selection, itemsById, deps, container, run, t, remember, removeRemembered]);
+  }, [selectedGroup, selectedLink, selectedRelation, removeRelation, selection, itemsById, deps, container, run, t, removeRemembered]);
 
   // Key presses can come faster than moves land: each nudge starts from
   // where the previous one put the card, not from the last stored state.
@@ -1119,7 +1118,7 @@ function BoardSurface({
     const w = Math.round(Math.max(320, Math.min(ALONE_ZONE_SIZE.w, (s.width - 96) / zoom)));
     const h = Math.round(Math.max(240, Math.min(ALONE_ZONE_SIZE.h, (s.height - 128) / zoom)));
     const group = await run(
-      startAloneZone(deps, container, {
+      startAloneZone(plainDeps, container, {
         name: t('board.alone.name'),
         bounds: { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h },
       }),
@@ -1128,7 +1127,7 @@ function BoardSurface({
   }, [deps, container, run, t, viewCentre]);
 
   const onReveal = React.useCallback((groupId: string) => {
-    void run(revealZone(deps, container, groupId)).then((g) => g && setAnnouncement(t('board.alone.revealedNow')));
+    void run(revealZone(plainDeps, container, groupId)).then((g) => g && setAnnouncement(t('board.alone.revealedNow')));
   }, [deps, container, run, t]);
 
   /** What each card says, for snapshots and comparisons. */
@@ -1472,11 +1471,7 @@ function BoardSurface({
       case 'resize': {
         const s = preview.size;
         if (!s) return done();
-        const was = itemsById.get(s.id);
-        void run(resizeItem(deps, container, s.id, { w: s.w, h: s.h })).then(() => {
-          if (was) remember(() => resizeItem(deps, container, s.id, { w: was.w, h: was.h }));
-          done();
-        });
+        void run(resizeItem(deps, container, s.id, { w: s.w, h: s.h })).then(() => done());
         return;
       }
       case 'link': {
