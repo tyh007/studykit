@@ -52,6 +52,10 @@ export {
   // Provider router
   buildProviderRouter,
   normaliseProviderError,
+  textTurns,
+  type ProviderChatMessage,
+  type ProviderTool,
+  type ProviderToolCall,
   type ProviderRouter,
   type ProviderChatRequest,
   type ProviderChatResponse,

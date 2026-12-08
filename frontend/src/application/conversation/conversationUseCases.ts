@@ -16,7 +16,10 @@ import { itemIdFor, type BoardGroup, type BoardItem, type Bounds, type FreeCard 
 import { decisionRef, disagreementRef, freeRef, type CanvasObjectRef, type CognitiveRole } from '../../domain/canvas';
 import {
   conversationIdFor,
+  type AiActions,
   type AiAnswer,
+  type AiSuggestion,
+  type NewSuggestion,
   type Conversation,
   type ConversationMessage,
   type Decision,
@@ -271,6 +274,10 @@ export interface PostAnswerInput {
   readonly citedMemoryIds?: readonly string[];
   readonly status?: AiAnswer['status'];
   readonly skippedOwnThinking?: boolean;
+  /** v0.6: what the AI did on the board. */
+  readonly actions?: AiActions;
+  /** v0.6: what it may only suggest (ids are given here). */
+  readonly suggestions?: readonly NewSuggestion[];
 }
 
 /**
@@ -286,12 +293,13 @@ export async function postAnswer(deps: ConversationDeps, container: EntityContai
     if (!question) throw new ConversationError('not-found', 'The message answered does not exist.');
     const ai: Actor = { kind: 'ai', userId: deps.actor.userId, provider: input.provider, model: input.model };
     const drafts: MessageEmbed[] = (input.drafts ?? []).map((d) => ({ type: 'draft', draft: { ...d, draftId: newId(deps, 'draft') } }));
+    const suggestions: MessageEmbed[] = (input.suggestions ?? []).map((x) => ({ type: 'suggestion', suggestion: { ...x, suggestionId: newId(deps, 'sug') } as AiSuggestion }));
     const message: ConversationMessage = {
       ...newEntityMeta({ id: newId(deps, 'msg'), container, actor: ai, now: now(deps), visibility: question.visibility }),
       body: plainText(input.body),
       replyTo: question.id,
       about: question.about,
-      embeds: [...(input.embeds ?? []), ...drafts],
+      embeds: [...(input.embeds ?? []), ...drafts, ...suggestions],
       ai: {
         answers: question.id,
         context: [...input.context],
@@ -300,6 +308,7 @@ export async function postAnswer(deps: ConversationDeps, container: EntityContai
         ...(input.citedMemoryIds ? { citedMemoryIds: [...input.citedMemoryIds] } : {}),
         status: input.status ?? 'complete',
         ...(input.skippedOwnThinking ? { skippedOwnThinking: true } : {}),
+        ...(input.actions ? { actions: input.actions } : {}),
       },
       skillId: null,
     };
@@ -523,6 +532,36 @@ export async function dismissDraft(deps: ConversationDeps, container: EntityCont
       messageId: message.id,
       draftId: draft.draftId,
       outcome: 'dismissed',
+      result: null,
+    };
+    tx.save('draft_outcome', outcome);
+    return outcome;
+  });
+}
+
+/**
+ * v0.6 two-tier rules: a person's answer to one of the AI's suggestions
+ * (removing cards, relating an excerpt to a point). The caller has done
+ * the thing itself when confirming; this records that it is settled.
+ */
+export async function settleSuggestion(
+  deps: ConversationDeps,
+  container: EntityContainer,
+  input: { readonly messageId: string; readonly suggestionId: string; readonly outcome: 'placed' | 'dismissed' },
+): Promise<DraftOutcome> {
+  requirePerson(deps.actor);
+  return deps.repository.transact(container, (tx) => {
+    const message = tx.get('message', input.messageId);
+    const found = message?.embeds.some((e) => e.type === 'suggestion' && e.suggestion.suggestionId === input.suggestionId);
+    if (!message || !found) throw new ConversationError('not-found', 'The suggestion does not exist.');
+    if (tx.list('draft_outcome').some((o) => o.messageId === input.messageId && o.draftId === input.suggestionId)) {
+      throw new ConversationError('already-decided', 'Someone already answered this suggestion.');
+    }
+    const outcome: DraftOutcome = {
+      ...newEntityMeta({ id: newId(deps, 'out'), container, actor: deps.actor, now: now(deps), visibility: message.visibility }),
+      messageId: message.id,
+      draftId: input.suggestionId,
+      outcome: input.outcome,
       result: null,
     };
     tx.save('draft_outcome', outcome);

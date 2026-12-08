@@ -88,6 +88,33 @@ export interface DraftCard {
   readonly name?: string;
 }
 
+/**
+ * v0.6 two-tier rules (AI agent plan §2): something the AI may only
+ * suggest. Nothing happens until a person confirms it (a `draft_outcome`
+ * with this id, `placed` for confirmed); "no" makes it go away.
+ */
+export type AiSuggestion =
+  | {
+      readonly suggestionId: string;
+      readonly op: 'remove';
+      readonly refs: readonly CanvasObjectRef[];
+      readonly labels: readonly string[];
+      readonly reason?: string;
+    }
+  | {
+      readonly suggestionId: string;
+      readonly op: 'relate';
+      readonly evidenceId: string;
+      readonly claimId: string;
+      readonly relation: 'supports' | 'contradicts' | 'qualifies';
+      /** The excerpt's and the point's labels, in that order. */
+      readonly labels: readonly string[];
+      readonly reason?: string;
+    };
+
+/** A suggestion before it has an id. */
+export type NewSuggestion = { [K in AiSuggestion['op']]: Omit<Extract<AiSuggestion, { op: K }>, 'suggestionId'> }[AiSuggestion['op']];
+
 export type MessageEmbed =
   | { readonly type: 'card'; readonly ref: CanvasObjectRef; readonly label: string }
   | {
@@ -97,13 +124,33 @@ export type MessageEmbed =
       readonly quote: string;
       readonly page: number | null;
     }
-  | { readonly type: 'draft'; readonly draft: DraftCard };
+  | { readonly type: 'draft'; readonly draft: DraftCard }
+  | { readonly type: 'suggestion'; readonly suggestion: AiSuggestion };
 
 /** What the AI looked at for an answer (shown above it, §4.4). */
 export interface AnswerContextItem {
   readonly kind: 'card' | 'message' | 'quote' | 'board' | 'project';
   readonly id: string | null;
   readonly label: string;
+}
+
+/** v0.6: what the AI did on the board for one answer (AI agent plan §4). */
+export interface AiActions {
+  /** The board history step that takes it all back; null when nothing changed. */
+  readonly stepId: string | null;
+  readonly made: number;
+  readonly edited: number;
+  readonly moved: number;
+  readonly grouped: number;
+  readonly linked: number;
+  readonly placed: number;
+  /** The cards it made or changed, to show them. */
+  readonly refs: readonly CanvasObjectRef[];
+  /** Model calls in the task. */
+  readonly rounds: number;
+  readonly usage?: { readonly input: number; readonly output: number };
+  /** Stopped by the person before it finished. */
+  readonly stopped?: boolean;
 }
 
 export interface AiAnswer {
@@ -120,6 +167,8 @@ export interface AiAnswer {
    */
   readonly citedMemoryIds?: readonly string[];
   readonly status: 'complete' | 'failed' | 'cancelled';
+  /** v0.6: what it did on the board, when it acted. */
+  readonly actions?: AiActions;
   /** "Think first, then look": recorded honestly, never blocked. */
   readonly skippedOwnThinking?: boolean;
 }
@@ -307,9 +356,45 @@ function embedProblems(v: unknown, i: number): string[] {
         : [`${at} needs a work, a quote and a page or null`];
     case 'draft':
       return draftProblems(e.draft, `${at}.draft`);
+    case 'suggestion':
+      return suggestionProblems(e.suggestion, `${at}.suggestion`);
     default:
       return [`${at} is not a known embed`];
   }
+}
+
+const RELATIONS = ['supports', 'contradicts', 'qualifies'] as const;
+
+function suggestionProblems(v: unknown, at: string): string[] {
+  const x = (v ?? {}) as Record<string, unknown>;
+  const problems: string[] = [];
+  if (!isStr(x.suggestionId)) problems.push(`${at}.suggestionId is missing`);
+  if (!Array.isArray(x.labels) || x.labels.length > MAX_LIST || !x.labels.every((l) => typeof l === 'string' && l.length <= 500)) problems.push(`${at}.labels must be a short list`);
+  if (x.reason !== undefined && (typeof x.reason !== 'string' || x.reason.length > 1000)) problems.push(`${at}.reason is too long`);
+  if (x.op === 'remove') {
+    if (!Array.isArray(x.refs) || x.refs.length === 0 || x.refs.length > MAX_LIST || !x.refs.every(isCanvasObjectRef)) problems.push(`${at}.refs must name cards`);
+  } else if (x.op === 'relate') {
+    if (!isStr(x.evidenceId) || !isStr(x.claimId)) problems.push(`${at} needs an excerpt and a point`);
+    if (!oneOf(RELATIONS, x.relation)) problems.push(`${at}.relation is not known`);
+  } else {
+    problems.push(`${at}.op is not known`);
+  }
+  return problems;
+}
+
+function actionsProblems(v: unknown): string[] {
+  const x = (v ?? {}) as Record<string, unknown>;
+  const counts = ['made', 'edited', 'moved', 'grouped', 'linked', 'placed', 'rounds'];
+  const problems: string[] = [];
+  if (x.stepId !== null && !isStr(x.stepId)) problems.push('ai.actions.stepId must be an id or null');
+  if (!counts.every((k) => Number.isInteger(x[k]) && (x[k] as number) >= 0)) problems.push('ai.actions counts must be whole numbers');
+  if (!Array.isArray(x.refs) || x.refs.length > MAX_LIST || !x.refs.every(isCanvasObjectRef)) problems.push('ai.actions.refs must be cards');
+  if (x.usage !== undefined) {
+    const u = (x.usage ?? {}) as Record<string, unknown>;
+    if (!Number.isFinite(u.input) || !Number.isFinite(u.output)) problems.push('ai.actions.usage must count tokens');
+  }
+  if (x.stopped !== undefined && typeof x.stopped !== 'boolean') problems.push('ai.actions.stopped must be true or false');
+  return problems;
 }
 
 function sourceProblems(v: unknown, field: string): string[] {
@@ -366,8 +451,9 @@ export const CONVERSATION_VALIDATORS: Validators = {
       if (!idList(a.memoryIds)) problems.push('ai.memoryIds must be a list of ids');
       if (a.citedMemoryIds !== undefined && !idList(a.citedMemoryIds)) problems.push('ai.citedMemoryIds must be a list of ids');
       if (!oneOf(['complete', 'failed', 'cancelled'] as const, a.status)) problems.push('ai.status is not known');
-    } else if (Array.isArray(v.embeds) && v.embeds.some((e) => (e as { type?: unknown })?.type === 'draft')) {
-      problems.push('only an AI answer carries draft cards');
+      if (a.actions !== undefined) problems.push(...actionsProblems(a.actions));
+    } else if (Array.isArray(v.embeds) && v.embeds.some((e) => ['draft', 'suggestion'].includes((e as { type?: unknown })?.type as string))) {
+      problems.push('only an AI answer carries draft cards and suggestions');
     }
     if (v.importedFrom !== undefined) {
       const f = (v.importedFrom ?? {}) as Record<string, unknown>;

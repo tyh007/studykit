@@ -25,6 +25,7 @@ import {
   type BoardViewport,
   type Bounds,
   type FreeCard,
+  type FreeCardMark,
 } from '../../domain/board';
 import { freeRef, type CanvasObjectRef, type CognitiveRole } from '../../domain/canvas';
 import {
@@ -91,6 +92,8 @@ export interface AddFreeCardInput {
   readonly y: number;
   readonly text?: string;
   readonly hintRole?: CognitiveRole;
+  /** A question or to-do card. */
+  readonly mark?: FreeCardMark;
   /** Defaults to shared (private in a personal container). */
   readonly visibility?: Visibility;
   /** W5: written in this "writing alone" area (must be one, not yet revealed). */
@@ -115,7 +118,8 @@ export async function addFreeCard(
     const card: FreeCard = {
       ...newEntityMeta({ id: newId(deps, 'fc'), container, actor: deps.actor, now: at, visibility: input.visibility }),
       text: plainText(input.text ?? ''),
-      hintRole: input.hintRole ?? 'free',
+      hintRole: input.hintRole ?? (input.mark === 'question' ? 'question' : input.mark === 'todo' ? 'task' : 'free'),
+      ...(input.mark ? { mark: input.mark } : {}),
       ...(aloneIn ? { aloneIn } : {}),
     };
     const ref = freeRef(card.id);

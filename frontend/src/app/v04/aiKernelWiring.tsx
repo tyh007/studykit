@@ -54,6 +54,7 @@ import {
   registerSafeActions,
   unregisterSafeActions,
   type ProviderChatResponse,
+  textTurns,
   type ProviderRouter,
 } from '../../features/ai';
 import { getDataApi, literatureAiApi } from '../../application/dataApi';
@@ -131,9 +132,22 @@ export function AiKernelWiring(): null {
       flavourProbe: () => (getDataApi().flavour === 'local' ? 'local' : 'sync'),
       capabilityProbe: (cap) => getDataApi().supports(cap),
       async chat(req): Promise<ProviderChatResponse> {
-        const r = await literatureAiApi.chat({ messages: [...req.messages] });
-        return { content: r?.message?.content ?? '', provider: 'cloud' };
+        const r = await literatureAiApi.chat({
+          messages: req.messages.map((m) => ({ ...m })),
+          ...(req.tools ? { tools: req.tools.map((t) => ({ ...t })) } : {}),
+        });
+        const model = typeof r?.profile?.model === 'string' && r.profile.model ? r.profile.model : undefined;
+        return {
+          content: r?.message?.content ?? '',
+          provider: 'cloud',
+          ...(model ? { model } : {}),
+          ...(r?.message?.toolCalls?.length ? { toolCalls: r.message.toolCalls } : {}),
+          ...(r?.message?.reasoning ? { reasoning: r.message.reasoning } : {}),
+          ...(r?.usage ? { usage: r.usage } : {}),
+        };
       },
+      // v0.6: the server passes tools on to the cloud model.
+      chatTools: true,
       // In a local workspace: the person's own cloud AI when set up, else local Ollama.
       localAi: {
         probe: () => desktopCloudAiReady() ? { aiAvailable: true, providerName: 'cloud' } : ({
@@ -142,8 +156,8 @@ export function AiKernelWiring(): null {
           providerName: desktopRef.current.system.localAi?.reachable ? 'ollama' : 'none',
         }),
         async chat(req): Promise<ProviderChatResponse> {
-          if (desktopCloudAiReady()) return desktopCloudAiChat(req.messages);
-          const response = await desktopRef.current.localAiChat(req.messages, req.model);
+          if (desktopCloudAiReady()) return desktopCloudAiChat(textTurns(req.messages));
+          const response = await desktopRef.current.localAiChat(textTurns(req.messages), req.model);
           return response;
         },
       },

@@ -2080,3 +2080,9 @@
   color: var(--color-text-secondary);
   font-size: 11px;
 }
+
+/* v0.6: a card the AI made (for the person who asked). */
+.board-card__kind--ai {
+  color: var(--color-primary);
+  text-transform: none;
+}

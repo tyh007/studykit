@@ -14,7 +14,15 @@
  */
 
 import React from 'react';
-import { askAi, asksAi, asksToTidy, memoriesShown, type AskContextCard } from '../../application/conversation/askAi';
+import { asksAi, asksToTidy, memoriesShown, type AskContextCard } from '../../application/conversation/askAi';
+import { runAiTask, WHOLE_BOARD } from '../../application/conversation/aiTask';
+import { boardHistoryFor } from '../../application/board/boardHistory';
+import { removeItems } from '../../application/board/boardUseCases';
+import { relateExcerptToPoint } from '../../application/research/relateExcerpt';
+import type { ResearchRepository } from '../../application/research/researchRepository';
+import { itemIdFor } from '../../domain/board';
+import type { AiSuggestion } from '../../domain/conversation';
+import { AiActionsLine, AiSuggestions } from './AiActions';
 import {
   dismissDraft,
   markMessage,
@@ -25,6 +33,7 @@ import {
   confirmMemory,
   rememberDraftForMe,
   saveDraftAsMySkill,
+  settleSuggestion,
   type ConversationDeps,
   type InboxColumn,
 } from '../../application/conversation/conversationUseCases';
@@ -76,6 +85,8 @@ export interface ConversationPanelProps {
   readonly describe: (ref: CanvasObjectRef) => CardDescription | null;
   readonly router: ProviderRouter | null;
   readonly ai: AiAvailability;
+  /** v0.6: the project's sources, excerpts and points, for the AI to look up and for confirming relations. */
+  readonly research?: { readonly repository: ResearchRepository; readonly projectId: string } | null;
   /** userId → name, for other members. */
   readonly names?: Readonly<Record<string, string>>;
   /** True when no one else is in the project: "me and AI". */
@@ -141,6 +152,8 @@ function sameRef(a: CanvasObjectRef | null, b: CanvasObjectRef | null): boolean 
 export function ConversationPanel(props: ConversationPanelProps): React.ReactElement {
   const { t, format } = useI18n();
   const { deps, container, state } = props;
+  /** v0.6: the board's history, shared with the board, so an AI task is one undo step. */
+  const boardHistory = React.useMemo(() => boardHistoryFor(deps.repository, container), [deps.repository, container]);
   const key = containerKey(container);
   const me = deps.actor.userId;
   const names = props.names ?? {};
@@ -153,6 +166,9 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
   const [filter, setFilter] = React.useState<CanvasObjectRef | null>(null);
   const [sending, setSending] = React.useState(false);
   const [thinking, setThinking] = React.useState(false);
+  /** v0.6: which model call of an AI task is under way, and "stop". */
+  const [round, setRound] = React.useState(0);
+  const stopRef = React.useRef<AbortController | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [dropping, setDropping] = React.useState(false);
   /** Memory P0: "don't use memory this time", for the next question only. */
@@ -336,8 +352,14 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     const cards = contextCards(fromBoard ? (boardTarget(key)?.visible() ?? []).slice(0, 12) : refs);
     const history = messages.filter((m) => m.createdAt <= question.createdAt && m.id !== question.id);
     setThinking(true);
+    setRound(0);
+    const stop = new AbortController();
+    stopRef.current = stop;
     try {
-      await askAi(deps, props.router, container, {
+      await runAiTask(
+        { conversation: deps, board: deps, history: boardHistory, router: props.router, describe: props.describe, research: props.research ?? null },
+        container,
+        {
         question,
         history,
         cards,
@@ -349,10 +371,36 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         withoutMemory: skipMemory,
         names,
         ...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {}),
-      });
+        },
+        { signal: stop.signal, onRound: setRound },
+      );
     } finally {
+      stopRef.current = null;
       setThinking(false);
     }
+  };
+
+  /** v0.6 two-tier rules: a person confirms what the AI only suggested. */
+  const confirmSuggestion = (message: ConversationMessage, s: AiSuggestion): void => {
+    void run(async () => {
+      if (s.op === 'remove') {
+        const step = boardHistory.begin(deps, container);
+        try {
+          await removeItems(step.deps, container, s.refs.map((ref) => itemIdFor(container, ref)));
+        } finally {
+          step.end();
+        }
+      } else {
+        if (!props.research) throw new Error(t('conversation.suggest.cannot'));
+        await relateExcerptToPoint(props.research.repository, {
+          projectId: props.research.projectId,
+          evidenceId: s.evidenceId,
+          claimId: s.claimId,
+          relation: s.relation,
+        });
+      }
+      await settleSuggestion(deps, container, { messageId: message.id, suggestionId: s.suggestionId, outcome: 'placed' });
+    });
   };
 
   const send = async (forceAsk: boolean): Promise<void> => {
@@ -594,8 +642,10 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                   <div className="conversation-message__context" data-testid="conversation-context">
                     {t('conversation.context', {
                       items: [
-                        ...message.ai.context.filter((c) => c.kind !== 'message').map((c) => c.label),
-                        ...(message.ai.context.some((c) => c.kind === 'board') ? [t('conversation.context.board')] : []),
+                        ...message.ai.context
+                          .filter((c) => c.kind !== 'message')
+                          .map((c) => (c.kind === 'board' && c.id === WHOLE_BOARD ? t('conversation.context.wholeBoard', { count: Number(c.label) || 0 }) : c.label)),
+                        ...(message.ai.context.some((c) => c.kind === 'board' && c.id !== WHOLE_BOARD) ? [t('conversation.context.board')] : []),
                         t('conversation.context.messages', { count: Number(message.ai.context.find((c) => c.kind === 'message')?.label ?? 1) }),
                       ].join(' · '),
                     })}
@@ -638,7 +688,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     {t('conversation.retry')}
                   </button>
                 )}
-                {message.embeds.some((e) => e.type !== 'draft') && (
+                {message.embeds.some((e) => e.type === 'card' || e.type === 'quote') && (
                   <div className="conversation-message__embeds">
                     {message.embeds.map((embed, i) =>
                       embed.type === 'card' ? (
@@ -653,6 +703,17 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     )}
                   </div>
                 )}
+                {isAi && message.ai?.actions && (
+                  <AiActionsLine message={message} history={boardHistory} deps={deps} onShow={showCard} onError={(m) => setError(t('conversation.actionFailed', { message: m }))} />
+                )}
+                <AiSuggestions
+                  message={message}
+                  outcomes={outcomes}
+                  nameOf={personName}
+                  canConfirm={(x) => x.op === 'remove' || Boolean(props.research)}
+                  onConfirm={(x) => confirmSuggestion(message, x)}
+                  onDismiss={(x) => void run(() => settleSuggestion(deps, container, { messageId: message.id, suggestionId: x.suggestionId, outcome: 'dismissed' }))}
+                />
                 {drafts.length > 0 && (
                   <ul className="conversation-drafts" aria-label={t('conversation.draft.label')}>
                     {drafts.map((draft) => {
@@ -790,7 +851,12 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
           })}
           {thinking && (
             <li className="conversation-message is-ai is-thinking" role="status" data-testid="conversation-thinking">
-              {t('conversation.thinking')}
+              <span>{round > 1 ? t('conversation.ai.working', { n: round }) : t('conversation.thinking')}</span>
+              {stopRef.current && (
+                <button type="button" className="conversation-link" onClick={() => stopRef.current?.abort()} data-testid="conversation-ai-stop">
+                  {t('conversation.ai.stop')}
+                </button>
+              )}
             </li>
           )}
         </ol>
@@ -877,6 +943,9 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         )}
         {asking && !solo && props.ai !== 'off' && <p className="conversation__notice">{t('conversation.aiNotice')}</p>}
         {props.ai === 'off' && asking && <p className="conversation__notice">{t('conversation.aiOff')}</p>}
+        {props.ai === 'available' && asking && props.router && !props.router.supportsTools?.() && (
+          <p className="conversation__notice" data-testid="conversation-no-tools">{t('conversation.ai.noTools')}</p>
+        )}
         <div className="conversation__send">
           {memoriesForAsk.length > 0 && props.ai !== 'off' && (
             <button

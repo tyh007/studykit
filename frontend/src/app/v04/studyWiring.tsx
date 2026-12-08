@@ -56,6 +56,7 @@ import { createDexieStudyRepository } from '../../platforms/web';
 import { draftLayer } from '../../features/ai/kernel/draftLayer';
 import {
   buildProviderRouter,
+  textTurns,
   type ProviderChatResponse,
 } from '../../features/ai';
 import { getDataApi, literatureAiApi } from '../../application/dataApi';
@@ -106,7 +107,7 @@ export function StudyWiring(props: StudyWiringProps): React.ReactElement {
       flavourProbe: () => (getDataApi().flavour === 'local' ? 'local' : 'sync'),
       capabilityProbe: (cap) => getDataApi().supports(cap),
       async chat(req): Promise<ProviderChatResponse> {
-        const r = await literatureAiApi.chat({ messages: [...req.messages] });
+        const r = await literatureAiApi.chat({ messages: textTurns(req.messages) });
         return { content: r?.message?.content ?? '', provider: 'cloud' };
       },
       localAi: {
@@ -116,7 +117,7 @@ export function StudyWiring(props: StudyWiringProps): React.ReactElement {
           providerName: desktopRef.current.system.localAi?.reachable ? 'ollama' : 'none',
         }),
         async chat(req): Promise<ProviderChatResponse> {
-          return desktopRef.current.localAiChat(req.messages, req.model);
+          return desktopRef.current.localAiChat(textTurns(req.messages), req.model);
         },
       },
     });

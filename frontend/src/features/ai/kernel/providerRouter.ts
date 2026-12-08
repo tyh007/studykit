@@ -55,10 +55,48 @@ export interface ProviderRouter {
    * draft.
    */
   chat(request: ProviderChatRequest): Promise<ProviderChatResponse>;
+
+  /**
+   * v0.6: whether `chat` can take `tools` right now (the cloud AI through
+   * the server can; the desktop's own cloud AI and local Ollama cannot yet).
+   */
+  supportsTools?(): boolean;
+}
+
+/** v0.6: a tool the model may call (AI agent plan §7). */
+export interface ProviderTool {
+  readonly name: string;
+  readonly description: string;
+  /** A JSON schema for the arguments. */
+  readonly parameters: Readonly<Record<string, unknown>>;
+}
+
+export interface ProviderToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly arguments: Readonly<Record<string, unknown>>;
+}
+
+export type ProviderChatMessage =
+  | { readonly role: 'user' | 'system'; readonly content: string }
+  | {
+      readonly role: 'assistant';
+      readonly content: string;
+      readonly toolCalls?: readonly ProviderToolCall[];
+      /** Some models' reasoning, sent back with their tool calls. */
+      readonly reasoning?: string;
+    }
+  | { readonly role: 'tool'; readonly toolCallId: string; readonly name: string; readonly content: string };
+
+/** The turns as plain text, for an AI path that takes no tools. */
+export function textTurns(messages: readonly ProviderChatMessage[]): { role: 'user' | 'system' | 'assistant'; content: string }[] {
+  return messages.flatMap((m) => (m.role === 'tool' ? [] : [{ role: m.role, content: m.content }]));
 }
 
 export interface ProviderChatRequest {
-  readonly messages: readonly { readonly role: 'user' | 'system' | 'assistant'; readonly content: string }[];
+  readonly messages: readonly ProviderChatMessage[];
+  /** v0.6: tools the model may call; only when `supportsTools()`. */
+  readonly tools?: readonly ProviderTool[];
   /** Optional: a free-form "scope summary" the model can echo back. */
   readonly scopeSummary?: string;
   /** Optional: a model name override. */
@@ -71,6 +109,11 @@ export interface ProviderChatResponse {
   readonly model?: string;
   /** Optional: ids the provider claims it actually used. */
   readonly sources?: readonly string[];
+  /** v0.6: the tools the model asked to run (none: it has answered). */
+  readonly toolCalls?: readonly ProviderToolCall[];
+  readonly reasoning?: string;
+  /** v0.6: tokens this call used, when the provider says. */
+  readonly usage?: { readonly input: number; readonly output: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +140,8 @@ export function buildProviderRouter(deps: {
    * inject a fake.
    */
   readonly chat: (req: ProviderChatRequest) => Promise<ProviderChatResponse>;
+  /** Whether `chat` (the signed-in path) passes tools on. */
+  readonly chatTools?: boolean;
   readonly localAi?: {
     probe(): ProviderAvailability;
     chat(req: ProviderChatRequest): Promise<ProviderChatResponse>;
@@ -128,6 +173,9 @@ export function buildProviderRouter(deps: {
         );
       }
       return deps.chat(request);
+    },
+    supportsTools(): boolean {
+      return deps.flavourProbe() === 'sync' && deps.chatTools === true;
     },
   };
 }

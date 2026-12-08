@@ -491,7 +491,10 @@ export function checkBoardConsistency(container: EntityContainer, records: Board
   }
   for (const outcome of records.draftOutcomes?.values() ?? []) {
     const message = messages.get(outcome.messageId);
-    const hasDraft = message?.embeds.some((e) => e.type === 'draft' && e.draft.draftId === outcome.draftId);
+    // A draft card, or (v0.6) a suggestion answered the same way.
+    const hasDraft = message?.embeds.some(
+      (e) => (e.type === 'draft' && e.draft.draftId === outcome.draftId) || (e.type === 'suggestion' && e.suggestion.suggestionId === outcome.draftId),
+    );
     if (!hasDraft) problems.push(`draft outcome ${outcome.id} is for a draft that does not exist`);
   }
   const decisions = records.decisions ?? new Map<string, Decision>();

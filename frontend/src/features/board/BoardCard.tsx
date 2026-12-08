@@ -97,6 +97,16 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
         ) : (
           <>
             {freeCard.mark && <p className={`board-card__kind board-card__kind--${freeCard.mark}`}>{t(FREE_MARK_LABEL[freeCard.mark])}</p>}
+            {freeCard.createdBy.kind === 'ai' && (
+              // v0.6: made by the AI, for whoever asked it (AI agent plan §2).
+              <p
+                className="board-card__kind board-card__kind--ai"
+                title={props.names?.[freeCard.createdBy.userId] ? t('board.card.byAiFor', { name: props.names[freeCard.createdBy.userId]! }) : t('board.card.byAi')}
+                data-testid="board-card-ai"
+              >
+                {t('board.card.byAi')}
+              </p>
+            )}
             {freeCard.notesFor && (
               <p className="board-card__kind board-card__kind--notes" data-testid="board-card-notes">
                 {t('board.card.notes')}

@@ -126,8 +126,13 @@ export const literatureAiApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  chat: (data: { paperId?: string; paperIds?: string[]; messages: Array<{role: string; content: string}>; profileId?: string; temperature?: number; maxTokens?: number }) =>
-    litRequest<{ message: { role: string; content: string }; sources?: string[]; profile?: any }>('/literature/ai/chat', {
+  chat: (data: { paperId?: string; paperIds?: string[]; messages: ReadonlyArray<{ role: string; content: string } & Record<string, unknown>>; tools?: ReadonlyArray<Record<string, unknown>>; profileId?: string; temperature?: number; maxTokens?: number }) =>
+    litRequest<{
+      message: { role: string; content: string; toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>; reasoning?: string };
+      sources?: string[];
+      usage?: { input: number; output: number };
+      profile?: any;
+    }>('/literature/ai/chat', {
       method: 'POST',
       body: JSON.stringify(data),
     }),

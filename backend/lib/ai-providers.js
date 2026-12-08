@@ -293,6 +293,188 @@ async function generateStructured(profile, apiKey, request) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// v0.6: tool calls (AI agent plan §7). One neutral shape in and out:
+//   messages: { role: 'system' | 'user', content }
+//           | { role: 'assistant', content, toolCalls?: [{ id, name, arguments }], reasoning? }
+//           | { role: 'tool', toolCallId, name, content }
+//   tools:    [{ name, description, parameters (JSON schema) }]
+// returns    { content, toolCalls: [{ id, name, arguments }], usage: { input, output }, reasoning? }
+// ---------------------------------------------------------------------------
+
+const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function parseArguments(raw) {
+  if (raw && typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(String(raw || '{}'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function openAiToolMessages(messages) {
+  return messages.map((m) => {
+    if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: String(m.content ?? '') };
+    if (m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length > 0) {
+      return {
+        role: 'assistant',
+        content: m.content || null,
+        // DeepSeek's thinking models want their reasoning back with the tool calls.
+        ...(m.reasoning ? { reasoning_content: m.reasoning } : {}),
+        tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.arguments ?? {}) } })),
+      };
+    }
+    return { role: m.role, content: String(m.content ?? '') };
+  });
+}
+
+async function toolsOpenAI(profile, apiKey, request) {
+  const config = providerConfig(profile);
+  if (profile.provider === 'custom') await assertSafeCustomUrl(config.baseUrl);
+  const data = await fetchJson(`${config.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: authHeaders(config, apiKey),
+    body: JSON.stringify({
+      model: request.model || profile.model,
+      messages: openAiToolMessages(request.messages),
+      tools: request.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
+      temperature: request.temperature ?? 0.3,
+      max_tokens: request.maxTokens || 4096,
+      stream: false,
+    }),
+  });
+  const message = data.choices?.[0]?.message || {};
+  return {
+    content: message.content || '',
+    toolCalls: (message.tool_calls || [])
+      .filter((c) => c?.function?.name)
+      .map((c, i) => ({ id: c.id || `call_${i}`, name: c.function.name, arguments: parseArguments(c.function.arguments) })),
+    usage: { input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 },
+    ...(message.reasoning_content ? { reasoning: message.reasoning_content } : {}),
+  };
+}
+
+function anthropicToolMessages(messages) {
+  const out = [];
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    if (m.role === 'tool') {
+      const block = { type: 'tool_result', tool_use_id: m.toolCallId, content: String(m.content ?? '') };
+      const last = out[out.length - 1];
+      // Results of one turn's calls go back together, in one user message.
+      if (last && last.role === 'user' && Array.isArray(last.content) && last.content.every((b) => b.type === 'tool_result')) last.content.push(block);
+      else out.push({ role: 'user', content: [block] });
+      continue;
+    }
+    if (m.role === 'assistant' && Array.isArray(m.toolCalls) && m.toolCalls.length > 0) {
+      out.push({
+        role: 'assistant',
+        content: [
+          ...(m.content ? [{ type: 'text', text: m.content }] : []),
+          ...m.toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.arguments ?? {} })),
+        ],
+      });
+      continue;
+    }
+    out.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content ?? '') });
+  }
+  return out;
+}
+
+async function toolsAnthropic(profile, apiKey, request) {
+  const config = providerConfig(profile);
+  const system = request.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const data = await fetchJson(`${config.baseUrl}/messages`, {
+    method: 'POST',
+    headers: authHeaders(config, apiKey),
+    body: JSON.stringify({
+      model: request.model || profile.model,
+      system: system || undefined,
+      messages: anthropicToolMessages(request.messages),
+      tools: request.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+      temperature: request.temperature ?? 0.3,
+      max_tokens: request.maxTokens || 4096,
+    }),
+  });
+  const blocks = data.content || [];
+  return {
+    content: blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
+    toolCalls: blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, arguments: b.input || {} })),
+    usage: { input: data.usage?.input_tokens ?? 0, output: data.usage?.output_tokens ?? 0 },
+  };
+}
+
+async function toolsGemini(profile, apiKey, request) {
+  const config = providerConfig(profile);
+  const system = request.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const contents = [];
+  for (const m of request.messages) {
+    if (m.role === 'system') continue;
+    if (m.role === 'tool') {
+      const part = { functionResponse: { name: m.name, response: { result: String(m.content ?? '') } } };
+      const last = contents[contents.length - 1];
+      if (last && last.role === 'user' && last.parts.every((p) => p.functionResponse)) last.parts.push(part);
+      else contents.push({ role: 'user', parts: [part] });
+      continue;
+    }
+    if (m.role === 'assistant') {
+      contents.push({
+        role: 'model',
+        parts: [
+          ...(m.content ? [{ text: m.content }] : []),
+          ...(m.toolCalls || []).map((c) => ({ functionCall: { name: c.name, args: c.arguments ?? {} } })),
+        ],
+      });
+      continue;
+    }
+    contents.push({ role: 'user', parts: [{ text: String(m.content ?? '') }] });
+  }
+  const model = request.model || profile.model;
+  const data = await fetchJson(`${config.baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: system ? { parts: [{ text: system }] } : undefined,
+      contents,
+      tools: [{ functionDeclarations: request.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) }],
+      generationConfig: { temperature: request.temperature ?? 0.3, maxOutputTokens: request.maxTokens || 4096 },
+    }),
+  });
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return {
+    content: parts.map((p) => p.text || '').join(''),
+    toolCalls: parts.filter((p) => p.functionCall?.name).map((p, i) => ({ id: `call_${i}_${p.functionCall.name}`, name: p.functionCall.name, arguments: p.functionCall.args || {} })),
+    usage: { input: data.usageMetadata?.promptTokenCount ?? 0, output: data.usageMetadata?.candidatesTokenCount ?? 0 },
+  };
+}
+
+/** Check a tool list and tool-call messages; returns an error message or null. */
+function toolRequestProblem(tools, messages) {
+  if (!Array.isArray(tools) || tools.length === 0 || tools.length > 40) return 'tools must be a list of 1 to 40';
+  for (const t of tools) {
+    if (!t || !TOOL_NAME.test(String(t.name || ''))) return 'every tool needs a name of letters, digits, _ or -';
+    if (typeof t.description !== 'string' || t.description.length > 2000) return 'every tool needs a description';
+    if (!t.parameters || typeof t.parameters !== 'object') return 'every tool needs parameters (a JSON schema)';
+  }
+  for (const m of messages) {
+    if (!m || !['system', 'user', 'assistant', 'tool'].includes(m.role)) return 'unknown message role';
+    if (m.role === 'tool' && (!m.toolCallId || !m.name)) return 'a tool result needs toolCallId and name';
+  }
+  return null;
+}
+
+async function generateWithTools(profile, apiKey, request) {
+  const config = providerConfig(profile);
+  if (!request.model && !profile.model) throw new Error('请先为该配置选择模型');
+  if (!apiKey && !config.local) throw new Error('该配置没有 API Key');
+  if (config.local) throw new Error('Ollama 请求需要由浏览器直接访问本机服务');
+  if (config.protocol === 'anthropic') return toolsAnthropic(profile, apiKey, request);
+  if (config.protocol === 'gemini') return toolsGemini(profile, apiKey, request);
+  return toolsOpenAI(profile, apiKey, request);
+}
+
 module.exports = {
   PROVIDERS,
   serializeProviderCatalog,
@@ -301,4 +483,6 @@ module.exports = {
   listModels,
   generate,
   generateStructured,
+  generateWithTools,
+  toolRequestProblem,
 };

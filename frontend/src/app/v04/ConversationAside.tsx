@@ -99,6 +99,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
     () => [...(content.disagreementsById?.values() ?? [])].map((d) => ({ id: d.id, question: d.question, status: d.status, ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}) })),
     [content.disagreementsById],
   );
+  const researchForAi = React.useMemo(() => ({ repository: research, projectId: props.projectId }), [research, props.projectId]);
   const names = props.names;
   const projectIdForRaise = props.projectId;
   const onRaiseClash = React.useCallback(
@@ -175,6 +176,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
       describe={describe}
       router={router ?? null}
       ai={ai}
+      research={researchForAi}
       names={props.names ?? {}}
       solo={!props.hasMembers}
       people={room.people}

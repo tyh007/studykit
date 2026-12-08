@@ -13,7 +13,7 @@
  * confirmation and come with the two-tier rules (plan §2).
  */
 
-import type { Bounds } from '../../domain/board';
+import type { Bounds, FreeCardMark } from '../../domain/board';
 import type { CanvasObjectRef } from '../../domain/canvas';
 import type { EntityContainer } from '../../domain/entityMeta';
 import type { BoardHistory } from './boardHistory';
@@ -37,7 +37,7 @@ import {
 } from './boardUseCases';
 
 export type BoardCommand =
-  | { readonly op: 'add_card'; readonly x: number; readonly y: number; readonly text?: string }
+  | { readonly op: 'add_card'; readonly x: number; readonly y: number; readonly text?: string; readonly mark?: FreeCardMark }
   | { readonly op: 'place'; readonly ref: CanvasObjectRef; readonly x: number; readonly y: number }
   | { readonly op: 'move'; readonly moves: readonly ItemMove[] }
   | { readonly op: 'resize'; readonly itemId: string; readonly w: number; readonly h: number }
@@ -81,7 +81,7 @@ export type BoardCommandResult =
 export async function runBoardCommand(deps: BoardDeps, container: EntityContainer, command: BoardCommand): Promise<BoardCommandResult> {
   switch (command.op) {
     case 'add_card': {
-      const { card, item } = await addFreeCard(deps, container, { x: command.x, y: command.y, text: command.text ?? '' });
+      const { card, item } = await addFreeCard(deps, container, { x: command.x, y: command.y, text: command.text ?? '', ...(command.mark ? { mark: command.mark } : {}) });
       return { op: 'add_card', cardId: card.id, itemId: item.id };
     }
     case 'place': {

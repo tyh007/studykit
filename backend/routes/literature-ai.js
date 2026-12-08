@@ -10,6 +10,8 @@ const {
   listModels,
   generate,
   generateStructured,
+  generateWithTools,
+  toolRequestProblem,
 } = require('../lib/ai-providers');
 
 const router = express.Router();
@@ -443,6 +445,42 @@ router.post('/chat', async (req, res) => {
     const { profile } = await resolveTaskProfile(workspaceId, 'chat', req.body.profileId);
     if (serializeProfile(profile).local) return res.status(409).json({ error: 'local_provider', profile: serializeProfile(profile) });
     const paperContext = await buildPaperContext(workspaceId, req.body.paperId, req.body.paperIds);
+    // v0.6: with tools, the model may answer with tool calls (the client runs them and asks again).
+    if (req.body.tools !== undefined) {
+      const problem = toolRequestProblem(req.body.tools, req.body.messages);
+      if (problem) return res.status(400).json({ error: problem });
+      const result = await generateWithTools(profile, getCredential(profile), {
+        messages: [
+          { role: 'system', content: chatSystemPrompt(req.body, paperContext.context) },
+          ...req.body.messages.filter(message => message.role !== 'system').map(message => {
+            if (message.role === 'tool') return { role: 'tool', toolCallId: String(message.toolCallId), name: String(message.name), content: String(message.content || '') };
+            if (message.role === 'assistant') {
+              return {
+                role: 'assistant',
+                content: String(message.content || ''),
+                ...(Array.isArray(message.toolCalls) ? { toolCalls: message.toolCalls.map(c => ({ id: String(c.id), name: String(c.name), arguments: c.arguments && typeof c.arguments === 'object' ? c.arguments : {} })) } : {}),
+                ...(typeof message.reasoning === 'string' ? { reasoning: message.reasoning } : {}),
+              };
+            }
+            return { role: 'user', content: String(message.content || '') };
+          }),
+        ],
+        tools: req.body.tools,
+        temperature: req.body.temperature ?? 0.3,
+        maxTokens: req.body.maxTokens || 4096,
+      });
+      return res.json({
+        message: {
+          role: 'assistant',
+          content: result.content,
+          toolCalls: result.toolCalls,
+          ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+        },
+        usage: result.usage,
+        sources: paperContext.titles,
+        profile: serializeProfile(profile),
+      });
+    }
     const content = await generate(profile, getCredential(profile), {
       messages: [
         { role: 'system', content: chatSystemPrompt(req.body, paperContext.context) },

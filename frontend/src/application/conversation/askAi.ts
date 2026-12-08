@@ -62,7 +62,7 @@ export interface AskAiInput {
   readonly projectQuestion?: string;
 }
 
-const HISTORY_LIMIT = 30;
+export const HISTORY_LIMIT = 30;
 const CARD_TEXT_LIMIT = 2_000;
 
 const BASE_SYSTEM = [

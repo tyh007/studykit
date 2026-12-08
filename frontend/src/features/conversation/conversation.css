@@ -863,3 +863,81 @@ button.conversation-chip:hover {
 .conversation-message__memories--shown[open] > summary {
   flex-basis: 100%;
 }
+
+/* v0.6: what the AI did on the board, and what it only suggests (AI agent plan §2, §4). */
+.conversation-message.is-thinking {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.conversation-ai-actions {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+  border-radius: 0 6px 6px 0;
+  font-size: 0.85rem;
+}
+
+.conversation-ai-actions__what {
+  margin: 0;
+}
+
+.conversation-ai-actions__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.conversation-suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-suggestion {
+  padding: 8px 10px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+}
+
+.conversation-suggestion.is-placed {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-success) 50%, var(--color-border));
+}
+
+.conversation-suggestion.is-dismissed {
+  opacity: 0.6;
+}
+
+.conversation-suggestion__kind {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.conversation-suggestion__text,
+.conversation-suggestion__done {
+  margin: 2px 0;
+}
+
+.conversation-suggestion__reason {
+  margin: 2px 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.conversation-suggestion__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
