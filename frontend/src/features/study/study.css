@@ -455,3 +455,58 @@
 .v04-review-card-attempt {
   white-space: pre-wrap;
 }
+
+/* v0.6 S1: courses made before courses were boards, under the courses list. */
+.v04-older-courses {
+  margin-bottom: 1.5rem;
+}
+
+.v04-older-courses__title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.v04-older-courses__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.v04-older-courses__row {
+  width: 100%;
+  text-align: left;
+  padding: 0.75rem 0.875rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.v04-older-courses__row:hover {
+  color: var(--color-text);
+  border-color: var(--color-text-secondary);
+}
+
+.v04-older-courses__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.v04-older-courses__row:disabled {
+  cursor: default;
+}
+
+.v04-older-courses__lede,
+.v04-older-courses__state {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.v04-older-courses__lede {
+  margin: 0 0 0.5rem;
+}

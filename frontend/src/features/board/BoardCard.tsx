@@ -97,6 +97,11 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
         ) : (
           <>
             {freeCard.mark && <p className={`board-card__kind board-card__kind--${freeCard.mark}`}>{t(FREE_MARK_LABEL[freeCard.mark])}</p>}
+            {freeCard.notesFor && (
+              <p className="board-card__kind board-card__kind--notes" data-testid="board-card-notes">
+                {t('board.card.notes')}
+              </p>
+            )}
             {props.alone && (
               <p className="board-card__kind board-card__kind--alone" data-testid="board-card-alone">
                 {t('board.alone.onlyYou')}
@@ -112,6 +117,20 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
                 data-testid="board-card-from"
               >
                 {t('board.card.fromConversation')}
+              </button>
+            )}
+            {(freeCard.at || freeCard.notesFor) && props.onOpenSource && detail === 'full' && (
+              // v0.6 S2: back to the slides (at the page it was asked at); notes open with their slides.
+              <button
+                type="button"
+                className="board-card__from"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() =>
+                  freeCard.at ? props.onOpenSource!(freeCard.at.workId, freeCard.at.page) : props.onOpenSource!(freeCard.notesFor!)
+                }
+                data-testid="board-card-at"
+              >
+                {freeCard.at?.page !== undefined ? t('board.card.atPage', { page: freeCard.at.page }) : t('board.card.openSlides')}
               </button>
             )}
             {freeCard.mark === 'agenda' && props.onMeetingDone && detail === 'full' && (

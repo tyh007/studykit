@@ -422,3 +422,33 @@ describe('my evidence library in the drawer (W7)', () => {
     expect(within(drawer).queryByTestId('board-drawer-tab-library')).toBeNull();
   });
 });
+
+describe('files from the computer (v0.6 S1)', () => {
+  it('PDFs dropped on the board come in as sources, placed where dropped; what could not be read is said', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (() => { let n = 0; return (p: string) => `${p}_${++n}`; })() };
+    const importFiles = vi.fn(async () => ({ sourceIds: ['w-sleep', 'w-naps'], failed: 1 }));
+    render(<BoardView deps={deps} container={P} content={content()} actions={{ importFiles }} />);
+    const surface = (await screen.findByTestId('board')).querySelector('.board__surface')!;
+    const file = new File(['%PDF-1.4'], 'lecture.pdf', { type: 'application/pdf' });
+    const dataTransfer = { types: ['Files'], files: [file], getData: () => '', dropEffect: 'none' };
+    fireEvent.dragOver(surface, { dataTransfer, clientX: 100, clientY: 100 });
+    fireEvent.drop(surface, { dataTransfer, clientX: 100, clientY: 100 });
+    await waitFor(async () => expect((await repository.load(P)).items).toHaveLength(2));
+    expect(importFiles).toHaveBeenCalledWith([file]);
+    const items = (await repository.load(P)).items;
+    expect(items.map((i) => i.ref)).toEqual([sourceRef('w-sleep'), sourceRef('w-naps')]);
+    expect(items[1]!.x).toBeGreaterThan(items[0]!.x);
+    expect(await screen.findByText('1 file could not be added (only PDFs can be added).')).toBeTruthy();
+  });
+
+  it('"Choose files" on an empty board places what was chosen', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (() => { let n = 0; return (p: string) => `${p}_${++n}`; })() };
+    const chooseFiles = vi.fn(async () => ({ sourceIds: ['w-sleep'], failed: 0 }));
+    const empty = { ...content([], []), loaded: true };
+    render(<BoardView deps={deps} container={P} content={empty} actions={{ chooseFiles }} />);
+    fireEvent.click(await screen.findByTestId('board-start-add'));
+    await waitFor(async () => expect((await repository.load(P)).items).toHaveLength(1));
+  });
+});

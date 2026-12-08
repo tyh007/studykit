@@ -26,7 +26,8 @@ describe('WP-11 route chunk architecture', () => {
     expect(study).not.toContain("from '../../features/study'");
     expect(research).not.toContain("from '../../features/research'");
     // v0.6 removed the old canvas (React Flow) from both routers.
-    expect(study.match(/React\.lazy/g)?.length).toBe(3);
+    // v0.6 S1 adds the courses list, a course's board and older courses and bringing an old course across (7).
+    expect(study.match(/React\.lazy/g)?.length).toBe(7);
     // WP-11R2: the unified `Sources` surface is a
     // thin lazy wrapper that composes Library +
     // Discovery (both still lazy). The wrapper

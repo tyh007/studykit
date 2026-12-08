@@ -15,6 +15,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { BASE_LOCALE, resolveLocale, type LanguagePreference, type Locale } from './types';
 import { getTranslator, isLocaleLoaded, loadLocale, type Formatters, type Translate } from './translate';
 import type { LanguageStorage, SystemLanguageSource } from './adapters';
+import { enGB, type MessageKey } from './messages/en-GB';
 
 export interface I18nAdapters {
   storage: LanguageStorage;
@@ -126,4 +127,26 @@ export function useI18n(): I18nContextValue {
 /** Just the string lookup, for components that need nothing else. */
 export function useT(): Translate {
   return useContext(I18nContext).t;
+}
+
+/** Wordings a part of the app can switch to (v0.6 S1: a course says "slides", not "sources"). */
+export type Wording = 'course';
+
+/**
+ * Inside this, a key with a variant for `wording` (`'<key>@course'` in
+ * the tables) shows that variant; every other key is unchanged. So the
+ * board, its drawer and the conversation speak of a course's slides and
+ * concepts without each knowing they are in a course.
+ */
+export function WordingProvider({ wording, children }: { readonly wording: Wording | null; readonly children: React.ReactNode }): React.ReactElement {
+  const parent = useContext(I18nContext);
+  const value = useMemo<I18nContextValue>(() => {
+    if (!wording) return parent;
+    const t: Translate = (key, vars) => {
+      const variant = `${key}@${wording}`;
+      return variant in enGB ? parent.t(variant as MessageKey, vars) : parent.t(key, vars);
+    };
+    return { ...parent, t };
+  }, [parent, wording]);
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

@@ -20,7 +20,8 @@ import { makeAppLocation } from '../../domain/workspace';
 import { decisionRef, disagreementRef, freeRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
 import type { SourceLink } from '../../domain/conversation';
 import type { SkillDraft } from '../../features/memory/SkillsPage';
-import { containerKey } from '../../domain/entityMeta';
+import { containerKey, userActor } from '../../domain/entityMeta';
+import { useBoardRepository } from './boardWiring';
 import { projectContainer } from '../../domain/workspace';
 import { useResearchDeps } from '../../features/research/researchContext';
 import {
@@ -28,8 +29,10 @@ import {
   isCanonicalProjectLocation,
   projectMessageLocation,
   workbenchLocation,
+  type ProjectSpace,
   type ProjectViewInput,
 } from './workbenchRoutes';
+import { isCourseProject } from '../../domain/research';
 import { openCapsule, setCapsuleOverride } from '../../features/ai/ui/openCapsule';
 import { isDesktopRuntime } from '../../platforms/runtime';
 import { useCurrentUserId } from '../../lib/auth';
@@ -42,7 +45,7 @@ import { boardTarget } from '../../features/board/boardBridge';
 import type { BoardPlace } from '../../features/board/content';
 import { Icon } from '../../components/ui/Icons';
 import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
-import { useT } from '../../shared/i18n';
+import { useT, WordingProvider } from '../../shared/i18n';
 import { BoardEditor } from './BoardEditor';
 import { CONVERSATION_NARROW_QUERY, ConversationToggle } from './ConversationToggle';
 
@@ -61,6 +64,7 @@ const OutputWorkspace = React.lazy(() => import('../../features/research/OutputW
 const DesignWorkspace = React.lazy(() => import('../../features/research/DesignWorkspace').then((m) => ({ default: m.DesignWorkspace })));
 const MemoryView = React.lazy(() => import('./MemoryViews').then((m) => ({ default: m.MemoryView })));
 const SkillsView = React.lazy(() => import('./MemoryViews').then((m) => ({ default: m.SkillsView })));
+const CourseReview = React.lazy(() => import('../../features/study/CourseReview').then((m) => ({ default: m.CourseReview })));
 const TaskDetail = React.lazy(() => import('../../features/research/TaskDetail').then((m) => ({ default: m.TaskDetail })));
 
 /** The conversation's width per device; whether it is open is kept with it. (The id predates W6.) */
@@ -76,9 +80,11 @@ interface ProjectIndex {
   readonly tasks: ReadonlyMap<string, string>;
   /** Looked up, and there is no such project here (deleted, or in another workspace). */
   readonly missing: boolean;
+  /** A course (v0.6 S1); null until looked up. */
+  readonly course: boolean | null;
 }
 
-const EMPTY_INDEX: ProjectIndex = { name: '', question: '', works: new Map(), outputs: new Map(), tasks: new Map(), missing: false };
+const EMPTY_INDEX: ProjectIndex = { name: '', question: '', works: new Map(), outputs: new Map(), tasks: new Map(), missing: false, course: null };
 
 /** What the project bar names: the project, and the title of what is open. */
 function useProjectIndex(projectId: string): ProjectIndex {
@@ -101,6 +107,7 @@ function useProjectIndex(projectId: string): ProjectIndex {
         outputs: new Map(outputs.map((o) => [o.id, o.title])),
         tasks: new Map(tasks.map((x) => [x.id, x.title])),
         missing: project === null,
+        course: project ? isCourseProject(project) : null,
       });
     };
     void refresh().catch(() => undefined);
@@ -136,22 +143,35 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
   const view = editorInputForLocation(location);
   const index = useProjectIndex(projectId);
   const { repository } = useResearchDeps();
+  // A course lives in Study (v0.6 S1): its URL, its words, and the list it goes back to.
+  const space: ProjectSpace = (index.course ?? location.mode === 'study') ? 'course' : 'research';
+  const course = space === 'course';
 
-  // Older project links (a page, a v0.5 tab) become the project's own URL.
+  // Older project links (a page, a v0.5 tab) become the project's own URL;
+  // a course opened by a research link (or the other way) moves to its own place.
   React.useEffect(() => {
-    if (!isCanonicalProjectLocation(location)) locationStore.replace(workbenchLocation(projectId, view));
+    const wrongPlace = index.course !== null && (location.mode === 'study') !== index.course;
+    if (!isCanonicalProjectLocation(location) || wrongPlace) {
+      locationStore.replace({ ...workbenchLocation(projectId, view, space), ...(location.params?.message && !view ? { params: { message: location.params.message } } : {}) });
+    }
     // `view` is derived from `location`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, projectId]);
+  }, [location, projectId, index.course]);
 
   const viewRef = React.useRef(view);
   viewRef.current = view;
+  const spaceRef = React.useRef(space);
+  spaceRef.current = space;
   const open = React.useCallback(
     (input: ProjectViewInput | null) => {
       if (!input && !viewRef.current) return;
-      locationStore.push(workbenchLocation(projectId, input));
+      locationStore.push(workbenchLocation(projectId, input, spaceRef.current));
     },
     [projectId],
+  );
+  const allProjects = React.useCallback(
+    () => locationStore.push(makeAppLocation(spaceRef.current === 'course' ? { mode: 'study', surface: 'study-home' } : { mode: 'research', surface: 'research-home' })),
+    [],
   );
   const backToBoard = React.useCallback(() => open(null), [open]);
   /** Back to the board with this card in view (placed first if it is not there). */
@@ -208,6 +228,13 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
 
   // What ⌘K on the board can open (the old explorer's entries).
   const places = React.useMemo<readonly BoardPlace[]>(() => {
+    if (course) {
+      return [
+        { id: 'library', icon: 'sources', label: t('course.place.library'), run: () => open({ kind: 'library', id: projectId }) },
+        { id: 'memory', icon: 'ai', label: t('project.place.memory'), run: () => open({ kind: 'memory', id: projectId }) },
+        { id: 'skills', icon: 'task', label: t('project.place.skills'), run: () => open({ kind: 'skills', id: projectId }) },
+      ];
+    }
     const list: BoardPlace[] = [
       { id: 'details', icon: 'settings', label: t('project.place.details'), run: () => open({ kind: 'details', id: projectId }) },
       { id: 'search', icon: 'search', label: t('project.place.search'), run: () => open({ kind: 'search', id: projectId }) },
@@ -219,7 +246,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
     ];
     if (isDesktopRuntime()) list.push({ id: 'agents', icon: 'ai', label: t('project.place.agents'), run: () => open({ kind: 'agents', id: projectId }) });
     return list;
-  }, [t, open, projectId]);
+  }, [t, open, projectId, course]);
 
   // W7: a memory's source can be a message: the board, with the conversation open there.
   const focusMessage = !view ? location.params?.message ?? null : null;
@@ -246,20 +273,22 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
   const openSource = React.useCallback(
     (source: SourceLink) => {
       const where = source.projectId ?? projectId;
+      // Another project's space is unknown here; it moves itself if it is a course.
+      const at = where === projectId ? space : 'research';
       if (source.type === 'answer' || source.type === 'message') {
-        locationStore.push(projectMessageLocation(where, source.id));
+        locationStore.push(projectMessageLocation(where, source.id, at));
         return;
       }
       if (where !== projectId) {
-        locationStore.push(workbenchLocation(where));
+        locationStore.push(workbenchLocation(where, null, at));
         return;
       }
       bring(source.type === 'decision' ? decisionRef(source.id) : source.type === 'excerpt' ? knowledgeRef(source.id, 'evidence') : freeRef(source.id));
     },
-    [projectId, bring],
+    [projectId, bring, space],
   );
 
-  const title = view ? viewTitle(view, index, t) : '';
+  const title = view ? viewTitle(view, index, t, course) : '';
 
   // A link to a project that is not here: say so, rather than open an empty board
   // that would start a project of its own. (A shared project that arrives later
@@ -273,10 +302,10 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
           <button
             type="button"
             className="sk-btn sk-btn-md sk-btn-primary"
-            onClick={() => locationStore.push(makeAppLocation({ mode: 'research', surface: 'research-home' }))}
+            onClick={allProjects}
             data-testid="project-missing-back"
           >
-            {t('project.allProjects')}
+            {t(course ? 'course.allCourses' : 'project.allProjects')}
           </button>
         </div>
       </div>
@@ -284,6 +313,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
   }
 
   return (
+    <WordingProvider wording={course ? 'course' : null}>
     <ThinkingCollabProvider value={thinkingCollab}>
       <div
         className={`project-view${conversationOpen ? ` project-view--conversation${floats ? ' project-view--float' : ''}` : ''}`}
@@ -301,11 +331,11 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
               <button
                 type="button"
                 className="project-view__back"
-                onClick={() => locationStore.push(makeAppLocation({ mode: 'research', surface: 'research-home' }))}
+                onClick={allProjects}
                 data-testid="project-all-projects"
               >
                 <Icon name="arrowLeft" size="sm" />
-                <span>{t('project.allProjects')}</span>
+                <span>{t(course ? 'course.allCourses' : 'project.allProjects')}</span>
               </button>
             )}
             <h1 className="project-view__name" data-testid="project-name">
@@ -316,9 +346,22 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                 {title}
               </p>
             )}
-            {!conversationOpen && (
+            {((course && !view) || !conversationOpen) && (
               <div className="project-view__end">
-                <ConversationToggle projectId={projectId} onOpen={() => setConversationOpen(true)} myName={aiSync.memberNames[userId] ?? null} />
+                {course && !view && (
+                  // v0.6 S3: the course's question cards, one at a time.
+                  <button
+                    type="button"
+                    className="sk-btn sk-btn-sm sk-btn-secondary project-view__review"
+                    onClick={() => open({ kind: 'review', id: projectId })}
+                    data-testid="course-review-open"
+                  >
+                    {t('courseReview.open')}
+                  </button>
+                )}
+                {!conversationOpen && (
+                  <ConversationToggle projectId={projectId} onOpen={() => setConversationOpen(true)} myName={aiSync.memberNames[userId] ?? null} />
+                )}
               </div>
             )}
           </header>
@@ -327,6 +370,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
             <div className="project-view__board" inert={view ? true : undefined} aria-hidden={view ? true : undefined}>
               <BoardEditor
                 projectId={projectId}
+                {...(course ? { space: 'course' as const } : {})}
                 onOpenSource={(workId, page) => open({ kind: 'work', id: workId, ...(page !== undefined ? { params: { page: String(page) } } : {}) })}
                 onAddSources={() => open({ kind: 'library', id: projectId, params: { add: '1' } })}
                 onOpenArgument={(pointId) => open({ kind: 'argument', id: projectId, ...(pointId ? { params: { point: pointId } } : {}) })}
@@ -395,17 +439,18 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
         )}
       </div>
     </ThinkingCollabProvider>
+    </WordingProvider>
   );
 }
 
 type T = ReturnType<typeof useT>;
 
-function viewTitle(view: ProjectViewInput, index: ProjectIndex, t: T): string {
+function viewTitle(view: ProjectViewInput, index: ProjectIndex, t: T, course: boolean): string {
   switch (view.kind) {
     case 'details':
       return t('project.place.details');
     case 'library':
-      return t('project.place.library');
+      return t(course ? 'course.place.library' : 'project.place.library');
     case 'search':
       return t('project.place.search');
     case 'evidence':
@@ -428,6 +473,8 @@ function viewTitle(view: ProjectViewInput, index: ProjectIndex, t: T): string {
       return t('project.place.memory');
     case 'skills':
       return t('project.place.skills');
+    case 'review':
+      return t('project.view.review');
   }
 }
 
@@ -563,6 +610,8 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
       return <MemoryView projectId={projectId} role={props.role} names={props.names} focusId={view.params?.focus ?? null} onOpenSource={props.openSource} />;
     case 'skills':
       return <SkillsView projectId={projectId} role={props.role} names={props.names} draft={props.skillDraft} />;
+    case 'review':
+      return <ReviewOver projectId={projectId} userId={props.userId.current} onOpenSource={(workId, page) => work(workId, page)} />;
     default:
       return (
         <p className="project-loading" role="status">
@@ -570,4 +619,20 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
         </p>
       );
   }
+}
+
+/** v0.6 S3: the course's question cards, flipped one at a time, over its board. */
+function ReviewOver(props: { readonly projectId: string; readonly userId: string; readonly onOpenSource: (workId: string, page?: number) => void }): React.ReactElement {
+  const t = useT();
+  const repository = useBoardRepository();
+  const container = React.useMemo(() => projectContainer(null, props.projectId), [props.projectId]);
+  const deps = React.useMemo(() => (repository ? { repository, actor: userActor(props.userId) } : null), [repository, props.userId]);
+  if (!deps) {
+    return (
+      <p className="project-loading" role="status">
+        {t('board.unavailable')}
+      </p>
+    );
+  }
+  return <CourseReview deps={deps} container={container} courseId={props.projectId} userId={props.userId} onOpenSource={props.onOpenSource} />;
 }

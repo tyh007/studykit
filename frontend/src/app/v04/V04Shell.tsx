@@ -48,7 +48,7 @@ import { CanvasUseCasesProvider } from './canvasWiringContext';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
 import { QuickCapturePanel } from './QuickCapturePanel';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
-import { isWorkbenchLocation } from './workbenchRoutes';
+import { isCourseBoardLocation, isWorkbenchLocation } from './workbenchRoutes';
 import { HeaderAskButton } from './HeaderAskButton';
 import { HeaderAddMenu } from './HeaderAddMenu';
 import { listen } from '@tauri-apps/api/event';
@@ -328,7 +328,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             : 'shell.save.offline',
   );
   // A project (its board) fills the area: no shell side bar (v0.6 W6).
-  const workbenchActive = isWorkbenchLocation(location);
+  const workbenchActive = isWorkbenchLocation(location) || isCourseBoardLocation(location);
 
   return (
     <div className="app-layout v04-shell" data-testid="v04-shell" data-mode={location.mode} data-flavour={flavour}>

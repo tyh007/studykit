@@ -121,8 +121,10 @@ describe('workspace domain contract', () => {
       expect(isSurfaceKind(undefined)).toBe(false);
     });
 
-    it('every container-scoped surface belongs to exactly one mode', () => {
+    it('every container-scoped surface belongs to exactly one mode (a board is in both: projects and courses)', () => {
+      expect(SURFACES_BY_MODE.study.has('workbench') && SURFACES_BY_MODE.research.has('workbench')).toBe(true);
       for (const surface of CONTAINER_SCOPED_SURFACES) {
+        if (surface === 'workbench') continue;
         const inStudy = SURFACES_BY_MODE.study.has(surface);
         const inResearch = SURFACES_BY_MODE.research.has(surface);
         expect(inStudy !== inResearch).toBe(true);
@@ -175,8 +177,8 @@ describe('workspace domain contract', () => {
         const inResearch = SURFACES_BY_MODE.research.has(surface);
         expect(isSurfaceCompatibleWithMode(surface, 'study')).toBe(inStudy);
         expect(isSurfaceCompatibleWithMode(surface, 'research')).toBe(inResearch);
-        // In particular, a non-cross-mode surface can never be both.
-        expect(inStudy && inResearch).toBe(false);
+        // In particular, a non-cross-mode surface can never be both (but a board, v0.6 S1).
+        if (surface !== 'workbench') expect(inStudy && inResearch).toBe(false);
       }
     });
   });

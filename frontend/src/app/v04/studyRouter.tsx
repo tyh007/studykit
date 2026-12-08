@@ -20,8 +20,30 @@ import { useLocation, locationStore } from './locationStore';
 import { makeAppLocation } from '../../domain/workspace';
 import type { ContainerRef } from '../../domain/workspace';
 import { useStore } from '../../store/useStore';
+import { isCourseBoardLocation, isWorkbenchEnabled, workbenchLocation } from './workbenchRoutes';
 
 const StudyHome = React.lazy(() => import('../../features/study/StudyHome').then((module) => ({ default: module.StudyHome })));
+// v0.6 S1: a course is a project of kind "course": the courses list is the
+// projects list, and a course opens on its board.
+const ResearchHome = React.lazy(() => import('../../features/research/ResearchHome').then((module) => ({ default: module.ResearchHome })));
+const ProjectView = React.lazy(() => import('./ProjectView').then((module) => ({ default: module.ProjectView })));
+const OlderCourses = React.lazy(() => import('../../features/study/OlderCourses').then((module) => ({ default: module.OlderCourses })));
+const BringCourseAcross = React.lazy(() => import('../../features/study/OlderCourses').then((module) => ({ default: module.BringCourseAcross })));
+
+function openCourseBoard(projectId: string): void {
+  locationStore.push(workbenchLocation(projectId, null, 'course'));
+}
+
+function replaceWithCourseBoard(projectId: string): void {
+  locationStore.replace(workbenchLocation(projectId, null, 'course'));
+}
+
+/** v0.6 S4: the old course pages are gone; their addresses bring the course across. */
+function oldCourseId(location: ReturnType<typeof useLocation>): string | null {
+  if (location.surface === 'course' || location.surface === 'lecture' || location.surface === 'study-canvas') return location.container?.id ?? null;
+  if (location.surface === 'review') return location.params?.['containerId'] ?? null;
+  return null;
+}
 const CourseHome = React.lazy(() => import('../../features/study/CourseHome').then((module) => ({ default: module.CourseHome })));
 const ReviewWorkspace = React.lazy(() => import('../../features/study/ReviewWorkspace').then((module) => ({ default: module.ReviewWorkspace })));
 
@@ -71,6 +93,33 @@ export function StudyRouter(): React.ReactElement | null {
   useLectureFromLocation(location);
   if (!flagOn) return null;
   if (location.mode !== 'study') return null;
+
+  // v0.6 S1: a course's board.
+  if (isCourseBoardLocation(location) && location.container) {
+    return <ProjectView projectId={location.container.id} />;
+  }
+
+  // v0.6 S1: courses are listed like projects; older courses below, until they are brought across.
+  if (location.surface === 'study-home' && isWorkbenchEnabled()) {
+    return (
+      <ResearchHome
+        space="course"
+        initialAddOpen={location.params?.add === '1'}
+        onOpenProject={openCourseBoard}
+        footer={<OlderCourses onOpenCourse={openCourseBoard} />}
+      />
+    );
+  }
+
+  if (isWorkbenchEnabled()) {
+    const moduleId = oldCourseId(location);
+    if (moduleId) return <BringCourseAcross key={moduleId} moduleId={moduleId} onOpen={replaceWithCourseBoard} />;
+    // The review across old courses: each course has its own now.
+    if (location.surface === 'review') {
+      locationStore.replace(makeAppLocation({ mode: 'study', surface: 'study-home' }));
+      return null;
+    }
+  }
 
   // study-home (no container) — top-level Study Home.
   if (location.surface === 'study-home') {

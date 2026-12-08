@@ -12,6 +12,7 @@ import { useCurrentUserId } from '../../lib/auth';
 import { listEvidenceLibrary, reuseEvidence } from '../../application/research/evidenceLibrary';
 import { useT } from '../../shared/i18n';
 import { useBoardRepository } from './boardWiring';
+import { chooseSourceFile, importFilesAsSources, pickPdfFiles } from '../../application/research/importFiles';
 import { useBoardResearchContent } from './boardResearchContent';
 import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps } from '../../features/board/content';
 import { openCapsule } from '../../features/ai/ui/openCapsule';
@@ -33,6 +34,12 @@ import { raiseDisagreement, settleWithDecision, type DisagreementCardDeps } from
 import { addPosition, attachEvidence, detachEvidence } from '../../application/research/brainstorm';
 import { roleCan } from '../../application/sync/registry';
 
+/** v0.6 S2: a course's reading card holds the slides and the notes beside them. */
+const COURSE_READING_SIZE = { w: 1180, h: 860 } as const;
+
+// The notes beside a course's slides come with the first slides opened.
+const NotesBeside = React.lazy(() => import('../../features/study/NotesBeside').then((m) => ({ default: m.NotesBeside })));
+
 /** Projects whose old canvases and brainstorms were already looked at this session. */
 const migrated = new Set<string>();
 
@@ -53,9 +60,12 @@ export interface BoardEditorProps {
   readonly onOpenOutput?: (outputId: string) => void;
   /** What ⌘K can open over the board (W6). */
   readonly places?: readonly BoardPlace[];
+  /** v0.6 S1: a course's board has no excerpts from other projects in its drawer. */
+  readonly space?: 'research' | 'course';
 }
 
-export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places }: BoardEditorProps): React.ReactElement {
+export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places, space }: BoardEditorProps): React.ReactElement {
+  const course = space === 'course';
   const t = useT();
   const research = useResearchDeps();
   const content = useBoardResearchContent(projectId);
@@ -64,6 +74,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   const repository = useBoardRepository();
   const userId = useCurrentUserId();
   const people = useThinkingCollab();
+  const notesDeps = React.useRef<BoardDeps | null>(null);
   const latest = React.useRef({ onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people, content });
   latest.current = { onOpenSource, onAddSources, onOpenArgument, onOpenOutput, boardRepository: repository, userId, people, content };
   const names = people.memberNames;
@@ -76,14 +87,29 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
     () => ({
       ...(hasOpen ? { openSource: (workId: string, page?: number) => latest.current.onOpenSource?.(workId, page) } : {}),
       ...(hasAdd ? { addSources: () => latest.current.onAddSources?.() } : {}),
+      // v0.6 S1: PDFs dropped from the computer become sources, placed where dropped.
+      importFiles: (files: readonly File[]) => importFilesAsSources(research.repository, { projectId, files }),
+      // A course's "Choose files": straight to the file chooser, not the library page.
+      ...(course
+        ? {
+            chooseFiles: async () =>
+              research.sourceAssets
+                ? chooseSourceFile(research.repository, research.sourceAssets, projectId)
+                : importFilesAsSources(research.repository, { projectId, files: await pickPdfFiles() }),
+          }
+        : {}),
       // ⌘K on the board opens its palette; the AI is one entry in it.
       ask: () => openCapsule({ surface: 'intent-capsule', container: projectContainer(null, projectId) }),
       ...(places ? { places } : {}),
-      // W7: verified excerpts from the user's other projects.
-      evidenceLibrary: {
-        load: () => listEvidenceLibrary(research.repository, { projectId, userId: latest.current.userId || null }),
-        reuse: async (id: string) => (await reuseEvidence(research.repository, { evidenceId: id, projectId })).id,
-      },
+      // W7: verified excerpts from the user's other projects (not in a course).
+      ...(course
+        ? {}
+        : {
+            evidenceLibrary: {
+              load: () => listEvidenceLibrary(research.repository, { projectId, userId: latest.current.userId || null }),
+              reuse: async (id: string) => (await reuseEvidence(research.repository, { evidenceId: id, projectId })).id,
+            },
+          }),
       // The outline lens orders the argument itself (plan §3.4), through the argument's own use case.
       movePoint: (pointId: string, offset: -1 | 1) => movePoint(research.repository, { projectId, claimId: pointId, offset }),
       ...(hasArgument ? { openArgument: (pointId?: string) => latest.current.onOpenArgument?.(pointId) } : {}),
@@ -209,15 +235,33 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
             </p>
           }
         >
-          <CardReader
-            projectId={projectId}
-            {...reader}
-            {...(hasOpen ? { onOpenFull: (page: number) => latest.current.onOpenSource?.(reader.workId, page) } : {})}
-          />
+          {course ? (
+            // v0.6 S2: a course reads its slides with the notes beside them.
+            <div className="course-reader" data-testid="course-reader">
+              <CardReader projectId={projectId} {...reader} />
+              {notesDeps.current ? (
+                <NotesBeside
+                  deps={notesDeps.current}
+                  container={projectContainer(null, projectId)}
+                  workId={reader.workId}
+                  {...(reader.itemId ? { itemId: reader.itemId } : {})}
+                  page={reader.page}
+                  onPage={reader.onPageChange}
+                />
+              ) : null}
+            </div>
+          ) : (
+            <CardReader
+              projectId={projectId}
+              {...reader}
+              {...(hasOpen ? { onOpenFull: (page: number) => latest.current.onOpenSource?.(reader.workId, page) } : {})}
+            />
+          )}
         </React.Suspense>
       ),
+      ...(course ? { readingSize: COURSE_READING_SIZE } : {}),
     }),
-    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, names, role, places],
+    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course],
   );
   const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
   // A shared project stays current while its board is open (W3).
@@ -226,6 +270,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
     () => (repository ? { repository, actor: userActor(userId) } : null),
     [repository, userId],
   );
+  notesDeps.current = deps;
   // Old canvases and brainstorms come onto the board once (plan §7.3);
   // the board records what came over, so this is cheap to repeat.
   const canvas = useCanvasRepositoryFromRuntime();

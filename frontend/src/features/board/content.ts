@@ -211,6 +211,8 @@ export const EMPTY_BOARD_CONTENT: BoardContent = {
  */
 export interface CardReaderProps {
   readonly workId: string;
+  /** The card it is read in (v0.6 S2: notes open beside it). */
+  readonly itemId?: string;
   /** 1-based. */
   readonly page: number;
   readonly onPageChange: (page: number) => void;
@@ -300,13 +302,27 @@ export interface EvidenceLibraryOps {
   reuse(id: string): Promise<string>;
 }
 
+export interface ImportedFiles {
+  readonly sourceIds: readonly string[];
+  readonly failed: number;
+}
+
 export interface BoardActions {
   /** Read a source inside its card. Without it, sources open with `openSource`. */
   readonly renderReader?: (props: CardReaderProps) => React.ReactNode;
+  /** v0.6 S2: the largest reading card (a course reads with its notes beside the slides). */
+  readonly readingSize?: { readonly w: number; readonly h: number };
   /** Open a source in the reader, at a page if given. */
   readonly openSource?: (workId: string, page?: number) => void;
   /** Start adding sources to the project (upload or search). */
   readonly addSources?: () => void;
+  /**
+   * v0.6 S1: bring files dropped from the computer in as sources; resolves
+   * to the new sources' ids (in order) and how many could not be read.
+   */
+  readonly importFiles?: (files: readonly File[]) => Promise<ImportedFiles>;
+  /** v0.6 S1: pick files from the computer and bring them in (a course's "Choose files"). */
+  readonly chooseFiles?: () => Promise<ImportedFiles>;
   /** Open the AI assistant (⌘K opens the board's palette instead, so it is offered there). */
   readonly ask?: () => void;
   /** W6: places opened over the board from ⌘K (project details, finding papers, the research design…). */

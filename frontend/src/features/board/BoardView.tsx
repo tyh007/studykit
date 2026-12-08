@@ -82,10 +82,12 @@ import {
   READING_MARGIN,
   READING_BOTTOM_RESERVE,
   SOURCE_CARD_SIZE,
+  READING_CARD_SIZE,
   sourceRef,
   decodeDraggedRef,
   LIBRARY_EXCERPT_MIME,
   type BoardActions,
+  type ImportedFiles,
   type BoardContent,
   type BoardGap,
   type CardWriterProps,
@@ -405,6 +407,7 @@ function BoardSurface({
   }, [setDrawerLayout]);
   const openSource = actions.openSource;
   const renderReader = actions.renderReader;
+  const readingMax = actions.readingSize ?? READING_CARD_SIZE;
   const renderWriter = actions.renderWriter;
   /**
    * The card open in place: a source being read (and where), or a piece of
@@ -730,7 +733,7 @@ function BoardSurface({
     const s = sizeRef.current;
     setLocalViewport((v) => {
       const atFull = zoomAt(v, { x: s.width / 2, y: s.height / 2 }, 1);
-      const card = { x: item.x, y: item.y, ...readingCardSize(s) };
+      const card = { x: item.x, y: item.y, ...readingCardSize(s, READING_MARGIN, readingMax) };
       const shown = revealBounds(atFull, s, card, READING_MARGIN);
       // Its top at the top of the view, so the footer clears the zoom bar; and when the
       // view is too narrow for it, its bar (title, pages, close) stays in view rather than centring it.
@@ -741,7 +744,7 @@ function BoardSurface({
       };
     });
     return true;
-  }, [itemsById, renderReader, select]);
+  }, [itemsById, renderReader, select, readingMax]);
 
   /** Open a writing card in place (W4): wide, at 100%, its top in view. */
   const startWriting = React.useCallback((itemId: string, view: CardWriterProps['view'] = 'write') => {
@@ -1512,10 +1515,33 @@ function BoardSurface({
     if (view.kind === 'point' && view.point) actions.openArgument?.(view.point.id);
   };
 
+  /** v0.6 S1: new sources from the computer, placed side by side from `at` (or the middle of the view). */
+  const placeImported = async (imported: ImportedFiles | undefined, at?: Point) => {
+    if (!imported) return;
+    // One file: placed like anything else. Several: in a row from where dropped (or the middle of the view).
+    const many = imported.sourceIds.length > 1;
+    const s = sizeRef.current;
+    const covered = coveredLeft();
+    const start = at ?? (many ? screenToBoard(viewportRef.current, { x: covered + (s.width - covered) / 2, y: s.height / 2 }) : undefined);
+    for (const [i, id] of imported.sourceIds.entries()) {
+      await placeRef(knowledgeRef(id, 'source'), start ? { x: start.x + i * (SOURCE_CARD_SIZE.w + 24), y: start.y } : undefined);
+    }
+    if (imported.failed > 0) setNotice({ text: t('board.import.failed', { count: imported.failed }) });
+  };
+  const chooseFiles = actions.chooseFiles;
+  const chooseAndPlace = React.useCallback(() => {
+    if (!chooseFiles) return;
+    void run(chooseFiles()).then((imported) => placeImported(imported));
+    // placeImported reads the latest placeRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chooseFiles, run, placeRef]);
+  const addSources = chooseFiles ? chooseAndPlace : actions.addSources;
+
   const onDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     const types = Array.from(e.dataTransfer?.types ?? []);
     const fromLibrary = types.includes(LIBRARY_EXCERPT_MIME) && actions.evidenceLibrary !== undefined;
-    if (!types.includes(BOARD_REF_MIME) && !types.includes(MESSAGE_DRAG_TYPE) && !fromLibrary) return;
+    const files = types.includes('Files') && actions.importFiles !== undefined;
+    if (!types.includes(BOARD_REF_MIME) && !types.includes(MESSAGE_DRAG_TYPE) && !fromLibrary && !files) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   };
@@ -1539,6 +1565,15 @@ function BoardSurface({
       void run(actions.evidenceLibrary!.reuse(libraryId))
         .then((here) => (here ? placeRef(knowledgeRef(here, 'evidence'), at) : undefined))
         .finally(() => setLibraryVersion((v) => v + 1));
+      return;
+    }
+    // v0.6 S1: files from the computer become sources, placed where they were dropped.
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length > 0 && actions.importFiles) {
+      e.preventDefault();
+      rootRef.current?.focus({ preventScroll: true });
+      const at = Number.isFinite(e.clientX) && Number.isFinite(e.clientY) ? screenToBoard(viewport, localPoint(e.clientX, e.clientY)) : undefined;
+      void run(actions.importFiles(files)).then((imported) => placeImported(imported, at));
       return;
     }
     const ref = decodeDraggedRef(e.dataTransfer?.getData(BOARD_REF_MIME) ?? '');
@@ -1789,7 +1824,7 @@ function BoardSurface({
         ? command('drawer', 'sources', t('board.palette.hideDrawer'), () => toggleDrawer(false))
         : command('drawer', 'sources', t('board.palette.showDrawer'), () => toggleDrawer(true)),
     );
-    if (actions.addSources) items.push(command('add-sources', 'upload', t('board.drawer.add'), actions.addSources));
+    if (addSources) items.push(command('add-sources', 'upload', t('board.drawer.add'), addSources));
     if (actions.ask) items.push(command('ask', 'spark', t('board.palette.ask'), actions.ask));
     // W6: what used to be the workbench's explorer opens from here, over the board.
     for (const place of actions.places ?? []) items.push(command(`place:${place.id}`, place.icon, place.label, place.run));
@@ -1817,7 +1852,7 @@ function BoardSurface({
             },
           },
     );
-  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, actions.addSources, actions.ask, actions.exportProject, actions.places, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length, selection, pointable, upgradeToPoint]);
+  }, [paletteOpen, t, itemsById, container, goTo, placeRef, readingOrder, freeById, content, createCardInView, state.items.length, state.groups, groupName, goToGroup, selection.size, createGroup, fitAll, resetZoom, drawerOpen, toggleDrawer, addSources, actions.ask, actions.exportProject, actions.places, lens, switchLens, writeFromPoints, selectedPoints.length, writeUp, actions.group, startZone, disagreementOps, raiseDispute, makeAgenda, meetingDone, state.snapshots.length, selection, pointable, upgradeToPoint]);
 
   // ---- Outline lens ------------------------------------------------------------------------
 
@@ -2043,7 +2078,7 @@ function BoardSurface({
 
   // ---- Render ----------------------------------------------------------------------------
 
-  const readingSize = readingCardSize(size);
+  const readingSize = readingCardSize(size, READING_MARGIN, readingMax);
   const writingSize = readingCardSize(size, READING_MARGIN, WRITING_CARD_SIZE);
   const disputeSize = readingCardSize(size, READING_MARGIN, DISAGREEMENT_OPEN_SIZE);
   const offsetOf = (id: string) => (preview.offset?.ids.has(id) ? preview.offset : null);
@@ -2153,7 +2188,7 @@ function BoardSurface({
             toggleDrawer(false);
             rootRef.current?.focus({ preventScroll: true });
           }}
-          {...(actions.addSources ? { onAddSources: actions.addSources } : {})}
+          {...(addSources ? { onAddSources: addSources } : {})}
         />
       )}
       <PaneSeparator
@@ -2301,6 +2336,7 @@ function BoardSurface({
                     : reading?.itemId === item.id && renderReader && item.ref.kind === 'knowledge'
                     ? renderReader({
                         workId: item.ref.id,
+                        itemId: item.id,
                         page: reading.page,
                         onPageChange: turnPage,
                         onPageCount: setPageCount,
@@ -2333,12 +2369,12 @@ function BoardSurface({
           )}
         </div>
         {state.items.length === 0 &&
-          (content.loaded && content.sources.length === 0 && actions.addSources ? (
+          (content.loaded && content.sources.length === 0 && addSources ? (
             // A new project: one sentence, two actions (plan §8).
             <div className="board__empty board__empty--start" data-testid="board-empty" data-board-ui="">
               <p>{t('board.start.lede')}</p>
               <div className="board__start-actions">
-                <button type="button" className="board__start-action is-primary" onClick={actions.addSources} data-testid="board-start-add">
+                <button type="button" className="board__start-action is-primary" onClick={addSources} data-testid="board-start-add">
                   <Icon name="upload" size="sm" />
                   <span>{t('board.start.addPdf')}</span>
                 </button>

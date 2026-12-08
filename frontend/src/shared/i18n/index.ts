@@ -43,6 +43,8 @@ export {
   I18nProvider,
   useI18n,
   useT,
+  WordingProvider,
+  type Wording,
   type I18nAdapters,
   type I18nContextValue,
   type I18nProviderProps,

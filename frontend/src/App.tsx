@@ -10,6 +10,7 @@ import { WorkspaceAuthBridge } from './app/v04/workspaceStore';
 import { useWorkspaceFlavour } from './application/workspaceFlavour';
 import { useDesktopWorkspace } from './app/v04/desktopWorkspaceContext';
 import { useLocation } from './app/v04/locationStore';
+import { isWorkbenchEnabled } from './app/v04/workbenchRoutes';
 import { AiKernelWiring } from './app/v04/aiKernelWiring';
 import { isDesktopRuntime } from './platforms/runtime';
 import { SidebarIcon } from './components/ui/Icons';
@@ -233,7 +234,7 @@ function V04EntryOrShell(props: {
   }
   return (
     <V04Shell>
-      {location.mode === 'study' && location.surface === 'lecture'
+      {location.mode === 'study' && location.surface === 'lecture' && !isWorkbenchEnabled()
         ? <StudyKitAppContent mode="embedded" />
         : null}
     </V04Shell>

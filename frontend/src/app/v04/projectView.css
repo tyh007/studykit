@@ -162,3 +162,8 @@
   color: var(--text-secondary);
   font-size: 0.9rem;
 }
+
+/* v0.6 S3: "Review" in a course's bar, before the conversation button. */
+.project-view__end {
+  gap: 8px;
+}

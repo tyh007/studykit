@@ -267,3 +267,17 @@ describe('importLocalPdf', () => {
     expect(assets[0]?.kind).toBe('local-pdf');
   });
 });
+
+describe('importFilesAsSources (v0.6 S1: files dropped on a course board)', () => {
+  it('brings each PDF in as a source; anything else is counted, not added', async () => {
+    const { importFilesAsSources } = await import('./importFiles');
+    const repo = new MemoryResearchRepository();
+    const out = await importFilesAsSources(repo, {
+      projectId: 'course-1',
+      files: [makePdfFile(), new File(['hello'], 'notes.txt', { type: 'text/plain' })],
+    });
+    expect(out.failed).toBe(1);
+    expect(out.sourceIds).toHaveLength(1);
+    expect((await repo.getWork(out.sourceIds[0]!))?.projectIds).toEqual(['course-1']);
+  });
+});

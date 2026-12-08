@@ -6,6 +6,7 @@ import {
   editorInputForLocation,
   encodeOpenParam,
   isCanonicalProjectLocation,
+  isCourseBoardLocation,
   projectMessageLocation,
   isWorkbenchLocation,
   workbenchLocation,
@@ -114,5 +115,21 @@ describe('workbench routes: flag gating', () => {
     __setFeatureFlagForTests('v04Research', true);
     expect(isWorkbenchLocation(makeAppLocation({ mode: 'research', surface: 'research-home' }))).toBe(false);
     expect(isWorkbenchLocation(makeAppLocation({ mode: 'study', surface: 'study-home' }))).toBe(false);
+  });
+});
+
+describe('workbench routes: a course (v0.6 S1)', () => {
+  it('a course opens in Study, on its board, and its views open over it', () => {
+    __setFeatureFlagForTests('v05Workbench', true);
+    __setFeatureFlagForTests('v04Research', true);
+    const board = workbenchLocation(P, null, 'course');
+    expect(board.mode).toBe('study');
+    expect(encodeLocationToHash(board)).toBe(`#/study/workbench/${P}`);
+    const back = decodeLocationFromHash(encodeLocationToHash(board))!;
+    expect(isCourseBoardLocation(back)).toBe(true);
+    expect(isWorkbenchLocation(back)).toBe(false);
+    const library = workbenchLocation(P, { kind: 'library', id: P }, 'course');
+    expect(editorInputForLocation(decodeLocationFromHash(encodeLocationToHash(library))!)).toEqual({ kind: 'library', id: P });
+    expect(projectMessageLocation(P, 'm1', 'course').mode).toBe('study');
   });
 });

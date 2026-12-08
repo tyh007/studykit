@@ -115,6 +115,25 @@ export interface FreeCard extends EntityMeta {
    * the area is revealed only its author sees it. Fixed when written.
    */
   readonly aloneIn?: string;
+  /**
+   * v0.6 S2: this card is the notes taken beside a source (a course's
+   * slides): its id. One notes card per source.
+   */
+  readonly notesFor?: string;
+  /** v0.6 S2: on a notes card, the questions in it already made into cards (their text). */
+  readonly asked?: readonly string[];
+  /** v0.6 S2: where in a source this came from (a question asked in the notes, at a page). */
+  readonly at?: FreeCardSource;
+  /** v0.6 S3: the back of a question card: the answer its author wrote. */
+  readonly answer?: TextValue;
+  /** v0.6 S4: an AI answer kept with the question (shown as the AI's). */
+  readonly aiAnswer?: TextValue;
+}
+
+export interface FreeCardSource {
+  readonly workId: string;
+  /** 1-based. */
+  readonly page?: number;
 }
 
 /** What a free card was made as: from a message, or a meeting agenda (W5). */
@@ -330,6 +349,25 @@ const VALIDATORS: { [T in BoardEntityType]: (v: Record<string, unknown>) => stri
     if (v.mark !== undefined && !(FREE_CARD_MARKS as readonly unknown[]).includes(v.mark)) problems.push('mark is not known');
     if (v.aloneIn !== undefined && !(typeof v.aloneIn === 'string' && v.aloneIn.length > 0 && v.aloneIn.length <= 200)) problems.push('aloneIn must be a group id');
     if (v.assignee !== undefined && !(typeof v.assignee === 'string' && v.assignee.length > 0 && v.assignee.length <= 200)) problems.push('assignee must be a user id');
+    if (v.notesFor !== undefined && !(typeof v.notesFor === 'string' && v.notesFor.length > 0 && v.notesFor.length <= 200)) problems.push('notesFor must be a source id');
+    if (
+      v.asked !== undefined &&
+      !(Array.isArray(v.asked) && v.asked.length <= 500 && v.asked.every((q) => typeof q === 'string' && q.length > 0 && q.length <= 2000))
+    ) {
+      problems.push('asked must be a list of questions');
+    }
+    if (v.at !== undefined) {
+      const at = v.at as { workId?: unknown; page?: unknown } | null;
+      const ok =
+        typeof at === 'object' &&
+        at !== null &&
+        typeof at.workId === 'string' &&
+        at.workId.length > 0 &&
+        (at.page === undefined || (Number.isInteger(at.page) && (at.page as number) >= 1));
+      if (!ok) problems.push('at must name a source and, if given, a page from 1');
+    }
+    if (v.answer !== undefined && !isTextValue(v.answer)) problems.push('answer is not a valid text value');
+    if (v.aiAnswer !== undefined && !isTextValue(v.aiAnswer)) problems.push('aiAnswer is not a valid text value');
     return problems;
   },
   group(v) {

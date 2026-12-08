@@ -27,7 +27,7 @@ import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
 import { useResearchDeps } from './researchContext';
 import { createProject } from '../../application/research/researchUseCases';
-import { type ResearchProject } from '../../domain/research';
+import { isCourseProject, type ResearchProject } from '../../domain/research';
 import { useCollaborationDepsOptional } from '../collaboration/collaborationContext';
 import { useCurrentUserId } from '../../lib/auth';
 import { isWorkbenchEnabled } from '../../app/v04/workbenchRoutes';
@@ -45,7 +45,32 @@ const PROJECT_KIND_LABEL: Readonly<Record<ResearchProject['kind'], MessageKey | 
   review: 'research.kind.review',
   empirical: 'research.kind.empirical',
   thesis: 'research.kind.thesis',
+  course: null,
 };
+
+/** The words that differ between the projects list and the courses list (v0.6 S1). */
+const WORDS = {
+  research: {
+    title: 'research.home.title',
+    lede: 'research.home.lede',
+    projects: 'research.home.projects',
+    new: 'research.home.new',
+    empty: 'research.home.empty',
+    name: 'research.home.name',
+    namePlaceholder: 'research.home.namePlaceholder',
+    create: 'research.home.create',
+  },
+  course: {
+    title: 'courses.home.title',
+    lede: null,
+    projects: 'courses.home.list',
+    new: 'courses.home.new',
+    empty: 'courses.home.empty',
+    name: 'courses.home.name',
+    namePlaceholder: 'courses.home.namePlaceholder',
+    create: 'courses.home.create',
+  },
+} as const satisfies Record<'research' | 'course', Record<string, MessageKey | null>>;
 
 export interface ResearchHomeProps {
   readonly initialAddOpen?: boolean;
@@ -59,6 +84,10 @@ export interface ResearchHomeProps {
   readonly canvasRepository?: CanvasRepository | null;
   /** v0.5 P7c: reading lists of the old hub. Defaults like `legacySource`. */
   readonly readingLists?: LegacyReadingListSource | null;
+  /** v0.6 S1: list courses (projects of kind "course") instead of research projects. */
+  readonly space?: 'research' | 'course';
+  /** Shown under the list (the courses list: older courses, until they are brought across). */
+  readonly footer?: React.ReactNode;
 }
 
 export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
@@ -66,9 +95,12 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
   const deps = useResearchDeps();
   const collab = useCollaborationDepsOptional();
   const userId = useCurrentUserId();
+  const space = props.space ?? 'research';
+  const words = WORDS[space];
   const legacySource = React.useMemo(
-    () => (props.legacySource !== undefined ? props.legacySource : isWorkbenchEnabled() ? legacyLiteratureSource() : null),
-    [props.legacySource],
+    () =>
+      space === 'course' ? null : props.legacySource !== undefined ? props.legacySource : isWorkbenchEnabled() ? legacyLiteratureSource() : null,
+    [props.legacySource, space],
   );
   const readingLists = React.useMemo(
     () => (props.readingLists !== undefined ? props.readingLists : isWorkbenchEnabled() ? legacyReadingListSource() : null),
@@ -117,7 +149,9 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
                 },
                 name: p.name,
                 livingBrief: '',
-                kind: p.kind === 'literature-review'
+                kind: p.kind === 'course'
+                  ? 'course'
+                  : p.kind === 'literature-review'
                   ? 'review'
                   : p.kind === 'mixed'
                     ? 'explore'
@@ -134,14 +168,14 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       }
       const all = await deps.repository.listProjects();
       if (!mountedRef.current) return;
-      setProjects(all);
+      setProjects(all.filter((p) => isCourseProject(p) === (space === 'course')));
     } catch (err) {
       if (!mountedRef.current) return;
       setError(err instanceof Error ? err.message : t('research.home.loadFailed'));
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [collab, deps.repository]);
+  }, [collab, deps.repository, space]);
 
   React.useEffect(() => {
     void reload();
@@ -177,8 +211,8 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
     try {
       const created = await createProject(deps.repository, {
         name: trimmed,
-        livingBrief: brief,
-        kind: 'blank',
+        livingBrief: space === 'course' ? '' : brief,
+        kind: space === 'course' ? 'course' : 'blank',
         container: { workspaceId: null, mode: 'research', kind: 'project', id: '' },
       });
       if (!mountedRef.current) return;
@@ -214,10 +248,12 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
   return (
     <div data-testid="research-home" className="v04-research-home" style={{ padding: '1rem', maxWidth: 920, margin: '0 auto' }}>
       <header style={{ marginBottom: '1rem' }}>
-        <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{t('research.home.title')}</h1>
-        <p style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
-          {t('research.home.lede')}
-        </p>
+        <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{t(words.title)}</h1>
+        {words.lede && (
+          <p style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
+            {t(words.lede)}
+          </p>
+        )}
       </header>
 
       {error && (
@@ -254,9 +290,9 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       </section>
       )}
 
-      <section data-testid="research-projects-list" aria-label={t('research.home.projects')} style={{ marginBottom: '1.5rem' }}>
+      <section data-testid="research-projects-list" aria-label={t(words.projects)} style={{ marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t('research.home.projects')}</h2>
+          <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem' }}>{t(words.projects)}</h2>
           {!showNew && projects.length > 0 && (
             <Button
               variant="secondary"
@@ -267,7 +303,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               }}
               data-testid="research-new-project-toggle"
             >
-              {t('research.home.new')}
+              {t(words.new)}
             </Button>
           )}
         </div>
@@ -278,7 +314,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
             style={{ padding: '1rem', borderRadius: '8px' }}
           >
             <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
-              {t('research.home.empty')}
+              {t(words.empty)}
             </p>
             <Button
               variant="primary"
@@ -289,7 +325,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
               }}
               data-testid="research-new-project-toggle"
             >
-              {t('research.home.new')}
+              {t(words.new)}
             </Button>
           </Surface>
         )}
@@ -307,6 +343,8 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
         )}
       </section>
 
+      {props.footer}
+
       {legacySource ? <LegacyLiteratureImport source={legacySource} userId={userId} onOpenProject={props.onOpenProject} canvasRepository={props.canvasRepository ?? null} readingLists={readingLists} /> : null}
 
       {showNew && (
@@ -314,26 +352,29 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
           data-testid="research-new-project"
           style={{ padding: '1rem', borderRadius: '0.5rem' }}
         >
-          <h2 style={{ margin: 0, fontSize: '1rem' }}>{t('research.home.new')}</h2>
-          <p style={{ margin: '0.25rem 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
-            {t('research.home.newLede')}
-          </p>
+          <h2 style={{ margin: 0, fontSize: '1rem' }}>{t(words.new)}</h2>
+          {space === 'research' && (
+            <p style={{ margin: '0.25rem 0 0.75rem 0', color: 'var(--color-text-secondary, #666)' }}>
+              {t('research.home.newLede')}
+            </p>
+          )}
           <form onSubmit={handleCreate} data-testid="research-new-project-form">
             <label
               htmlFor="research-new-project-name"
               style={{ display: 'block', marginBottom: '0.5rem' }}
             >
               <span style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                {t('research.home.name')}
+                {t(words.name)}
               </span>
               <Input
                 id="research-new-project-name"
                 data-testid="research-new-project-name"
                 value={name}
                 onChange={(e) => setName(e.currentTarget.value)}
-                placeholder={t('research.home.namePlaceholder')}
+                placeholder={t(words.namePlaceholder)}
               />
             </label>
+            {space === 'research' && (
             <label
               htmlFor="research-new-project-brief"
               style={{ display: 'block', marginBottom: '0.75rem' }}
@@ -360,6 +401,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
                 }}
               />
             </label>
+            )}
             <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
               <Button
                 type="button"
@@ -381,7 +423,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
                 disabled={busy || name.trim().length === 0}
                 data-testid="research-new-project-submit"
               >
-                {busy ? t('research.home.creating') : t('research.home.create')}
+                {busy ? t('research.home.creating') : t(words.create)}
               </Button>
             </div>
           </form>
@@ -422,7 +464,7 @@ function ProjectRow(props: {
       <span style={{ display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontWeight: 600 }}>{p.name}</span>
         <span style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}>
-          {p.livingBrief || t('research.home.noBrief')}
+          {isCourseProject(p) ? null : p.livingBrief || t('research.home.noBrief')}
         </span>
       </span>
       {/* "blank" is the absence of a template, not something to show. */}

@@ -6,6 +6,8 @@
  *
  *   #/research/workbench/<projectId>                  the board
  *   #/research/workbench/<projectId>?open=<kind>:<id> a view opened over it
+ *   #/study/workbench/<projectId>                     a course (v0.6 S1): a
+ *                                                     project of kind "course"
  *
  * Every older project URL (project, library, reader, evidence, output,
  * design, task-detail, cognitive-canvas, and the v0.5 tabs that the board
@@ -14,7 +16,14 @@
  */
 
 import { isFeatureEnabled } from '../feature-flags';
-import { makeAppLocation, type AppLocation, type ContainerRef } from '../../domain/workspace';
+import { makeAppLocation, type AppLocation, type ContainerRef, type WorkspaceMode } from '../../domain/workspace';
+
+/** Where a project lives: research, or study for a course (v0.6 S1). */
+export type ProjectSpace = 'research' | 'course';
+
+export function spaceMode(space: ProjectSpace): WorkspaceMode {
+  return space === 'course' ? 'study' : 'research';
+}
 
 /** What can be opened in place of the board. */
 export type ProjectViewKind =
@@ -30,7 +39,9 @@ export type ProjectViewKind =
   | 'design'
   | 'task'
   | 'memory'
-  | 'skills';
+  | 'skills'
+  // v0.6 S3: a course's question cards, one at a time.
+  | 'review';
 
 export interface ProjectViewInput {
   readonly kind: ProjectViewKind;
@@ -39,7 +50,7 @@ export interface ProjectViewInput {
 }
 
 const VIEW_KINDS: ReadonlySet<string> = new Set<ProjectViewKind>([
-  'details', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'agents', 'design', 'task', 'memory', 'skills',
+  'details', 'library', 'search', 'work', 'evidence', 'output', 'report', 'argument', 'agents', 'design', 'task', 'memory', 'skills', 'review',
 ]);
 
 /** v0.5 tabs the board took over (plan §8): their links open the board. */
@@ -64,8 +75,16 @@ export function isWorkbenchLocation(location: AppLocation): boolean {
   );
 }
 
-function projectContainer(projectId: string): ContainerRef {
-  return { workspaceId: null, mode: 'research', kind: 'project', id: projectId };
+/** The address part of a project's location (the board itself always uses the project container). */
+function projectContainer(projectId: string, space: ProjectSpace = 'research'): ContainerRef {
+  return space === 'course'
+    ? { workspaceId: null, mode: 'study', kind: 'course', id: projectId }
+    : { workspaceId: null, mode: 'research', kind: 'project', id: projectId };
+}
+
+/** True when `location` is a course's board (v0.6 S1). */
+export function isCourseBoardLocation(location: AppLocation): boolean {
+  return isWorkbenchEnabled() && location.mode === 'study' && location.surface === 'workbench' && Boolean(location.container?.id);
 }
 
 export function encodeOpenParam(input: ProjectViewInput): string {
@@ -84,19 +103,19 @@ export function decodeOpenParam(value: string | undefined): ProjectViewInput | n
 }
 
 /** Location of project `projectId`: its board, or `input` opened over it. */
-export function workbenchLocation(projectId: string, input?: ProjectViewInput | null): AppLocation {
+export function workbenchLocation(projectId: string, input?: ProjectViewInput | null, space: ProjectSpace = 'research'): AppLocation {
   const params: Record<string, string> = input ? { open: encodeOpenParam(input), ...(input.params ?? {}) } : {};
   return makeAppLocation({
-    mode: 'research',
+    mode: spaceMode(space),
     surface: 'workbench',
-    container: projectContainer(projectId),
+    container: projectContainer(projectId, space),
     ...(input ? { params } : {}),
   });
 }
 
 /** W7: the project's board with the conversation open at one message. */
-export function projectMessageLocation(projectId: string, messageId: string): AppLocation {
-  return makeAppLocation({ mode: 'research', surface: 'workbench', container: projectContainer(projectId), params: { message: messageId } });
+export function projectMessageLocation(projectId: string, messageId: string, space: ProjectSpace = 'research'): AppLocation {
+  return makeAppLocation({ mode: spaceMode(space), surface: 'workbench', container: projectContainer(projectId, space), params: { message: messageId } });
 }
 
 /** True when the location is already the canonical project URL (no rewrite needed). */
@@ -112,7 +131,8 @@ export function isCanonicalProjectLocation(location: AppLocation): boolean {
  */
 export function editorInputForLocation(location: AppLocation): ProjectViewInput | null {
   const projectId = location.container?.id;
-  if (!projectId || location.mode !== 'research') return null;
+  if (!projectId) return null;
+  if (location.mode !== 'research' && location.surface !== 'workbench') return null;
   const params = location.params ?? {};
   const own = (keys: readonly string[]): { params?: Record<string, string> } => {
     const picked: Record<string, string> = {};

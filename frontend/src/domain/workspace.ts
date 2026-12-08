@@ -197,6 +197,8 @@ export const SURFACES_BY_MODE: Readonly<Record<WorkspaceMode, ReadonlySet<Surfac
     'lecture',
     'study-canvas',
     'review',
+    // v0.6 S1: a course opens on its board, like a project.
+    'workbench',
   ]),
   research: new Set<SurfaceKind>([
     'research-home',

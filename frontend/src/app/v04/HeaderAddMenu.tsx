@@ -1,6 +1,6 @@
 import React from 'react';
 import { makeAppLocation, type SurfaceKind } from '../../domain/workspace';
-import { isWorkbenchEnabled } from './workbenchRoutes';
+import { isCourseBoardLocation, isWorkbenchEnabled, workbenchLocation } from './workbenchRoutes';
 import { AddIcon } from '../../components/ui/Icons';
 import { locationStore, useLocation } from './locationStore';
 import { useT } from '../../shared/i18n';
@@ -58,7 +58,20 @@ export function HeaderAddMenu(): React.ReactElement {
       </button>
       {open ? (
         <div id="v04-header-add-menu" className="v04-header-add-menu" role="menu" aria-label={t('add.menuLabel')}>
-          {location.mode === 'study' ? (
+          {isCourseBoardLocation(location) && location.container ? (
+            // v0.6 S1: in a course, add slides (the course's library, over its board).
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const id = location.container!.id;
+                locationStore.push(workbenchLocation(id, { kind: 'library', id, params: { add: '1' } }, 'course'));
+                setOpen(false);
+              }}
+            >
+              {t('add.slides')}
+            </button>
+          ) : location.mode === 'study' ? (
             location.container ? (
               <>
                 <button type="button" role="menuitem" onClick={() => go('course', { add: '1' })}>{t('add.lectureOrMaterial')}</button>

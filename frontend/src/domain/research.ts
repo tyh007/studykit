@@ -238,7 +238,7 @@ export function isCompleteResearchLocator(loc: ResearchSourceLocator | null | un
  * The user picks a `kind` only as a soft default. They are
  * never locked in; a "blank" project can stay blank.
  */
-export type ResearchProjectKind = 'blank' | 'explore' | 'review' | 'empirical' | 'thesis';
+export type ResearchProjectKind = 'blank' | 'explore' | 'review' | 'empirical' | 'thesis' | 'course';
 
 export const RESEARCH_PROJECT_KINDS: readonly ResearchProjectKind[] = [
   'blank',
@@ -246,7 +246,17 @@ export const RESEARCH_PROJECT_KINDS: readonly ResearchProjectKind[] = [
   'review',
   'empirical',
   'thesis',
+  'course',
 ] as const;
+
+/**
+ * v0.6 study migration (S1): a course is a project with this kind. It
+ * has the same board, conversation, sources (its slides and readings),
+ * members and sync; only the words and the list it shows in differ.
+ */
+export function isCourseProject(project: Pick<ResearchProject, 'kind'> | null | undefined): boolean {
+  return project?.kind === 'course';
+}
 
 export function isResearchProjectKind(value: unknown): value is ResearchProjectKind {
   return (
@@ -254,7 +264,8 @@ export function isResearchProjectKind(value: unknown): value is ResearchProjectK
     value === 'explore' ||
     value === 'review' ||
     value === 'empirical' ||
-    value === 'thesis'
+    value === 'thesis' ||
+    value === 'course'
   );
 }
 
