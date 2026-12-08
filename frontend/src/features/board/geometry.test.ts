@@ -3,6 +3,7 @@ import {
   boardToScreen,
   edgePoint,
   fitBounds,
+  openSpot,
   panBy,
   rectFromPoints,
   revealBounds,
@@ -136,5 +137,28 @@ describe('reading card size', () => {
     expect(readingCardSize({ width: 1600, height: 1200 })).toEqual({ w: 700, h: 860 });
     expect(readingCardSize({ width: 520, height: 467 })).toEqual({ w: 456, h: 355 });
     expect(readingCardSize({ width: 200, height: 150 })).toEqual({ w: 360, h: 320 });
+  });
+});
+
+describe('openSpot: where a new card goes without covering others', () => {
+  const size = { w: 100, h: 50 };
+  const overlaps = (p: { x: number; y: number }, b: { x: number; y: number; w: number; h: number }) =>
+    p.x < b.x + b.w && b.x < p.x + size.w && p.y < b.y + b.h && b.y < p.y + size.h;
+
+  it('keeps the preferred spot when it is clear', () => {
+    expect(openSpot([{ x: 500, y: 500, w: 100, h: 100 }], size, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('moves to the nearest clear spot, keeping a gap, when the preferred one is taken', () => {
+    const taken = [{ x: -50, y: -50, w: 300, h: 200 }];
+    const spot = openSpot(taken, size, { x: 0, y: 0 }, 24);
+    expect(overlaps(spot, { x: -74, y: -74, w: 348, h: 248 })).toBe(false);
+    // Nearest: just above or below or beside, not far away.
+    expect(Math.hypot(spot.x, spot.y)).toBeLessThan(300);
+  });
+
+  it('goes beside everything when the board round the spot is full', () => {
+    const taken = [{ x: -10000, y: -10000, w: 20000, h: 20000 }];
+    expect(openSpot(taken, size, { x: 0, y: 0 }, 24)).toEqual({ x: 10024, y: -10000 });
   });
 });

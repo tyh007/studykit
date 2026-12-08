@@ -101,3 +101,23 @@ describe('group meetings from the palette', () => {
     expect(screen.queryByTestId('board-compare')).toBeNull();
   });
 });
+
+describe('where the agenda card goes', () => {
+  it('does not cover cards already on the board', async () => {
+    for (const [x, y] of [[-300, -300], [-60, -300], [180, -300], [-300, -60], [-60, -60], [180, -60], [-300, 180], [-60, 180], [180, 180]] as const) {
+      await addFreeCard(as('u-a'), P, { x, y });
+    }
+    render(<BoardView deps={as('u-a')} container={P} content={content} actions={{ group: true }} />);
+    await waitFor(() => expect(screen.getAllByTestId('board-card')).toHaveLength(9));
+
+    runCommand('Group meeting agenda');
+    await waitFor(async () => expect((await repository.load(P)).freeCards.filter((c) => c.mark === 'agenda')).toHaveLength(1));
+    const state = await repository.load(P);
+    const agendaId = state.freeCards.find((c) => c.mark === 'agenda')!.id;
+    const agenda = state.items.find((i) => i.ref.kind === 'free' && i.ref.id === agendaId)!;
+    for (const other of state.items.filter((i) => i !== agenda)) {
+      const apart = agenda.x >= other.x + other.w || other.x >= agenda.x + agenda.w || agenda.y >= other.y + other.h || other.y >= agenda.y + agenda.h;
+      expect(apart, `agenda covers ${other.id}`).toBe(true);
+    }
+  });
+});

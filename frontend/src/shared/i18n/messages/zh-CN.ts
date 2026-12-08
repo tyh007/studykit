@@ -2064,7 +2064,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'board.meeting.section.overturned': '上次以来被推翻的',
   'board.meeting.section.todos': '待办',
   'board.meeting.section.gaps': '研究还缺什么',
-  'board.meeting.gapLine': '{title}：{kinds}',
+  'board.meeting.gapLine': '{kinds}：{title}',
   'board.meeting.gapJoin': '、',
   'board.meeting.done': '组会结束：存一个快照',
   'board.meeting.snapshot': '给白板存一个快照（组会结束时）',

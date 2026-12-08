@@ -56,7 +56,9 @@
   padding: 10px 12px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
-  background: var(--color-surface);
+  /* The glass surface over the solid page colour: cards look the same but
+     never show the card beneath them when they overlap. */
+  background: linear-gradient(var(--color-surface), var(--color-surface)), var(--bg-solid);
   color: var(--color-text);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--color-text) 8%, transparent);
   cursor: grab;
@@ -1455,6 +1457,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* Its height decides how many whole lines of the decision fit (below). */
+  container-type: size;
 }
 
 .board-card__decision .board-card__kind {
@@ -1462,13 +1466,29 @@
 }
 
 .board-card__decision-text {
-  flex: 1;
-  margin: 0;
+  /* Whole lines only: a long decision ends in an ellipsis, not a cut line. */
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 0 auto;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   color: var(--color-text);
   font-weight: 600;
   line-height: 1.4;
 }
+
+/* As many whole lines as the card has room for: the tag and the reasons
+   row take about 40px, each line about 22px. */
+@container (min-height: 86px) { .board-card__decision-text { -webkit-line-clamp: 2; line-clamp: 2; } }
+@container (min-height: 108px) { .board-card__decision-text { -webkit-line-clamp: 3; line-clamp: 3; } }
+@container (min-height: 131px) { .board-card__decision-text { -webkit-line-clamp: 4; line-clamp: 4; } }
+@container (min-height: 153px) { .board-card__decision-text { -webkit-line-clamp: 5; line-clamp: 5; } }
+@container (min-height: 176px) { .board-card__decision-text { -webkit-line-clamp: 6; line-clamp: 6; } }
+@container (min-height: 220px) { .board-card__decision-text { -webkit-line-clamp: 8; line-clamp: 8; } }
+@container (min-height: 310px) { .board-card__decision-text { -webkit-line-clamp: 12; line-clamp: 12; } }
 
 .board-card__decision.is-overturned .board-card__decision-text {
   color: var(--color-text-secondary);

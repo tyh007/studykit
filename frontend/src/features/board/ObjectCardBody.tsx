@@ -92,7 +92,7 @@ export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onSho
           <Icon name="decision" size="sm" /> {t('board.decision.tag')}
           {d.overturned && <span className="board-card__badge">{t('board.decision.overturned')}</span>}
         </p>
-        <p className="board-card__decision-text">{d.statement}</p>
+        <p className="board-card__decision-text" title={d.statement}>{d.statement}</p>
         <p className="board-card__meta">
           {d.reasons > 0 ? t('board.decision.reasons', { count: d.reasons }) : t('board.decision.noReasons')}
           {d.messageId && onShowMessage && (

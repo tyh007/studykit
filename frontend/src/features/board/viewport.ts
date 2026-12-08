@@ -112,6 +112,27 @@ export function grow(bounds: Bounds, by: number): Bounds {
   return { x: bounds.x - by, y: bounds.y - by, w: bounds.w + 2 * by, h: bounds.h + 2 * by };
 }
 
+/**
+ * Where to put a new card of `size` so it covers nothing already on the
+ * board: the free spot nearest `preferred` (its top-left corner), keeping
+ * `gap` clear round other things. Searches a grid of `step` out to
+ * `rings` steps; past that, beside everything.
+ */
+export function openSpot(taken: readonly Bounds[], size: { readonly w: number; readonly h: number }, preferred: Point, gap = 24, step = 40, rings = 30): Point {
+  const blocked = taken.map((b) => grow(b, gap));
+  const free = (x: number, y: number) => {
+    const r = { x, y, w: size.w, h: size.h };
+    return !blocked.some((b) => r.x < b.x + b.w && b.x < r.x + r.w && r.y < b.y + b.h && b.y < r.y + r.h);
+  };
+  if (free(preferred.x, preferred.y)) return preferred;
+  const offsets: Array<readonly [number, number]> = [];
+  for (let i = -rings; i <= rings; i++) for (let j = -rings; j <= rings; j++) if (i || j) offsets.push([i * step, j * step]);
+  offsets.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]));
+  for (const [dx, dy] of offsets) if (free(preferred.x + dx, preferred.y + dy)) return { x: preferred.x + dx, y: preferred.y + dy };
+  const all = unionBounds(taken);
+  return all ? { x: all.x + all.w + gap, y: all.y } : preferred;
+}
+
 /** Bounds round a set of rectangles; null for none. */
 export function unionBounds(rects: Iterable<Bounds>): Bounds | null {
   let minX = Infinity;

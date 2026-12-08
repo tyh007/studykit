@@ -2089,7 +2089,7 @@ export const enGB = {
   'board.meeting.section.overturned': 'Overturned since last time',
   'board.meeting.section.todos': 'To-dos',
   'board.meeting.section.gaps': 'What the research still lacks',
-  'board.meeting.gapLine': '{title}: {kinds}',
+  'board.meeting.gapLine': '{kinds}: {title}',
   'board.meeting.gapJoin': ', ',
   'board.meeting.done': 'Meeting over: keep a snapshot',
   'board.meeting.snapshot': 'Keep a snapshot of the board (end of a meeting)',

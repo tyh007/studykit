@@ -98,7 +98,7 @@ import { boardGaps } from './gaps';
 import { decisionRef, disagreementRef, knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
 import { aloneZoneAt, ALONE_ZONE_SIZE, hideUnrevealed, isUnrevealed, revealZone, startAloneZone, type ZoneTallies } from '../../application/board/aloneZones';
 import { describeBoardCards, lastSnapshot, momentNow, takeSnapshot, type DescribeCard } from '../../application/board/snapshots';
-import { addAgendaCard, agendaText, AGENDA_CARD_SIZE, buildMeetingAgenda, type AgendaSectionKind } from '../../application/board/meetingAgenda';
+import { addAgendaCard, agendaCardHeight, agendaText, AGENDA_CARD_SIZE, buildMeetingAgenda, type AgendaSectionKind } from '../../application/board/meetingAgenda';
 import { discussionStatus } from '../conversation/status';
 import { readStatusJudgement } from '../conversation/useStatusJudgement';
 import { DisagreementReader } from './DisagreementReader';
@@ -113,6 +113,7 @@ import {
   fitBounds,
   grow,
   intersects,
+  openSpot,
   panBy,
   rectFromPoints,
   revealBounds,
@@ -1117,8 +1118,12 @@ function BoardSurface({
       more: (count) => t('board.meeting.more', { count }),
       nothing: t('board.meeting.nothing'),
     });
+    // In the middle of the view, unless that covers other cards: then the nearest clear spot.
     const c = viewCentre();
-    const created = await run(addAgendaCard(deps, container, { text, at: { x: Math.round(c.x - AGENDA_CARD_SIZE.w / 2), y: Math.round(c.y - AGENDA_CARD_SIZE.h / 2) } }));
+    const h = agendaCardHeight(text);
+    const taken = [...state.items.map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h })), ...state.groups.map((g) => g.bounds)];
+    const spot = openSpot(taken, { w: AGENDA_CARD_SIZE.w, h }, { x: Math.round(c.x - AGENDA_CARD_SIZE.w / 2), y: Math.round(c.y - h / 2) });
+    const created = await run(addAgendaCard(deps, container, { text, at: spot }));
     if (!created) return;
     select([created.item.id], false);
     setAnnouncement(t('board.meeting.agendaMade'));

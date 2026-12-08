@@ -103,6 +103,12 @@ export function agendaText(agenda: MeetingAgenda, phrases: AgendaPhrases): strin
 
 export const AGENDA_CARD_SIZE = { w: 360, h: 420 } as const;
 
+/** How tall the agenda card is for this text: room for its lines, within limits. */
+export function agendaCardHeight(text: string): number {
+  const lines = text.split('\n').length;
+  return Math.max(200, Math.min(AGENDA_CARD_SIZE.h * 2, 72 + lines * 22));
+}
+
 /** Put the agenda on the board as a card of its own (an ordinary card, marked as an agenda). */
 export async function addAgendaCard(
   deps: BoardDeps,
@@ -119,14 +125,13 @@ export async function addAgendaCard(
       mark: 'agenda',
     };
     const ref = freeRef(card.id);
-    const lines = input.text.split('\n').length;
     const item: BoardItem = {
       ...newEntityMeta({ id: itemIdFor(container, ref), container, actor: deps.actor, now: at }),
       ref,
       x: input.at.x,
       y: input.at.y,
       w: AGENDA_CARD_SIZE.w,
-      h: Math.max(200, Math.min(AGENDA_CARD_SIZE.h * 2, 72 + lines * 22)),
+      h: agendaCardHeight(input.text),
       z: topZ(tx) + 1,
       collapsed: false,
       excerptsDocked: true,
