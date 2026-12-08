@@ -1,17 +1,15 @@
 /**
  * StudyKit v0.4 — `features/study/ReviewWorkspace`
  *
- * The Review flow (PRD §5.2 + Flow S3): from a list of
- * unresolved questions, the user can:
+ * Review is turning over question cards, like paper flash cards
+ * (2026-12-08: a free tool, not a tutor):
  *
- *   1. **Recall** — type their own answer, then Reveal to
- *      see the source + the AI feedback.
- *   2. **Reveal** — go straight to the source + the AI
- *      feedback without typing anything.
- *   3. Mark each question as `understood` / `uncertain` /
- *      `review-later`. There is no streak, no scoring, no
- *      "complete 5 a day" — the system never forces a
- *      count.
+ *   1. The front shows the question. Writing an answer is optional.
+ *   2. **Turn over** shows what was written before, the answers kept
+ *      and a link to the source.
+ *   3. Marking is optional: **See again** (`review-later`), **Done
+ *      with this** (`understood`, leaves the deck) or just **Next**.
+ *      No streak, no score, no count to finish.
  *
  * The component reads unresolved questions through
  * `useStudyDeps()` (the Study repository), groups by
@@ -54,10 +52,10 @@ export interface ReviewWorkspaceProps {
   readonly onExit: () => void;
 }
 
-type Reveal =
-  | { kind: 'hidden' }
-  | { kind: 'recalling' }
-  | { kind: 'revealed'; recall: string };
+type Reveal = { kind: 'hidden' } | { kind: 'revealed'; recall: string };
+
+/** `uncertain` (no longer offered) reads as "see again". */
+const seeAgain = (q: StudyQuestion): boolean => q.review === 'review-later' || q.review === 'uncertain';
 
 export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement {
   const t = useT();
@@ -125,7 +123,13 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
   const currentFeedback = current ? feedback[current.id] ?? [] : [];
 
   const handleReveal = (): void => {
-    setReveal(reveal.kind === 'recalling' ? { kind: 'revealed', recall: recallText } : { kind: 'revealed', recall: '' });
+    setReveal({ kind: 'revealed', recall: recallText.trim() });
+  };
+
+  const goNext = (): void => {
+    if (!current) return;
+    const idx = questions.findIndex((q) => q.id === current.id);
+    setActive(questions[idx + 1]?.id ?? null);
   };
 
   const handleMark = async (review: ReviewState): Promise<void> => {
@@ -136,22 +140,13 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
       containerId: current.container?.id ?? '',
       lectureId: current.locator?.lectureId ?? 'unknown',
     });
-    const idx = questions.findIndex((q) => q.id === current.id);
-    const next = questions[idx + 1];
-    if (next) {
-      setActive(next.id);
-    } else {
-      setActive(null);
-    }
+    goNext();
   };
 
   return (
     <div className="v04-review-workspace" data-testid="v04-review-workspace">
       <header className="v04-review-workspace-header">
         <h1>{t('review.title')}</h1>
-        <p className="v04-review-workspace-lede">
-          {t('review.lede')}
-        </p>
         <Button
           type="button"
           variant="ghost"
@@ -182,7 +177,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                     data-testid="v04-review-queue-item"
                   >
                     <span className="v04-review-queue-body">{q.body}</span>
-                    <Pill tone={q.review === 'unreviewed' ? 'neutral' : 'primary'}>{t(`review.state.${q.review}`)}</Pill>
+                    {seeAgain(q) && <Pill tone="primary">{t('review.later')}</Pill>}
                   </button>
                 </li>
               ))}
@@ -200,7 +195,6 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         {t(`studyHome.locator.${current.locator.kind}`)}
                       </Pill>
                     )}
-                    <Pill tone="neutral">{t(`course.status.${current.status}`)}</Pill>
                   </div>
                 </header>
 
@@ -212,32 +206,29 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         className="v04-review-card-textarea"
                         value={recallText}
                         onChange={(e) => setRecallText(e.target.value)}
-                        rows={4}
+                        rows={3}
                         data-testid="v04-review-recall-input"
                       />
                     </label>
                     <div className="v04-review-card-actions">
-                      <Button
-                        type="button"
-                        onClick={() => setReveal({ kind: 'recalling' })}
-                        data-testid="v04-review-recall-button"
-                      >
-                        {t('review.saveReveal')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={handleReveal}
-                        data-testid="v04-review-reveal-button"
-                      >
+                      <Button type="button" onClick={handleReveal} data-testid="v04-review-reveal-button">
                         {t('review.reveal')}
+                      </Button>
+                      <Button type="button" variant="ghost" onClick={goNext} data-testid="v04-review-skip">
+                        {t('review.next')}
                       </Button>
                     </div>
                   </div>
                 )}
 
-                {(reveal.kind === 'recalling' || reveal.kind === 'revealed') && (
+                {reveal.kind === 'revealed' && (
                   <div className="v04-review-card-revealed" data-testid="v04-review-revealed">
+                    {reveal.recall.length > 0 && (
+                      <div className="v04-review-card-attempts" data-testid="v04-review-just-wrote">
+                        <h3>{t('review.justWrote')}</h3>
+                        <p className="v04-review-card-attempt">{reveal.recall}</p>
+                      </div>
+                    )}
                     {currentAttempts.length > 0 && (
                       <div className="v04-review-card-attempts">
                         <h3>{t('review.attempt')}</h3>
@@ -262,7 +253,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                         ))}
                       </div>
                     )}
-                    {currentAttempts.length === 0 && currentFeedback.length === 0 && (
+                    {currentAttempts.length === 0 && currentFeedback.length === 0 && reveal.recall.length === 0 && (
                       <p className="v04-review-card-empty">
                         {t('review.nothing')}
                       </p>
@@ -284,28 +275,24 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): React.ReactElement
                       </Button>
                     )}
                     <div className="v04-review-card-mark">
-                      <Button
-                        type="button"
-                        onClick={() => handleMark('understood')}
-                        data-testid="v04-review-mark-understood"
-                      >
-                        {t('review.understood')}
+                      <Button type="button" onClick={goNext} data-testid="v04-review-next">
+                        {t('review.next')}
                       </Button>
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => handleMark('uncertain')}
-                        data-testid="v04-review-mark-uncertain"
-                      >
-                        {t('review.uncertain')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => handleMark('review-later')}
+                        onClick={() => void handleMark('review-later')}
                         data-testid="v04-review-mark-later"
                       >
                         {t('review.later')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => void handleMark('understood')}
+                        data-testid="v04-review-mark-understood"
+                      >
+                        {t('review.understood')}
                       </Button>
                     </div>
                   </div>

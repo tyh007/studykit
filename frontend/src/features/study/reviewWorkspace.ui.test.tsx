@@ -175,34 +175,25 @@ function renderReview(deps: UseCaseDeps & { repository: MemoryStudyRepository })
 }
 
 describe('features/study / ReviewWorkspace (real user gestures)', () => {
-  it('Recall + Reveal: the user types a recall, clicks Save recall & reveal, the card expands', async () => {
+  it('Recall + Turn over: what the user just wrote shows on the back with the saved answers', async () => {
     const user = userEvent.setup();
     const deps = makeStudyDeps();
     const questionId = await seedQuestion(deps);
     const { onOpenLecture } = renderReview(deps);
 
-    // Wait for the card to appear.
     await waitFor(() => {
       expect(screen.getByTestId('v04-review-card')).toBeInTheDocument();
     });
-    // The recall textarea is visible.
     const recall = screen.getByTestId('v04-review-recall-input') as HTMLTextAreaElement;
     await user.type(recall, 'My own recall: the theorem guarantees bounds.');
-    // Click "Save recall & reveal".
-    await user.click(screen.getByTestId('v04-review-recall-button'));
-    // The revealed block is now visible.
+    await user.click(screen.getByTestId('v04-review-reveal-button'));
     await waitFor(() => {
       expect(screen.getByTestId('v04-review-revealed')).toBeInTheDocument();
     });
-    // The revealed block shows the user's attempt and the
-    // AI feedback.
-    expect(screen.getByTestId('v04-review-revealed').textContent).toContain(
-      'continuous function',
-    );
-    expect(screen.getByTestId('v04-review-revealed').textContent).toContain(
-      'AI feedback body.',
-    );
-    // The Open source button is reachable.
+    expect(screen.getByTestId('v04-review-just-wrote').textContent).toContain('guarantees bounds');
+    const back = screen.getByTestId('v04-review-revealed').textContent ?? '';
+    expect(back).toContain('continuous function');
+    expect(back).toContain('AI feedback body.');
     await user.click(screen.getByTestId('v04-review-open-lecture'));
     expect(onOpenLecture).toHaveBeenCalledWith({
       courseId: 'c-1',
@@ -254,7 +245,25 @@ describe('features/study / ReviewWorkspace (real user gestures)', () => {
     expect(remaining.find((x) => x.id === questionId)).toBeUndefined();
   });
 
-  it('Mark uncertain: the question stays in the queue with a non-understood review state', async () => {
+  it('Next without marking: the review state is unchanged and the card stays in the deck', async () => {
+    const user = userEvent.setup();
+    const deps = makeStudyDeps();
+    const questionId = await seedQuestion(deps);
+    renderReview(deps);
+    await waitFor(() => {
+      expect(screen.getByTestId('v04-review-card')).toBeInTheDocument();
+    });
+    // Skip straight from the front: nothing is written or marked.
+    await user.click(screen.getByTestId('v04-review-skip'));
+    await waitFor(() => {
+      expect(screen.getByTestId('v04-review-no-active')).toBeInTheDocument();
+    });
+    const q = await deps.repository.getQuestion(questionId);
+    expect(q?.review).toBe('unreviewed');
+    expect(screen.getAllByTestId('v04-review-queue-item')).toHaveLength(1);
+  });
+
+  it('Turn over then Next: nothing is marked', async () => {
     const user = userEvent.setup();
     const deps = makeStudyDeps();
     const questionId = await seedQuestion(deps);
@@ -263,12 +272,9 @@ describe('features/study / ReviewWorkspace (real user gestures)', () => {
       expect(screen.getByTestId('v04-review-card')).toBeInTheDocument();
     });
     await user.click(screen.getByTestId('v04-review-reveal-button'));
-    await waitFor(() => {
-      expect(screen.getByTestId('v04-review-revealed')).toBeInTheDocument();
-    });
-    await user.click(screen.getByTestId('v04-review-mark-uncertain'));
+    await user.click(await screen.findByTestId('v04-review-next'));
     const q = await deps.repository.getQuestion(questionId);
-    expect(q?.review).toBe('uncertain');
+    expect(q?.review).toBe('unreviewed');
   });
 
   it('Mark review-later: the question is tagged for future review', async () => {

@@ -449,3 +449,9 @@
   gap: 0.5rem;
   margin-bottom: 0.25rem;
 }
+
+/* Answers and what was written keep their line breaks (AI lists are "- " lines). */
+.v04-review-card-feedback-item p,
+.v04-review-card-attempt {
+  white-space: pre-wrap;
+}

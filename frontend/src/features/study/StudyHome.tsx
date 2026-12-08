@@ -151,9 +151,6 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
     <div className="v04-study-home" data-testid="v04-study-home">
       <header className="v04-study-home-header">
         <h1>{t('studyHome.title')}</h1>
-        <p className="v04-study-home-lede">
-          {t('studyHome.lede')}
-        </p>
       </header>
 
       {error && (

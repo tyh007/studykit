@@ -208,9 +208,6 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
         <>
           <header className="v04-course-home-header">
             <h1>{course.title}</h1>
-            <p className="v04-course-home-lede">
-              {t('course.lede')}
-            </p>
           </header>
 
           {/*

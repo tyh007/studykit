@@ -385,25 +385,26 @@ export async function requestFeedback(
     {
       role: 'system',
       content:
-        'You are an academic feedback assistant. The user is studying a course and has ' +
-        'typed their own explanation. Compare their explanation to the source passage ' +
-        'and provide concise, accurate feedback that distinguishes facts (from the ' +
-        'source) from suggestions (from you). Never invent sources. If the source ' +
-        'is insufficient, say so explicitly. ' + PLAIN_TEXT_RULE,
+        // 2026-12-08: answer what was asked; do not grade, praise or set work.
+        'You are the AI in a student’s study app. The student picked a passage from their ' +
+        'course material and asked a question about it. Answer the question directly and ' +
+        'briefly, from the passage first; say plainly when you go beyond it, and never ' +
+        'invent sources. If no passage was given, answer the question on its own. If the student wrote their own understanding, answer from where ' +
+        'they are and say plainly if anything in it disagrees with the passage. Do not ' +
+        'grade, praise, lecture or set exercises. ' + PLAIN_TEXT_RULE,
     },
     {
       role: 'user',
       content: [
-        `Source passage:`,
-        '"""',
-        input.contextText,
-        '"""',
+        ...(input.contextText.trim().length > 0
+          ? [`Source passage:`, '"""', input.contextText, '"""']
+          : ['No passage was selected.']),
         '',
         `Question: ${(await deps.repository.getQuestion(input.questionId))?.body ?? ''}`,
         ...(input.attemptId
           ? [
               '',
-              `User's own attempt:`,
+              `The student's own understanding:`,
               '"""',
               (await deps.repository.listAttemptsForQuestion(input.questionId)).find(
                 (a) => a.id === input.attemptId,
@@ -412,7 +413,6 @@ export async function requestFeedback(
             ]
           : []),
         '',
-        `User prompt: ${input.prompt}`,
       ].join('\n'),
     },
   ];
