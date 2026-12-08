@@ -803,6 +803,9 @@ button.conversation-chip:hover {
 
 .conversation-chip--memory {
   font-size: 0.75rem;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 
 .conversation-chip--memory.is-gone {
@@ -821,4 +824,42 @@ button.conversation-chip:hover {
   gap: 6px;
   font-size: 0.8rem;
   cursor: pointer;
+}
+
+/* Memory P0: "don't use memory this time" — a quiet toggle beside Ask AI. */
+.conversation-button--toggle {
+  margin-right: auto;
+  border-style: dashed;
+  color: var(--color-text-muted, var(--color-text));
+}
+
+.conversation-button--toggle.is-on {
+  border-style: solid;
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+/* Memories the AI was shown but did not say it used: folded. */
+.conversation-message__memories--shown {
+  display: inline-block;
+}
+
+.conversation-message__memories--shown > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.conversation-message__memories--shown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.conversation-message__memories--shown[open] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-basis: 100%;
+}
+
+.conversation-message__memories--shown[open] > summary {
+  flex-basis: 100%;
 }

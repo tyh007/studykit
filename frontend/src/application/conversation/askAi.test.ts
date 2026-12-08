@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { userActor } from '../../domain/entityMeta';
 import { skillChoices } from '../../domain/skills';
-import { plainText } from '../../domain/text';
+import { plainText, readText } from '../../domain/text';
 import { projectContainer } from '../../domain/workspace';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import type { MemoryItem } from '../../domain/conversation';
-import { askAi, asksAi, asksToTidy, buildAskMessages, parseAnswer } from './askAi';
+import { askAi, asksAi, asksToTidy, buildAskMessages, citedMemories, memoriesShown, parseAnswer } from './askAi';
 import { postMessage } from './conversationUseCases';
 
 const P = projectContainer(null, 'p1');
@@ -72,12 +72,51 @@ describe('asking', () => {
     expect(messages[0]!.content).toContain('Speak as a skeptic');
     expect(messages[0]!.content).toContain('No single-source claims');
     // W7: the project's memory and the asker's own are kept apart.
-    expect(messages[0]!.content).toMatch(/project asked you to remember:\n- No single-source claims/);
-    expect(messages[0]!.content).toMatch(/person asking asked you to remember \(in all their projects\):\n- Explain terms simply/);
+    expect(messages[0]!.content).toMatch(/project asked you to remember:\n\[k1\] No single-source claims/);
+    expect(messages[0]!.content).toMatch(/person asking asked you to remember \(in all their projects\):\n\[k2\] Explain terms simply/);
+    expect(messages[0]!.content).toContain('Memories are tagged like [k2]');
     expect(messages[0]!.content).not.toContain('Unconfirmed');
     expect(messages[0]!.content).toContain('Point: Sleep helps memory');
     expect(messages[1]!.content).toContain('[m1] Me: @AI is this right?');
     expect(tags.get('m1')).toBe('q');
+  });
+
+  it('memory P0: in a group the asker\'s own memories are left out; "no memory this time" sends none', () => {
+    const memory = (text: string, layer: MemoryItem['layer']) =>
+      ({ status: 'active', layer, content: plainText(text), id: text }) as unknown as MemoryItem;
+    const memories = [memory('Team rule', 'team'), memory('Mine', 'personal')];
+    expect(memoriesShown({ memories }).map((m) => m.id)).toEqual(['Team rule', 'Mine']);
+    expect(memoriesShown({ memories, group: true }).map((m) => m.id)).toEqual(['Team rule']);
+    expect(memoriesShown({ memories, withoutMemory: true })).toEqual([]);
+    const question = { id: 'q', body: plainText('@AI hi'), createdBy: userActor('u-me') } as never;
+    const none = buildAskMessages({ question, history: [], cards: [], skill: skillChoices([])[0]!, memories, withoutMemory: true });
+    expect(none.messages[0]!.content).not.toContain('Team rule');
+    expect(none.messages[0]!.content).not.toContain('[k1]');
+  });
+
+  it('memory P0: memory tags are taken out of the answer and listed as cited', () => {
+    const tags = new Map([['k1', 'mem_a'], ['k2', 'mem_b']]);
+    expect(citedMemories('Use two sources [k1]. Also define terms [k1][k9].', tags)).toEqual({
+      body: 'Use two sources. Also define terms.',
+      cited: ['mem_a'],
+    });
+  });
+
+  it('memory P0: the answer keeps what the AI said it used apart from what it was shown', async () => {
+    const memory = (id: string, text: string) =>
+      ({ status: 'active', layer: 'team', content: plainText(text), id }) as unknown as MemoryItem;
+    const s = setup('Keep it to adults [k2].\n```cards\n{"cards":[{"kind":"idea","text":"Adults only [k2]"}]}\n```');
+    const q = await postMessage(s.deps, P, { body: '@AI scope?' });
+    const answer = await askAi(s.deps, s.router, P, {
+      question: q,
+      history: [],
+      cards: [],
+      skill: skillChoices([])[0]!,
+      memories: [memory('mem_a', 'Two sources'), memory('mem_b', 'Adults only')],
+    });
+    expect(readText(answer.body)).toBe('Keep it to adults.');
+    expect(answer.ai).toMatchObject({ memoryIds: ['mem_a', 'mem_b'], citedMemoryIds: ['mem_b'] });
+    expect(answer.embeds?.[0]).toMatchObject({ draft: { text: 'Adults only' } });
   });
 
   it('posts the answer with what it used; a failure is posted as failed', async () => {

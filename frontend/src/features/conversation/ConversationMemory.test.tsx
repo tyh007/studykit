@@ -23,6 +23,7 @@ function Harness(props: {
   deps: BoardDeps;
   router: ProviderRouter;
   memoryOn: boolean;
+  solo: boolean;
   onOpenMemory: (id?: string) => void;
   onSaveSkill: (from: { question: string; messageIds: readonly string[] }) => void;
 }) {
@@ -37,7 +38,7 @@ function Harness(props: {
       describe={() => null}
       router={props.router}
       ai="available"
-      solo
+      solo={props.solo}
       personal={{ container: ME, memories: personal?.memories ?? [], skills: personal?.skills ?? [], memoryOn: props.memoryOn }}
       onOpenMemory={props.onOpenMemory}
       onSaveSkill={props.onSaveSkill}
@@ -52,14 +53,14 @@ function fakeRouter(reply: string) {
 
 const MEMORY_REPLY = 'Noted.\n```cards\n{"cards":[{"kind":"memory","text":"We reject single-source claims","from":["m1"]}]}\n```';
 
-async function setup(reply: string, opts: { memoryOn?: boolean } = {}) {
+async function setup(reply: string, opts: { memoryOn?: boolean; solo?: boolean } = {}) {
   const repository = createBoardRepository(createInMemoryBoardRecordStore());
   let n = 0;
   const deps: BoardDeps = { repository, actor: userActor('u-me'), newId: (prefix) => `${prefix}_${++n}` };
   const { router, chat } = fakeRouter(reply);
   const onOpenMemory = vi.fn();
   const onSaveSkill = vi.fn();
-  const view = render(<Harness deps={deps} router={router} memoryOn={opts.memoryOn ?? true} onOpenMemory={onOpenMemory} onSaveSkill={onSaveSkill} />);
+  const view = render(<Harness deps={deps} router={router} memoryOn={opts.memoryOn ?? true} solo={opts.solo ?? true} onOpenMemory={onOpenMemory} onSaveSkill={onSaveSkill} />);
   const input = await screen.findByTestId('conversation-input');
   const ask = async (text: string) => {
     fireEvent.change(input, { target: { value: text } });
@@ -87,8 +88,7 @@ describe('memory and skills in the conversation (W7)', () => {
     expect(await within(draft).findByText('Remembered')).toBeTruthy();
   });
 
-  it('the AI is given the project’s memory and mine (unless switched off); the answer names each, as a link', async () => {
-    const { repository, deps, chat, ask, onOpenMemory } = await setup('Fine.');
+  async function rememberBoth(deps: BoardDeps, repository: ReturnType<typeof createBoardRepository>) {
     const team = await proposeMemory(deps, P, { content: 'No single-source claims', layer: 'team', sources: [{ type: 'message', id: 'x' }] });
     await confirmMemory(deps, P, team.id);
     const mine = await proposeMemory(deps, ME, { content: 'Explain terms simply', layer: 'personal', sources: [{ type: 'message', id: 'y' }] });
@@ -96,16 +96,50 @@ describe('memory and skills in the conversation (W7)', () => {
     // Wait for both shelves to load.
     await waitFor(async () => expect((await repository.load(ME)).memories[0]?.status).toBe('active'));
     await new Promise((r) => setTimeout(r, 10));
+    return { team, mine };
+  }
+
+  it('the AI is given the project’s memory and mine; the answer names the one it says it used, the rest folded', async () => {
+    const { repository, deps, chat, ask, onOpenMemory } = await setup('Fine, in plain words [k2].');
+    const { mine } = await rememberBoth(deps, repository);
 
     await ask('@AI is this fine?');
     const sent = JSON.stringify(chat.mock.calls[0]);
     expect(sent).toContain('No single-source claims');
     expect(sent).toContain('Explain terms simply');
+    expect(await screen.findByText('Fine, in plain words.')).toBeTruthy();
     const used = await screen.findByTestId('conversation-used-memory');
+    expect(used).toHaveTextContent('The AI says it used 1 memory');
     const refs = within(used).getAllByTestId('conversation-memory-ref');
-    expect(refs.map((r) => r.textContent)).toEqual(['No single-source claims', 'Explain terms simply']);
-    fireEvent.click(refs[1]!);
+    expect(refs.map((r) => r.textContent)).toEqual(['Explain terms simply']);
+    fireEvent.click(refs[0]!);
     expect(onOpenMemory).toHaveBeenCalledWith(mine.id);
+    const shown = screen.getByTestId('conversation-shown-memory');
+    expect(within(shown).getAllByTestId('conversation-memory-ref').map((r) => r.textContent)).toEqual(['No single-source claims']);
+  });
+
+  it('memory P0 (D6): with others in the project, my own memories are not given', async () => {
+    const { repository, deps, chat, ask } = await setup('Fine.', { solo: false });
+    await rememberBoth(deps, repository);
+    await ask('@AI is this fine?');
+    const sent = JSON.stringify(chat.mock.calls[0]);
+    expect(sent).toContain('No single-source claims');
+    expect(sent).not.toContain('Explain terms simply');
+  });
+
+  it('memory P0: "No memory this time" sends none, for the next question only', async () => {
+    const { repository, deps, chat, ask } = await setup('Fine.');
+    await rememberBoth(deps, repository);
+    const toggle = await screen.findByTestId('conversation-without-memory');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await ask('@AI first');
+    expect(JSON.stringify(chat.mock.calls[0])).not.toContain('No single-source claims');
+    await waitFor(() => expect(screen.getByTestId('conversation-without-memory')).toHaveAttribute('aria-pressed', 'false'));
+    await screen.findByText('Fine.');
+    chat.mockClear();
+    await ask('@AI second');
+    expect(JSON.stringify(chat.mock.calls[0])).toContain('No single-source claims');
   });
 
   it('with personal memory off, only the project’s is given', async () => {

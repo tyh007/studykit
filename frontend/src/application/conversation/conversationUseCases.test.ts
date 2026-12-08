@@ -187,10 +187,18 @@ describe('conversation → board', () => {
 
   it('a memory draft becomes a draft memory, which counts only once confirmed', async () => {
     const s = setup();
-    const { answer, drafts } = await askAndAnswer(s);
+    const { question, answer, drafts } = await askAndAnswer(s);
     const { memory, card } = await placeDraft(s.deps(), P, { messageId: answer.id, draftId: drafts[2]!.draftId, at: { x: 0, y: 0 } });
     expect(card).toBeNull();
-    expect(memory).toMatchObject({ status: 'draft', layer: 'team', sources: [{ type: 'answer', id: answer.id }] });
+    // Memory P0: the person's own words the memory was drawn from are linked too.
+    expect(memory).toMatchObject({
+      status: 'draft',
+      layer: 'team',
+      sources: [
+        { type: 'answer', id: answer.id },
+        { type: 'message', id: question.id },
+      ],
+    });
     const confirmed = await confirmMemory(s.deps(), P, memory!.id);
     expect(confirmed).toMatchObject({ status: 'active', confirmedBy: ME });
   });
@@ -269,14 +277,17 @@ describe('memory and skills', () => {
   it('W7: "remember just for me" keeps the memory in the personal container, linked back to the project', async () => {
     const s = setup();
     const me = personalContainer(null, 'u-me');
-    const { answer, drafts } = await askAndAnswer(s);
+    const { question, answer, drafts } = await askAndAnswer(s);
     const memory = await rememberDraftForMe(s.deps(), P, me, { messageId: answer.id, draftId: drafts[2]!.draftId });
     expect(memory).toMatchObject({
       layer: 'personal',
       status: 'active',
       visibility: 'private',
       confirmedBy: ME,
-      sources: [{ type: 'answer', id: answer.id, projectId: 'p1' }],
+      sources: [
+        { type: 'answer', id: answer.id, projectId: 'p1' },
+        { type: 'message', id: question.id, projectId: 'p1' },
+      ],
     });
     const project = await s.repository.load(P);
     // The project knows only that the draft was taken; nothing about what was remembered.

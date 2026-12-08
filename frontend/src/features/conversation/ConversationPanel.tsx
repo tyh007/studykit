@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import { askAi, asksAi, asksToTidy, type AskContextCard } from '../../application/conversation/askAi';
+import { askAi, asksAi, asksToTidy, memoriesShown, type AskContextCard } from '../../application/conversation/askAi';
 import {
   dismissDraft,
   markMessage,
@@ -155,6 +155,8 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
   const [thinking, setThinking] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [dropping, setDropping] = React.useState(false);
+  /** Memory P0: "don't use memory this time", for the next question only. */
+  const [withoutMemory, setWithoutMemory] = React.useState(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const listRef = React.useRef<HTMLOListElement>(null);
 
@@ -188,6 +190,29 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     [state?.memories, personal?.memories],
   );
   const skillById = React.useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
+  const memoryChip = (id: string): React.ReactElement => {
+    const memory = memoryById.get(id);
+    const label = memory ? readText(memory.content) : t('conversation.memory.gone');
+    const short = label.length > 40 ? `${label.slice(0, 40)}…` : label;
+    return props.onOpenMemory && memory ? (
+      <button
+        key={id}
+        type="button"
+        className="conversation-chip conversation-chip--memory"
+        title={label}
+        onClick={() => props.onOpenMemory?.(id)}
+        data-testid="conversation-memory-ref"
+      >
+        {short}
+      </button>
+    ) : (
+      <span key={id} className="conversation-chip conversation-chip--memory is-gone">
+        {short}
+      </span>
+    );
+  };
+  /** What the AI would be shown now: in a group, not my personal memories (D6). */
+  const memoriesForAsk = React.useMemo(() => memoriesShown({ memories: activeMemories, group: !props.solo }), [activeMemories, props.solo]);
 
   const shown = React.useMemo(() => {
     if (!filter) return messages;
@@ -299,7 +324,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
       return d ? [{ kind: 'card' as const, id: ref.id, label: d.label, text: d.text }] : [];
     });
 
-  const ask = async (question: ConversationMessage, chosen: SkillChoice | null, tidy: boolean, refs: readonly CanvasObjectRef[]): Promise<void> => {
+  const ask = async (
+    question: ConversationMessage,
+    chosen: SkillChoice | null,
+    tidy: boolean,
+    refs: readonly CanvasObjectRef[],
+    skipMemory = false,
+  ): Promise<void> => {
     if (!props.router || props.ai === 'off') return;
     const fromBoard = refs.length === 0 && !tidy;
     const cards = contextCards(fromBoard ? (boardTarget(key)?.visible() ?? []).slice(0, 12) : refs);
@@ -314,6 +345,8 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         skill: chosen,
         tidy,
         memories: activeMemories,
+        group: !props.solo,
+        withoutMemory: skipMemory,
         names,
         ...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {}),
       });
@@ -329,6 +362,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     const chosen = skill && skill !== TIDY_CHOICE ? skill : null;
     const asking = forceAsk || tidy || Boolean(chosen) || asksAi(body);
     const refs = attached;
+    const skipMemory = withoutMemory;
     setSending(true);
     setError(null);
     try {
@@ -344,7 +378,10 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
       setSkill(null);
       setReplyTo(null);
       setSending(false);
-      if (asking) await ask(message, chosen, tidy, refs);
+      if (asking) {
+        setWithoutMemory(false);
+        await ask(message, chosen, tidy, refs, skipMemory);
+      }
     } catch (e) {
       setError(t('conversation.sendFailed', { message: e instanceof Error ? e.message : String(e) }));
     } finally {
@@ -554,7 +591,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                   </button>
                 )}
                 {isAi && message.ai && (
-                  <p className="conversation-message__context" data-testid="conversation-context">
+                  <div className="conversation-message__context" data-testid="conversation-context">
                     {t('conversation.context', {
                       items: [
                         ...message.ai.context.filter((c) => c.kind !== 'message').map((c) => c.label),
@@ -567,32 +604,28 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                         {t('conversation.usedSkill', { name: skillName(t, usedSkill) })}
                       </span>
                     )}
-                    {message.ai.memoryIds.length > 0 && (
-                      <span className="conversation-message__memories" data-testid="conversation-used-memory">
-                        {t('conversation.usedMemory', { count: message.ai.memoryIds.length })}
-                        {message.ai.memoryIds.map((id) => {
-                          const memory = memoryById.get(id);
-                          const label = memory ? readText(memory.content) : t('conversation.memory.gone');
-                          return props.onOpenMemory && memory ? (
-                            <button
-                              key={id}
-                              type="button"
-                              className="conversation-chip conversation-chip--memory"
-                              title={label}
-                              onClick={() => props.onOpenMemory?.(id)}
-                              data-testid="conversation-memory-ref"
-                            >
-                              {label.length > 40 ? `${label.slice(0, 40)}…` : label}
-                            </button>
-                          ) : (
-                            <span key={id} className="conversation-chip conversation-chip--memory is-gone">
-                              {label.length > 40 ? `${label.slice(0, 40)}…` : label}
+                    {(() => {
+                      // Memory P0: what the AI says it relied on, apart from everything it was shown.
+                      const cited = message.ai.citedMemoryIds ?? [];
+                      const alsoShown = message.ai.memoryIds.filter((id) => !cited.includes(id));
+                      return (
+                        <>
+                          {cited.length > 0 && (
+                            <span className="conversation-message__memories" data-testid="conversation-used-memory">
+                              {t('conversation.usedMemory', { count: cited.length })}
+                              {cited.map(memoryChip)}
                             </span>
-                          );
-                        })}
-                      </span>
-                    )}
-                  </p>
+                          )}
+                          {alsoShown.length > 0 && (
+                            <details className="conversation-message__memories conversation-message__memories--shown" data-testid="conversation-shown-memory">
+                              <summary>{t('conversation.shownMemory', { count: alsoShown.length })}</summary>
+                              {alsoShown.map(memoryChip)}
+                            </details>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
                 )}
                 {!isAi && usedSkill && (
                   <span className="conversation-chip conversation-chip--skill">{t('conversation.skill.chosen', { name: skillName(t, usedSkill) })}</span>
@@ -845,6 +878,18 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         {asking && !solo && props.ai !== 'off' && <p className="conversation__notice">{t('conversation.aiNotice')}</p>}
         {props.ai === 'off' && asking && <p className="conversation__notice">{t('conversation.aiOff')}</p>}
         <div className="conversation__send">
+          {memoriesForAsk.length > 0 && props.ai !== 'off' && (
+            <button
+              type="button"
+              className={`conversation-button conversation-button--toggle${withoutMemory ? ' is-on' : ''}`}
+              aria-pressed={withoutMemory}
+              onClick={() => setWithoutMemory((v) => !v)}
+              title={t('conversation.withoutMemory.hint')}
+              data-testid="conversation-without-memory"
+            >
+              {t('conversation.withoutMemory')}
+            </button>
+          )}
           <button
             type="button"
             className="conversation-button"

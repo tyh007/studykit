@@ -268,6 +268,7 @@ export interface PostAnswerInput {
   readonly context: AiAnswer['context'];
   readonly skillId?: string | null;
   readonly memoryIds?: readonly string[];
+  readonly citedMemoryIds?: readonly string[];
   readonly status?: AiAnswer['status'];
   readonly skippedOwnThinking?: boolean;
 }
@@ -296,6 +297,7 @@ export async function postAnswer(deps: ConversationDeps, container: EntityContai
         context: [...input.context],
         skillId: input.skillId ?? null,
         memoryIds: [...(input.memoryIds ?? [])],
+        ...(input.citedMemoryIds ? { citedMemoryIds: [...input.citedMemoryIds] } : {}),
         status: input.status ?? 'complete',
         ...(input.skippedOwnThinking ? { skippedOwnThinking: true } : {}),
       },
@@ -449,6 +451,16 @@ export interface PlaceDraftResult {
   readonly memory?: MemoryItem;
 }
 
+/**
+ * Memory P0: a remembered draft links to the answer it came in and to the
+ * messages it was drawn from (the person's own words), not only the answer.
+ */
+function memorySources(answer: ConversationMessage, draft: DraftCard, projectId?: string): SourceLink[] {
+  const at = projectId ? { projectId } : {};
+  const drawnFrom = draft.sourceMessageIds.filter((id) => id !== answer.id);
+  return [{ type: 'answer', id: answer.id, ...at }, ...[...new Set(drawnFrom)].map((id): SourceLink => ({ type: 'message', id, ...at }))];
+}
+
 function findDraft(tx: BoardTransaction, messageId: string, draftId: string): { message: ConversationMessage; draft: DraftCard } {
   const message = tx.get('message', messageId);
   const embed = message?.embeds.find((e): e is Extract<MessageEmbed, { type: 'draft' }> => e.type === 'draft' && e.draft.draftId === draftId);
@@ -484,7 +496,7 @@ export async function placeDraft(
       placeIn(tx, deps, container, card, resolveSpot(tx, deps, container, input.at, stamp), stamp);
     } else if (draft.kind === 'memory') {
       const layer: MemoryLayer = container.kind === 'personal' ? 'personal' : 'team';
-      memory = memoryIn(tx, deps, container, { content: text, layer, sources: [{ type: 'answer', id: message.id }] }, stamp);
+      memory = memoryIn(tx, deps, container, { content: text, layer, sources: memorySources(message, draft) }, stamp);
     } else {
       const mark = draft.kind === 'question' || draft.kind === 'todo' ? draft.kind : undefined;
       const at = resolveSpot(tx, deps, container, input.at, stamp);
@@ -741,7 +753,7 @@ export async function rememberDraftForMe(
 ): Promise<MemoryItem> {
   requirePerson(deps.actor);
   if (personal.kind !== 'personal') throw new ConversationError('not-personal', 'Personal memory lives in the personal container.');
-  const { text, messageId } = await deps.repository.transact(container, (tx) => {
+  const { text, sources } = await deps.repository.transact(container, (tx) => {
     const { message, draft } = findDraft(tx, input.messageId, input.draftId);
     if (draft.kind !== 'memory') throw new ConversationError('not-memory', 'Only a memory draft can be remembered.');
     const stamp = now(deps);
@@ -753,11 +765,11 @@ export async function rememberDraftForMe(
       result: null,
     };
     tx.save('draft_outcome', outcome);
-    return { text: (input.text ?? draft.text).trim(), messageId: message.id };
+    return { text: (input.text ?? draft.text).trim(), sources: memorySources(message, draft, container.id) };
   });
   return deps.repository.transact(personal, (tx) => {
     const stamp = now(deps);
-    const memory = memoryIn(tx, deps, personal, { content: text, layer: 'personal', sources: [{ type: 'answer', id: messageId, projectId: container.id }] }, stamp);
+    const memory = memoryIn(tx, deps, personal, { content: text, layer: 'personal', sources }, stamp);
     const active: MemoryItem = { ...memory, status: 'active', confirmedBy: deps.actor, confirmedAt: stamp };
     tx.save('memory', active);
     return active;

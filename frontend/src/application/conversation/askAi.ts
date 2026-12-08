@@ -50,6 +50,13 @@ export interface AskAiInput {
   readonly tidy?: boolean;
   /** Confirmed memories the AI may rely on. Drafts and retired ones are ignored. */
   readonly memories?: readonly MemoryItem[];
+  /**
+   * Memory P0 / D6: other people read this conversation, so the asker's
+   * personal memories are left out (they could be repeated to the group).
+   */
+  readonly group?: boolean;
+  /** "Don't use memory this time": no memories at all for this question. */
+  readonly withoutMemory?: boolean;
   /** userId → display name, for the transcript the model reads. */
   readonly names?: Readonly<Record<string, string>>;
   readonly projectQuestion?: string;
@@ -71,7 +78,11 @@ const BASE_SYSTEM = [
   'When the person asks for a check or a way of working they are likely to want again, you may offer it as a skill:',
   '{"kind": "skill", "name": "a short name", "text": "the instructions, written to you, that would do it again"}.',
   'Offer a skill only for something repeatable, at most one per answer; the person decides whether to keep it.',
+  'Offer to remember something (kind "memory", one sentence) only when the person asks you to remember it or says it holds from now on, states a convention, standard or definition the group will keep using, or corrects you on the same point a second time. Otherwise offer no memory.',
 ].join('\n');
+
+/** How the model is asked to say which memories it relied on. */
+const MEMORY_CITE = 'Memories are tagged like [k2]. When a sentence of your answer relies on one, end that sentence with its tag.';
 
 const TIDY = [
   'Tidy up the conversation so far. Do not answer anything new.',
@@ -103,19 +114,52 @@ export function transcript(
   return { lines, tags };
 }
 
+/**
+ * The memories the AI is shown: confirmed ones; none when the person said
+ * not this time; no personal ones in a conversation others read (D6).
+ */
+export function memoriesShown(input: Pick<AskAiInput, 'memories' | 'group' | 'withoutMemory'>): MemoryItem[] {
+  if (input.withoutMemory) return [];
+  return (input.memories ?? []).filter((m) => m.status === 'active' && !(input.group && m.layer === 'personal'));
+}
+
+/** Memory P0: each memory gets a tag (`k1`, `k2` …) the answer can cite. */
+export function memoryTags(memories: readonly MemoryItem[]): Map<string, string> {
+  return new Map(memories.map((m, i) => [`k${i + 1}`, m.id]));
+}
+
 /** W7: the project's memory and the asker's own, kept apart so the model knows whose each is. */
 function remembered(memories: readonly MemoryItem[]): string[] {
-  const list = (layer: MemoryItem['layer']): string =>
+  const list = (personal: boolean): string =>
     memories
-      .filter((m) => (m.layer === 'personal') === (layer === 'personal'))
-      .map((m) => `- ${readText(m.content)}`)
+      .map((m, i) => ({ m, tag: `k${i + 1}` }))
+      .filter(({ m }) => (m.layer === 'personal') === personal)
+      .map(({ m, tag }) => `[${tag}] ${readText(m.content)}`)
       .join('\n');
-  const team = list('team');
-  const mine = list('personal');
+  const team = list(false);
+  const mine = list(true);
+  if (!team && !mine) return [];
   return [
+    MEMORY_CITE,
     team ? `Things this project asked you to remember:\n${team}` : '',
     mine ? `Things the person asking asked you to remember (in all their projects):\n${mine}` : '',
   ];
+}
+
+const MEMORY_TAG = /\s*\[(k\d+)\]/g;
+
+/**
+ * Memory P0: the memories the answer tagged, in order, and the text
+ * without the tags (people read the "used" line instead).
+ */
+export function citedMemories(body: string, tags: ReadonlyMap<string, string>): { body: string; cited: string[] } {
+  const cited: string[] = [];
+  const clean = body.replace(MEMORY_TAG, (_whole, tag: string) => {
+    const id = tags.get(tag);
+    if (id && !cited.includes(id)) cited.push(id);
+    return '';
+  });
+  return { body: clean, cited };
 }
 
 /** What the model is sent. Pure, for tests. */
@@ -123,7 +167,7 @@ export function buildAskMessages(input: AskAiInput): { messages: { role: 'system
   const names = input.names ?? {};
   const history = input.history.slice(-HISTORY_LIMIT);
   const { lines, tags } = transcript([...history, input.question], names);
-  const memories = (input.memories ?? []).filter((m) => m.status === 'active');
+  const memories = memoriesShown(input);
   const system = [
     BASE_SYSTEM,
     input.skill ? `Skill to use:\n${input.skill.instructions}` : '',
@@ -204,7 +248,8 @@ export async function askAi(
     ...input.cards.map((c): AnswerContextItem => ({ kind: input.cardsFromBoard ? 'board' : c.kind, id: c.id, label: c.label })),
     { kind: 'message', id: null, label: `${Math.min(input.history.length, HISTORY_LIMIT) + 1}` },
   ];
-  const memoryIds = (input.memories ?? []).filter((m) => m.status === 'active').map((m) => m.id);
+  const shown = memoriesShown(input);
+  const memoryIds = shown.map((m) => m.id);
   const common = {
     answers: input.question.id,
     context,
@@ -214,10 +259,12 @@ export async function askAi(
   try {
     const response = await router.chat({ messages });
     const parsed = parseAnswer(response.content, tags, input.question.id);
+    const { body, cited } = citedMemories(parsed.body, memoryTags(shown));
     return await postAnswer(deps, container, {
       ...common,
-      body: parsed.body || '…',
-      drafts: parsed.drafts,
+      ...(shown.length > 0 ? { citedMemoryIds: cited } : {}),
+      body: body || '…',
+      drafts: parsed.drafts.map((d) => ({ ...d, text: d.text.replace(MEMORY_TAG, '').trim() || d.text })),
       provider: response.provider || 'ai',
       model: response.model || 'unknown',
     });

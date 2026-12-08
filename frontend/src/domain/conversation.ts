@@ -112,8 +112,13 @@ export interface AiAnswer {
   readonly context: readonly AnswerContextItem[];
   /** "Used skill: …" (§5A.1). */
   readonly skillId: string | null;
-  /** "Used memory: …" (§5A.1). */
+  /** The memories the AI was shown (§5A.1). */
   readonly memoryIds: readonly string[];
+  /**
+   * Memory P0: the ones it says it relied on (tagged in its answer). Absent
+   * on older answers, which only know what was shown.
+   */
+  readonly citedMemoryIds?: readonly string[];
   readonly status: 'complete' | 'failed' | 'cancelled';
   /** "Think first, then look": recorded honestly, never blocked. */
   readonly skippedOwnThinking?: boolean;
@@ -359,6 +364,7 @@ export const CONVERSATION_VALIDATORS: Validators = {
       if (!Array.isArray(a.context)) problems.push('ai.context must be a list');
       if (a.skillId !== null && !isStr(a.skillId)) problems.push('ai.skillId must be an id or null');
       if (!idList(a.memoryIds)) problems.push('ai.memoryIds must be a list of ids');
+      if (a.citedMemoryIds !== undefined && !idList(a.citedMemoryIds)) problems.push('ai.citedMemoryIds must be a list of ids');
       if (!oneOf(['complete', 'failed', 'cancelled'] as const, a.status)) problems.push('ai.status is not known');
     } else if (Array.isArray(v.embeds) && v.embeds.some((e) => (e as { type?: unknown })?.type === 'draft')) {
       problems.push('only an AI answer carries draft cards');
