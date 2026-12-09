@@ -14,6 +14,7 @@ import {
   dismissDraft,
   parkTopic,
   placeDraft,
+  setDriftReminder,
   setFocus,
   type ConversationDeps,
 } from '../../application/conversation/conversationUseCases';
@@ -65,6 +66,7 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
       discussionStatus(props.state, {
         projectQuestion: props.projectQuestion,
         group: Boolean(props.group),
+        driftReminder: props.state.conversation?.driftReminder === true,
         ...(props.disagreements ? { disagreements: props.disagreements } : {}),
         judgement,
       }),
@@ -337,6 +339,20 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
               </li>
             ))}
           </StatusGroup>
+          {props.group && (
+            <div className="status__judge">
+              <label className="status__judge-switch">
+                <input
+                  type="checkbox"
+                  checked={props.state.conversation?.driftReminder === true}
+                  onChange={(e) => run(() => setDriftReminder(deps, container, e.target.checked))}
+                  data-testid="status-drift-switch"
+                />
+                {t('status.drift.switch')}
+              </label>
+              <p className="status__hint">{t('status.drift.note')}</p>
+            </div>
+          )}
           {canJudge && (
             <div className="status__judge">
               <label className="status__judge-switch">

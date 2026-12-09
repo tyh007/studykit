@@ -231,6 +231,15 @@ export async function setFocus(deps: ConversationDeps, container: EntityContaine
   });
 }
 
+/** Off-focus reminders for the group: off unless someone in it turns them on. */
+export async function setDriftReminder(deps: ConversationDeps, container: EntityContainer, on: boolean): Promise<void> {
+  requirePerson(deps.actor);
+  await deps.repository.transact(container, (tx) => {
+    const current = ensureConversationIn(tx, deps, container);
+    tx.save('conversation', { ...touchMeta(current, deps.actor, now(deps)), driftReminder: on });
+  });
+}
+
 export async function setStatusEnabled(deps: ConversationDeps, container: EntityContainer, enabled: boolean): Promise<void> {
   await deps.repository.transact(container, (tx) => {
     const current = ensureConversationIn(tx, deps, container);

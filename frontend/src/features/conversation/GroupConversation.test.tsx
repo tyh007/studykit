@@ -74,9 +74,10 @@ describe('off-topic guess', () => {
     expect(guess.text).toBe('下周的聚餐去哪家餐厅');
     // Answered ("not off topic"): the same run stays quiet.
     expect(offTopicGuess(state, '睡眠对记忆巩固的影响', new Set([guess.id]))).toBeNull();
-    // Only in a group.
+    // Only in a group, and only when the group turned reminders on (off by default).
     expect(discussionStatus(state).offTopic).toBeNull();
-    expect(discussionStatus(state, { group: true })?.offTopic?.id).toBe(guess.id);
+    expect(discussionStatus(state, { group: true })?.offTopic).toBeNull();
+    expect(discussionStatus(state, { group: true, driftReminder: true })?.offTopic?.id).toBe(guess.id);
   });
 
   it('asking the AI and very short replies do not count', async () => {
@@ -149,6 +150,8 @@ describe('the conversation in a group', () => {
     await say(repository, 'u-wang', 'The noodle restaurant near campus');
     await say(repository, 'u-li', 'Booking a table for seven people');
     render(<Harness deps={as(repository, 'u-me')} />);
+    // Off until someone in the group turns it on.
+    fireEvent.click(await screen.findByTestId('status-drift-switch'));
     const reminder = await screen.findByTestId('status-off-topic');
     expect(reminder).toHaveTextContent('Sleep and memory consolidation');
     fireEvent.click(within(reminder).getByTestId('status-park'));

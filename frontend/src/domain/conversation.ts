@@ -44,6 +44,11 @@ export interface Conversation extends EntityMeta {
   readonly focusSetAt: string | null;
   /** The discussion-status panel can be switched off (§4.4, §4.6). */
   readonly statusEnabled: boolean;
+  /**
+   * "Seems off the focus" reminders, for a group that wants them
+   * (2026-12-09: off unless the group turns them on; absent means off).
+   */
+  readonly driftReminder?: boolean;
   /** v0.5 AI threads folded into this conversation (kept as history). */
   readonly importedThreadIds: readonly string[];
 }
@@ -596,6 +601,7 @@ export const CONVERSATION_VALIDATORS: Validators = {
     if (v.focusSetAt !== null && !isDate(v.focusSetAt)) problems.push('focusSetAt must be a date or null');
     if (v.focus !== null && v.focusSetBy !== null && !isUser(v.focusSetBy)) problems.push('only a person sets the focus');
     if (typeof v.statusEnabled !== 'boolean') problems.push('statusEnabled must be true or false');
+    if (v.driftReminder !== undefined && typeof v.driftReminder !== 'boolean') problems.push('driftReminder must be true or false');
     if (!idList(v.importedThreadIds, 10_000)) problems.push('importedThreadIds must be a list of ids');
     return problems;
   },

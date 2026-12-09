@@ -262,6 +262,8 @@ export function discussionStatus(
   options: {
     readonly projectQuestion?: string;
     readonly group?: boolean;
+    /** Off-focus reminders: only when the group turned them on. */
+    readonly driftReminder?: boolean;
     readonly disagreements?: readonly OpenDisagreement[];
     /** The model's reading of the recent messages, when switched on. */
     readonly judgement?: StatusJudgement | null;
@@ -349,7 +351,7 @@ export function discussionStatus(
     seemsSettled: [...fromDrafts, ...fromAgreement],
     openQuestions: [...chatQuestions, ...boardQuestions],
     todos,
-    // A reminder for a group; alone, drifting is thinking.
-    offTopic: options.group ? offTopicGuess(state, focusText ?? options.projectQuestion ?? null, judged) : null,
+    // A reminder for a group that asked for it; alone, drifting is thinking.
+    offTopic: options.group && options.driftReminder ? offTopicGuess(state, focusText ?? options.projectQuestion ?? null, judged) : null,
   };
 }
