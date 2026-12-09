@@ -58,7 +58,7 @@ import {
 } from './design-workspace';
 import './researchDesign.css';
 import { BackIcon } from '../../components/ui/Icons';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 
 export interface DesignWorkspaceProps {
   readonly projectId: string;
@@ -126,7 +126,7 @@ export function DesignWorkspace(props: DesignWorkspaceProps): React.ReactElement
         setDecisions([]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('design.fail.load'));
+      setError(errorText(err, t('design.fail.load')));
     }
   }, [deps.repository, props.projectId]);
 
@@ -147,7 +147,7 @@ export function DesignWorkspace(props: DesignWorkspaceProps): React.ReactElement
       });
       setSpec(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('design.fail.create'));
+      setError(errorText(err, t('design.fail.create')));
     } finally {
       setCreating(false);
     }
@@ -275,7 +275,7 @@ function DesignBody(props: {
       });
       props.onSpecChange(next);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : t('design.fail.section'));
+      props.onError(errorText(err, t('design.fail.section')));
     }
   };
 
@@ -288,7 +288,7 @@ function DesignBody(props: {
       });
       props.onSpecChange(next);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : t('design.fail.toggle'));
+      props.onError(errorText(err, t('design.fail.toggle')));
     }
   };
 
@@ -325,7 +325,7 @@ function DesignBody(props: {
       setShowNewDecision(null);
       await reloadDecisions();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : t('design.fail.decision'));
+      props.onError(errorText(err, t('design.fail.decision')));
     }
   };
 
@@ -351,7 +351,7 @@ function DesignBody(props: {
       setEditingDecision(null);
       await reloadDecisions();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : t('design.fail.revise'));
+      props.onError(errorText(err, t('design.fail.revise')));
     }
   };
 

@@ -61,7 +61,7 @@ import {
   registerBoardTarget,
 } from './boardBridge';
 import type { BoardState } from '../../repositories/board';
-import { useT } from '../../shared/i18n';
+import { useT, errorDetail } from '../../shared/i18n';
 import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
 import { Icon } from '../../components/ui/Icons';
 import { BoardCard } from './BoardCard';
@@ -288,16 +288,13 @@ export function BoardView({ deps, container, content, actions }: BoardViewProps)
   if (load.status === 'failed') {
     return (
       <p className="board-status" role="alert">
-        {t('board.loadFailed', { message: load.message })}
+        {t('board.loadFailed', { message: errorDetail(load.message) })}
       </p>
     );
   }
   return <BoardSurface deps={deps} container={container} state={seen?.state ?? load.state} tallies={seen?.tallies ?? NO_TALLIES} content={content} actions={actions} />;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -468,7 +465,7 @@ function BoardSurface({
         return result;
       },
       (error: unknown) => {
-        setFailure(t('board.writeFailed', { message: errorText(error) }));
+        setFailure(t('board.writeFailed', { message: errorDetail(error) }));
         return undefined;
       },
     );
@@ -965,7 +962,7 @@ function BoardSurface({
       setSelectedLink(null);
       rootRef.current?.focus({ preventScroll: true });
     } catch (error) {
-      setFailure(t('board.writeFailed', { message: errorText(error) }));
+      setFailure(t('board.writeFailed', { message: errorDetail(error) }));
     } finally {
       setRelating(false);
     }

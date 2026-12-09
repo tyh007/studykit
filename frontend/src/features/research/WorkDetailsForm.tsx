@@ -15,7 +15,7 @@ import {
   type WorkDetailsInput,
   type WorkDetailsProblem,
 } from '../../application/research/workDetails';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorDetail } from '../../shared/i18n';
 import { workTypeLabelKey } from './workTypeLabel';
 import { Button } from '../../shared/ui/Button';
 import { useResearchDeps } from './researchContext';
@@ -97,7 +97,7 @@ export function WorkDetailsForm({ work, onDone }: WorkDetailsFormProps): React.R
       onDone();
     } catch (error) {
       if (error instanceof WorkDetailsError) setProblems(error.problems);
-      else setFailure(t('workDetails.saveFailed', { message: error instanceof Error ? error.message : String(error) }));
+      else setFailure(t('workDetails.saveFailed', { message: errorDetail(error) }));
     } finally {
       setSaving(false);
     }

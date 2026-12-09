@@ -31,7 +31,7 @@ import { DAILY_TOKENS } from '../../application/memory/feedbackGate';
 import { TidyRecord } from './TidyRecord';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
-import { useI18n, type MessageKey } from '../../shared/i18n';
+import { useI18n, type MessageKey, errorDetail } from '../../shared/i18n';
 import './memory.css';
 
 export interface MemoryPageProps {
@@ -111,7 +111,7 @@ export function MemoryPage(props: MemoryPageProps): React.ReactElement {
         setError(
           e instanceof ConversationError && e.problem === 'too-many-pinned'
             ? t('memory.pin.full', { count: PINNED_LIMIT })
-            : t('memory.failed', { message: e instanceof Error ? e.message : String(e) }),
+            : t('memory.failed', { message: errorDetail(e) }),
         ),
       );
     },

@@ -62,7 +62,7 @@ import { skillChoices, type SkillChoice } from '../../domain/skills';
 import { readText } from '../../domain/text';
 import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import type { BoardState } from '../../repositories/board';
-import { useI18n, type MessageKey } from '../../shared/i18n';
+import { useI18n, type MessageKey, errorDetail } from '../../shared/i18n';
 import { CloseIcon, Icon } from '../../components/ui/Icons';
 import {
   boardTarget,
@@ -387,7 +387,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
       await work();
       return true;
     } catch (e) {
-      setError(t('conversation.actionFailed', { message: e instanceof Error ? e.message : String(e) }));
+      setError(t('conversation.actionFailed', { message: errorDetail(e) }));
       return false;
     }
   };
@@ -512,7 +512,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         await ask(message, chosen, tidy, refs, skipMemory);
       }
     } catch (e) {
-      setError(t('conversation.sendFailed', { message: e instanceof Error ? e.message : String(e) }));
+      setError(t('conversation.sendFailed', { message: errorDetail(e) }));
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -664,7 +664,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
 
       {props.failed ? (
         <p className="conversation__problem" role="alert">
-          {t('conversation.failed', { message: props.failed })}
+          {t('conversation.failed', { message: errorDetail(props.failed) })}
         </p>
       ) : !state ? (
         <p className="conversation__empty" role="status">

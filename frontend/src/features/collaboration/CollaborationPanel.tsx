@@ -64,7 +64,7 @@ import {
 import { tryRealtimeSync } from '../../application/collaboration/realtimeSpike';
 import { PublishScratchDialog } from './PublishScratchDialog';
 import './collaboration.css';
-import { useT, type MessageKey, type Translate } from '../../shared/i18n';
+import { useT, type MessageKey, type Translate, errorText } from '../../shared/i18n';
 
 const ROLE_LABEL: Record<CollaboratorRole, MessageKey> = {
   owner: 'collab.role.owner',
@@ -81,7 +81,7 @@ function inviteProblem(t: Translate, err: unknown): string {
   const message = err instanceof Error ? err.message : '';
   if (message.includes('USER_NOT_FOUND')) return t('collab.invite.noAccount');
   if (message.includes('ALREADY_MEMBER')) return t('collab.invite.self');
-  return message || t('collab.error.invite');
+  return errorText(err, t('collab.error.invite'));
 }
 
 export interface CollaborationPanelProps {
@@ -215,7 +215,7 @@ export function CollaborationPanel(
       const mine = members.find((m) => m.userId === deps.localUserId);
       setMe(mine ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.load'));
+      setError(errorText(err, t('collab.error.load')));
     } finally {
       setLoading(false);
     }
@@ -364,7 +364,7 @@ export function CollaborationPanel(
         await deps.syncProjectMembers?.(props.projectId);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t('collab.error.noAccess'));
+        setError(errorText(err, t('collab.error.noAccess')));
       }
     })();
     // The reload callback is stable per deps +
@@ -447,7 +447,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.role'));
+      setError(errorText(err, t('collab.error.role')));
     }
   };
 
@@ -468,7 +468,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.remove'));
+      setError(errorText(err, t('collab.error.remove')));
     }
   };
 
@@ -492,7 +492,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.comment'));
+      setError(errorText(err, t('collab.error.comment')));
     }
   };
 
@@ -507,7 +507,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.resolveComment'));
+      setError(errorText(err, t('collab.error.resolveComment')));
     }
   };
 
@@ -527,7 +527,7 @@ export function CollaborationPanel(
       await reload();
       await triggerSyncTick();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.resolveConflict'));
+      setError(errorText(err, t('collab.error.resolveConflict')));
     }
   };
 
@@ -549,7 +549,7 @@ export function CollaborationPanel(
       // scratch is private, the gateway never
       // carries it.
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('collab.error.scratch'));
+      setError(errorText(err, t('collab.error.scratch')));
     }
   };
 

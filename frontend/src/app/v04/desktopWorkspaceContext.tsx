@@ -1,4 +1,5 @@
 import { createKnowledgeResolver } from '../../application/canvas/knowledgeResolver';
+import { activeT, errorDetail } from '../../shared/i18n';
 import React from 'react';
 import { workspaceFlavour } from '../../application/workspaceFlavour';
 import { resetLocalDataPort, setLocalDataPort } from '../../application/dataGateway';
@@ -133,26 +134,25 @@ export interface DesktopWorkspaceProviderProps {
 }
 
 function userMessage(error: unknown): string {
+  const t = activeT();
   if (!(error instanceof WorkspaceIpcError)) {
-    return `The workspace could not be opened: ${
-      error instanceof Error ? error.message : String(error)
-    }`;
+    return t('desktop.ws.openFailed', { message: errorDetail(error) });
   }
   switch (error.kind) {
     case 'STUDYKIT_NOT_A_WORKSPACE':
-      return 'This folder is not a StudyKit workspace.';
+      return t('desktop.ws.notWorkspace');
     case 'STUDYKIT_FORMAT_TOO_NEW':
-      return 'This workspace was created by a newer version of StudyKit.';
+      return t('desktop.ws.tooNew');
     case 'STUDYKIT_MANIFEST_CORRUPT':
-      return 'The workspace information is damaged. Choose another workspace or restore a backup.';
+      return t('desktop.ws.corrupt');
     case 'STUDYKIT_DB_UNUSABLE':
-      return 'The workspace database could not be opened. Check the folder permissions or restore a backup.';
+      return t('desktop.ws.dbUnusable');
     case 'STUDYKIT_CREATION_FAILED':
-      return 'StudyKit could not create the workspace in that folder. Choose an empty folder; the picker’s New Folder button makes one.';
+      return t('desktop.ws.createFailed');
     case 'STUDYKIT_ANOTHER_OPEN':
-      return 'Another workspace operation is already in progress.';
+      return t('desktop.ws.busy');
     default:
-      return `The workspace could not be opened (${error.kind}): ${error.detail.message}`;
+      return t('desktop.ws.openFailedKind', { kind: error.kind, message: errorDetail(error.detail.message) });
   }
 }
 
@@ -338,7 +338,7 @@ export function DesktopWorkspaceProvider(
         if (!name) {
           setState({
             kind: 'needs_workspace',
-            message: 'Enter a workspace name.',
+            message: activeT()('desktop.ws.enterName'),
           });
           return;
         }

@@ -3,7 +3,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import katex from 'katex';
 import { WarningIcon } from './ui/Icons';
-import { useT } from '../shared/i18n';
+import { useT, errorText, activeT } from '../shared/i18n';
 
 /**
  * Tiptap Equation Node
@@ -95,7 +95,7 @@ function EquationNodeView(props: NodeViewProps) {
       });
       setRenderError(null);
     } catch (err: any) {
-      setRenderError(err?.message || 'Render error');
+      setRenderError(errorText(err, activeT()('error.render')));
     }
   }, [latex, display]);
 

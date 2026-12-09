@@ -42,7 +42,7 @@ import {
   type UseCaseDeps,
 } from '../../application/collaboration/collaborationUseCases';
 import type { PrivateScratch, PublishDiff } from '../../domain/collaboration';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 
 export interface PublishScratchDialogProps {
   readonly projectId: string;
@@ -82,7 +82,7 @@ export function PublishScratchDialog(
         if (!cancelled) setDiff(d);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : t('publish.previewFailed'));
+          setError(errorText(err, t('publish.previewFailed')));
         }
       }
     })();
@@ -107,7 +107,7 @@ export function PublishScratchDialog(
       }
       props.onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('publish.cancelFailed'));
+      setError(errorText(err, t('publish.cancelFailed')));
     } finally {
       setBusy(false);
     }
@@ -126,7 +126,7 @@ export function PublishScratchDialog(
       });
       props.onPublished(props.scratch.id, canonicalId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('publish.confirmFailed'));
+      setError(errorText(err, t('publish.confirmFailed')));
     } finally {
       setBusy(false);
     }

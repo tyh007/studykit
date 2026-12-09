@@ -19,7 +19,7 @@
 
 import React from 'react';
 import { Button } from '../../../shared/ui/Button';
-import { useT } from '../../../shared/i18n';
+import { useT, errorText } from '../../../shared/i18n';
 import { Surface } from '../../../shared/ui/Surface';
 import { useResearchDeps } from '../researchContext';
 import { createTask } from '../../../application/research/researchDesignUseCases';
@@ -62,7 +62,7 @@ export function TaskFromDecisionForm(
       });
       props.onCreated(created.id);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : t('project.fail.task');
+      const msg = errorText(e, t('project.fail.task'));
       setErr(msg);
       props.onError(msg);
     } finally {

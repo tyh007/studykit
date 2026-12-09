@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { useT } from '../../shared/i18n';
+import { useT, errorDetail } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
 import { authorLine } from './ObjectCardBody';
 import type { BoardContent, BoardDisagreement, BoardDisagreementPosition, DisagreementOps } from './content';
@@ -42,7 +42,7 @@ export function DisagreementReader(props: DisagreementReaderProps): React.ReactE
       await work();
       return true;
     } catch (e) {
-      setProblem(t('board.dispute.failed', { message: e instanceof Error ? e.message : String(e) }));
+      setProblem(t('board.dispute.failed', { message: errorDetail(e) }));
       return false;
     } finally {
       setBusy(false);

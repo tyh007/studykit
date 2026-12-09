@@ -41,7 +41,7 @@ import {
 import { Button } from '../../../shared/ui/Button';
 import { Pill } from '../../../shared/ui/Pill';
 import { Surface } from '../../../shared/ui/Surface';
-import { useT } from '../../../shared/i18n';
+import { useT, errorText } from '../../../shared/i18n';
 
 export interface OutputAiDraftPanelProps {
   readonly outputId: string;
@@ -101,7 +101,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
       setResult(r);
       setRejected(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setResult(null);
     } finally {
       setBusy(false);
@@ -121,7 +121,7 @@ export function OutputAiDraftPanel(props: OutputAiDraftPanelProps): React.ReactE
       setResult(null);
       setRejected(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setAccepting(false);
     }

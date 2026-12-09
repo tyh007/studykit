@@ -38,7 +38,7 @@ import React from 'react';
 import { Library } from './Library';
 import { Discovery } from './Discovery';
 import { Button } from '../../shared/ui/Button';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 import { Input } from '../../shared/ui/Input';
 import { useResearchDeps } from './researchContext';
 import { useSupports } from '../../application/dataApi';
@@ -99,7 +99,7 @@ export function Sources(props: SourcesProps): React.ReactElement {
       setView('library');
       setLibraryRevision((current) => current + 1);
     } catch (error) {
-      setIdentifierError(error instanceof Error ? error.message : t('src.addFailed'));
+      setIdentifierError(errorText(error, t('src.addFailed')));
     } finally {
       setIdentifierBusy(false);
     }

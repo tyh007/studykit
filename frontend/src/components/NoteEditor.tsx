@@ -20,7 +20,7 @@ import { AddAnnotationButton } from './CornellPanel';
 import CitationPicker from './CitationPicker';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import { OpenIntentCapsuleButton } from '../features/ai';
-import { useT, type MessageKey } from '../shared/i18n';
+import { useT, type MessageKey, errorText } from '../shared/i18n';
 
 const lowlight = createLowlight(common);
 
@@ -601,7 +601,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
       const result = await uploadsApi.uploadImage(file);
       editor.chain().focus().setImage({ src: result.url }).run();
     } catch (err: any) {
-      setImageUploadError(err.message || t('note.uploadFailed'));
+      setImageUploadError(errorText(err, t('note.uploadFailed')));
     } finally {
       setIsUploadingImage(false);
     }
@@ -1052,7 +1052,7 @@ export default function NoteEditor({ lectureId }: NoteEditorProps) {
                         setSelectedImageFile(null);
                         setImageUploadError(null);
                       } catch (err: any) {
-                        setImageUploadError(err.message || t('note.uploadFailed'));
+                        setImageUploadError(errorText(err, t('note.uploadFailed')));
                       } finally {
                         setIsUploadingImage(false);
                       }

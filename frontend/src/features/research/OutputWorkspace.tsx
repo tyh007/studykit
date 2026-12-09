@@ -127,7 +127,7 @@ import { Surface } from '../../shared/ui/Surface';
 import { Input } from '../../shared/ui/Input';
 import { OutputAiDraftPanel } from './output/OutputAiDraftPanel';
 import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon } from '../../components/ui/Icons';
-import { useT, type Translate } from '../../shared/i18n';
+import { useT, type Translate, errorText } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Public surface
@@ -198,7 +198,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
       } catch (err) {
         if (!active) return;
         setSaveState('error');
-        setSaveError(err instanceof Error ? err.message : String(err));
+        setSaveError(errorText(err));
       }
     };
     void refresh();
@@ -249,7 +249,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
       await renameOutput(deps.repository!, { outputId: output.id, title: next });
     } catch (err) {
       setSaveState('error');
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(errorText(err));
     }
   };
 
@@ -259,7 +259,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
       await setOutputStatus(deps.repository!, { outputId: output.id, status: 'final' });
     } catch (err) {
       setSaveState('error');
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(errorText(err));
     }
   };
 
@@ -272,7 +272,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
       props.onBackToProject(props.projectId);
     } catch (err) {
       setSaveState('error');
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(errorText(err));
     }
   };
 
@@ -302,7 +302,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
       setSaveError(null);
     } catch (err) {
       setSaveState('error');
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(errorText(err));
     }
   };
 
@@ -415,7 +415,7 @@ export function OutputWorkspace(props: OutputWorkspaceProps): React.ReactElement
               })
               .catch((err: unknown) => {
                 setSaveState('error');
-                setSaveError(err instanceof Error ? err.message : String(err));
+                setSaveError(errorText(err));
               });
           }}
         >
@@ -1334,7 +1334,7 @@ function CitationsRow(props: {
             setError(null);
             void props.onInsert(workId)
               .then(() => setWorkId(''))
-              .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+              .catch((reason: unknown) => setError(errorText(reason)));
           }}
         >
           {t('output.insert')}
@@ -1421,7 +1421,7 @@ function describeCitationError(t: Translate, reason: unknown): string {
   if (reason instanceof CitationRegistryError) {
     return t(`output.problem.${reason.code}`, { provider: REGISTRY_NAME[reason.providerId], status: reason.status ?? '' });
   }
-  return reason instanceof Error ? reason.message : String(reason);
+  return errorText(reason);
 }
 
 /**

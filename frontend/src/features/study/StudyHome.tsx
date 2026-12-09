@@ -21,7 +21,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import { getDataApi } from '../../application/dataApi';
 import type { Module, Lecture } from '../../types';
@@ -97,7 +97,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
         setRecentQuestions(allQs);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : t('studyHome.loadFailed'));
+        setError(errorText(err, t('studyHome.loadFailed')));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -141,7 +141,7 @@ export function StudyHome(props: StudyHomeProps): React.ReactElement {
       setShowNewCourse(false);
       props.onOpenCourse(course.id);
     } catch (err) {
-      setNewCourseError(err instanceof Error ? err.message : t('studyHome.createFailed'));
+      setNewCourseError(errorText(err, t('studyHome.createFailed')));
     } finally {
       setCreatingCourse(false);
     }

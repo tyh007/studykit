@@ -39,6 +39,7 @@ export {
   type LanguageStorage,
   type SystemLanguageSource,
 } from './adapters';
+export { errorText, errorDetail, activeT } from './errorText';
 export {
   I18nProvider,
   useI18n,

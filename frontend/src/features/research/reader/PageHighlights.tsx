@@ -14,7 +14,7 @@ import { verifyEvidence } from '../../../application/research/researchUseCases';
 import { isEvidenceReadyForVerification, type Evidence } from '../../../domain/research';
 import { excerptsOnPage, findQuoteRange, savedPageRects, toPageRects, type PageRect } from './highlightGeometry';
 import { CloseIcon } from '../../../components/ui/Icons';
-import { useT } from '../../../shared/i18n';
+import { useT, errorText } from '../../../shared/i18n';
 
 export interface RenderedPage {
   readonly pageEl: HTMLElement;
@@ -182,7 +182,7 @@ function ExcerptCard(props: { readonly evidence: Evidence; readonly onClose: () 
     try {
       await verifyEvidence(repository, { evidenceId: e.id, userInterpretation: meaning.trim() });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('reader.hl.checkFailed'));
+      setError(errorText(err, t('reader.hl.checkFailed')));
     } finally {
       setBusy(false);
     }

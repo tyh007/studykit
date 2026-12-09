@@ -26,7 +26,7 @@ import { readSkillUse, subscribeSkillUse } from '../../application/memory/skillU
 import type { EntityContainer } from '../../domain/entityMeta';
 import { BUILTIN_SKILLS, skillAsText, type BuiltinSkill } from '../../domain/skills';
 import { readText } from '../../domain/text';
-import { useI18n, type MessageKey } from '../../shared/i18n';
+import { useI18n, type MessageKey, errorDetail } from '../../shared/i18n';
 import './memory.css';
 
 /** A skill to start from: what was asked, and where. */
@@ -75,7 +75,7 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
       setNotice(null);
       void fn()
         .then(() => done && setNotice(done))
-        .catch((e: unknown) => setError(t('memory.failed', { message: e instanceof Error ? e.message : String(e) })));
+        .catch((e: unknown) => setError(t('memory.failed', { message: errorDetail(e) })));
     },
     [t],
   );

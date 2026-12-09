@@ -3,7 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import type { SourceDocument, SourcePage } from '../types';
 import { useStore } from '../store/useStore';
 import { ZoomInIcon, ZoomOutIcon } from './ui/Icons';
-import { useT } from '../shared/i18n';
+import { useT, errorDetail } from '../shared/i18n';
 
 // Set worker path
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -65,7 +65,7 @@ export default function PDFViewer({
         if (!cancelled) {
           const message = err?.name === 'AbortException'
             ? t('pdf.processing')
-            : t('pdf.failedWith', { error: err?.message || t('pdf.unknown') });
+            : t('pdf.failedWith', { error: errorDetail(err) || t('pdf.unknown') });
           setError(message);
           setLoading(false);
           console.error('PDF load error:', err);

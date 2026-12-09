@@ -15,7 +15,7 @@ import {
 } from '../../application/research/importLegacyLiterature';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
-import { getTranslator, useT, type Translate } from '../../shared/i18n';
+import { getTranslator, useT, type Translate, errorText } from '../../shared/i18n';
 import type { CanvasRepository } from '../../repositories/canvas';
 import {
   importLegacyReadingList,
@@ -109,7 +109,7 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
       setReports((r) => ({ ...r, [row.key]: text }));
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : t('legacy.failed'));
+      setError(errorText(e, t('legacy.failed')));
     } finally {
       setBusy(null);
     }

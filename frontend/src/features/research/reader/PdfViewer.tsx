@@ -4,7 +4,7 @@ import './pdf-text-layer.css';
 import { getAuthToken } from '../../../application/dataApi';
 import { bindTextLayerSelection } from './textLayerSelection';
 import { ZoomInIcon, ZoomOutIcon } from '../../../components/ui/Icons';
-import { useT } from '../../../shared/i18n';
+import { useT, errorText } from '../../../shared/i18n';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -114,7 +114,7 @@ export default function LiteraturePDFViewer({
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : t('pdf.failed'));
+          setError(errorText(err, t('pdf.failed')));
           setLoading(false);
         }
       }

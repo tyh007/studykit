@@ -65,7 +65,7 @@ import {
 } from './project-home';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 import './researchDesign.css';
 import { CollaborationPanel } from '../collaboration/CollaborationPanel';
 import { isFeatureEnabled } from '../../app/feature-flags';
@@ -239,7 +239,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       }
       await reloadOutboxStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.assign'));
+      setError(errorText(err, t('project.fail.assign')));
     }
   };
 
@@ -266,7 +266,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       }
       await reloadOutboxStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.unassign'));
+      setError(errorText(err, t('project.fail.unassign')));
     }
   };
 
@@ -358,7 +358,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       const outs = await deps.repository.listOutputs({ projectId: props.projectId });
       setOutputs(outs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.load'));
+      setError(errorText(err, t('project.fail.load')));
     } finally {
       setLoading(false);
     }
@@ -468,7 +468,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setProject(next);
       setDirty(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.brief'));
+      setError(errorText(err, t('project.fail.brief')));
     }
   };
 
@@ -488,7 +488,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setNewDod('');
       setShowNewTask(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.task'));
+      setError(errorText(err, t('project.fail.task')));
     }
   };
 
@@ -539,7 +539,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setQuestionRationale('');
       setQuestionScope('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.question'));
+      setError(errorText(err, t('project.fail.question')));
     }
   };
 
@@ -569,7 +569,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setHypothesisRationale('');
       setHypothesisQuestionId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.hypothesis'));
+      setError(errorText(err, t('project.fail.hypothesis')));
     }
   };
 
@@ -590,7 +590,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setRiskBody('');
       setRiskMitigation('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.risk'));
+      setError(errorText(err, t('project.fail.risk')));
     }
   };
 
@@ -608,7 +608,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
       setMilestoneLabel('');
       setMilestoneTarget('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project.fail.milestone'));
+      setError(errorText(err, t('project.fail.milestone')));
     }
   };
 
@@ -682,7 +682,7 @@ export function ProjectHome(props: ProjectHomeProps): React.ReactElement {
         onCreateOutput={() => {
           void createOutput(deps.repository, { projectId: project.id, title: t('project.untitledOutput') }).then((created) => {
             props.onOpenOutput({ projectId: project.id, outputId: created.id });
-          }).catch((cause) => setError(cause instanceof Error ? cause.message : t('project.fail.output')));
+          }).catch((cause) => setError(errorText(cause, t('project.fail.output'))));
         }}
       />
 

@@ -100,8 +100,13 @@ export interface AiUse {
   };
 }
 
+/** The language the report's sentences are written in: the interface language when it was made. */
+export type ReportLanguage = 'en' | 'zh';
+
 export interface ProvenanceReport {
   readonly formatVersion: number;
+  /** Absent in reports made before 2026-12-09: English. */
+  readonly language?: ReportLanguage;
   readonly generatedAt: string;
   readonly projectName: string;
   readonly title: string;
@@ -136,6 +141,7 @@ export interface ReportInput {
   readonly brainstorms: readonly Brainstorm[];
   readonly ideas: readonly Idea[];
   readonly now: string;
+  readonly language?: ReportLanguage;
 }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -145,12 +151,12 @@ function pageOf(e: Evidence): number | undefined {
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 }
 
-function sourceOf(work: Work | undefined, workId: string): ReportSource {
-  if (!work) return { workId, title: 'Unknown source', authors: [] };
+function sourceOf(work: Work | undefined, workId: string, language: ReportLanguage): ReportSource {
+  if (!work) return { workId, title: language === 'zh' ? '不明资料' : 'Unknown source', authors: [] };
   const doi = work.identifiers?.doi;
   return {
     workId,
-    title: work.title || 'Untitled source',
+    title: work.title || (language === 'zh' ? '未命名资料' : 'Untitled source'),
     authors: work.authors,
     ...(work.year ? { year: work.year } : {}),
     ...(doi ? { doi } : {}),
@@ -179,7 +185,7 @@ export function buildProvenanceReport(input: ReportInput): ProvenanceReport {
         relation,
         checked: e.status === 'verified',
         suggestedByAi: e.authorType === 'ai' || Boolean(e.draftId),
-        source: sourceOf(workById.get(e.workId), e.workId),
+        source: sourceOf(workById.get(e.workId), e.workId, input.language ?? 'en'),
       });
     };
     for (const s of input.supports.filter((x) => x.statementId === statementId)) {
@@ -274,6 +280,7 @@ export function buildProvenanceReport(input: ReportInput): ProvenanceReport {
 
   return {
     formatVersion: REPORT_FORMAT_VERSION,
+    language: input.language ?? 'en',
     generatedAt: input.now,
     projectName: input.projectName,
     title: input.output.title,
@@ -287,7 +294,7 @@ export function buildProvenanceReport(input: ReportInput): ProvenanceReport {
       imported: bySource.imported,
       citedExcerpts: new Set(sentences.flatMap((s) => s.excerpts.map((e) => e.evidenceId))).size,
       uncheckedExcerpts: new Set(sentences.flatMap((s) => s.excerpts.filter((e) => !e.checked).map((e) => e.evidenceId))).size,
-    }),
+    }, input.language),
   };
 }
 
@@ -306,7 +313,8 @@ export interface StatementFacts {
  * It never claims more than was recorded: paragraphs without a recorded
  * source are named as such, not counted as the author's.
  */
-export function aiUseStatement(ai: AiUse, facts: StatementFacts): string {
+export function aiUseStatement(ai: AiUse, facts: StatementFacts, language: ReportLanguage = 'en'): string {
+  if (language === 'zh') return aiUseStatementZh(ai, facts);
   const sentenceCount = facts.sentences;
   const imported = facts.imported ?? 0;
   const known = sentenceCount - facts.unknown - imported;
@@ -368,61 +376,186 @@ export function aiUseStatement(ai: AiUse, facts: StatementFacts): string {
   return parts.join(' ');
 }
 
+/** The same statement in Chinese (for a Chinese interface): same facts, same limits. */
+function aiUseStatementZh(ai: AiUse, facts: StatementFacts): string {
+  const total = facts.sentences;
+  const imported = facts.imported ?? 0;
+  const known = total - facts.unknown - imported;
+  const parts: string[] = [];
+  if (ai.draftedSentences === 0) {
+    parts.push(
+      facts.unknown === 0 && imported === 0
+        ? `这篇文字的 ${total} 段都不是从 AI 草稿开始写的。`
+        : known === 0 && imported === 0
+          ? '这篇文字写于 StudyKit 开始记录段落来源之前，各段的来源不明。'
+          : known === 0
+            ? 'StudyKit 没有看到这篇文字是怎么写的。'
+            : `在 StudyKit 里写的 ${known} 段都不是从 AI 草稿开始写的。`,
+    );
+  } else {
+    const how = [ai.editedSentences ? `作者改过 ${ai.editedSentences} 段` : '', ai.verbatimSentences ? `原样使用 ${ai.verbatimSentences} 段` : ''].filter(Boolean).join('，');
+    parts.push(`${total} 段中有 ${ai.draftedSentences} 段从 AI 草稿开始（${how}），由 ${ai.models.join('、')} 根据作者选定的摘录生成。`);
+  }
+  if (ai.pointsSuggested > 0) parts.push(`论证中有 ${ai.pointsSuggested} 个观点最初由 AI 提出，经作者采纳。`);
+  if (ai.excerptsSuggested > 0) parts.push(`有 ${ai.excerptsSuggested} 条摘录最初由 AI 提议，作者逐条对照原文核对过。`);
+  if (ai.brainstormIdeas.fromAi > 0) {
+    parts.push(
+      `头脑风暴的 ${ai.brainstormIdeas.total} 个想法中有 ${ai.brainstormIdeas.fromAi} 个来自 AI${ai.askedBeforeOwnIdeas > 0 ? `；有 ${ai.askedBeforeOwnIdeas} 次，作者在自己写出三个想法之前就问了 AI` : ''}。`,
+    );
+  }
+  if (ai.questions > 0) {
+    parts.push(
+      `作者在 ${ai.conversations} 次对话中向 AI 提了 ${ai.questions} 个问题${ai.roles.length ? `（角色：${ai.roles.join('、')}）` : ''}；AI 的建议中有 ${ai.suggestionsApplied} 条被采用，${ai.suggestionsRejected} 条被拒绝。`,
+    );
+  }
+  const ag = ai.agents;
+  if (ag.names.length > 0) {
+    const did = [
+      ag.excerptsProposed ? `提议了 ${ag.excerptsProposed} 条摘录（作者核对后保留 ${ag.excerptsChecked} 条）` : '',
+      ag.pointsProposed ? `提议了 ${ag.pointsProposed} 个观点（作者采纳 ${ag.pointsAccepted} 个）` : '',
+    ]
+      .filter(Boolean)
+      .join('，');
+    parts.push(`接入 StudyKit 的外部 AI agent（${ag.names.join('、')}）${did || '参与了工作'}；它们不能直接修改项目。`);
+  }
+  if (ai.skippedOwnThinking > 0) parts.push(`有 ${ai.skippedOwnThinking} 个问题跳过了作者先自己想的步骤。`);
+  if (imported > 0) parts.push(`有 ${imported} 段是从别处导入的，StudyKit 没有看到它们是怎么写的。`);
+  if (facts.unknown > 0 && (known > 0 || imported > 0)) parts.push(`有 ${facts.unknown} 段写于 StudyKit 开始记录来源之前，来源不明。`);
+  if (facts.citedExcerpts > 0) {
+    parts.push(
+      facts.uncheckedExcerpts === 0
+        ? `引用的 ${facts.citedExcerpts} 条摘录都由作者对照原文核对过，每条都注明了页码。`
+        : `引用的 ${facts.citedExcerpts} 条摘录中有 ${facts.citedExcerpts - facts.uncheckedExcerpts} 条由作者对照原文核对过，每条都注明了页码。`,
+    );
+  }
+  return parts.join('');
+}
+
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
 
-function cite(s: ReportSource, page?: number): string {
-  const who = s.authors.length === 0 ? '' : s.authors.length > 2 ? `${s.authors[0]} et al.` : s.authors.join(' & ');
+/** The words of the exported report, per language. */
+const WORDS = {
+  en: {
+    etAl: ' et al.',
+    and: ' & ',
+    page: (n: number) => `, p. ${n}`,
+    sep: ', ',
+    title: (t: string) => `# Provenance report — ${t}`,
+    meta: (project: string, at: string) => `Project: ${project || 'Research project'} · Generated ${at} UTC by StudyKit`,
+    statement: '## AI use statement',
+    bySource: '## Where the text came from',
+    sourceLabel: SENTENCE_SOURCE_LABEL as Readonly<Record<SentenceSource, string>>,
+    colon: ': ',
+    coverage: '## Evidence coverage',
+    backed: (b: number, total: number, pct: string) => `- ${b} of ${total} paragraphs (${pct}) are backed by checked excerpts`,
+    contested: (n: number) => `- ${n} have evidence for and against`,
+    unbacked: (n: number) => `- ${n} have no checked excerpt behind them`,
+    broken: (n: number) => `- ${n} cite something that was later removed`,
+    paragraphs: '## Paragraph by paragraph',
+    untitledSection: 'Untitled section',
+    kept: (pct: number) => `, ${pct}% of the AI's words kept`,
+    pointFromAi: ' · point first suggested by the AI',
+    backing: {
+      supported: 'Backed by checked excerpts',
+      conflicted: 'Has evidence for and against',
+      unsupported: 'No checked excerpt behind it',
+      broken: 'Cites something that was removed',
+    } as Readonly<Record<StatementAuditState, string>>,
+    against: ' (against)',
+    limits: ' (limits)',
+    notChecked: ' — not checked',
+    aiProposed: ' — proposed by the AI, checked by the author',
+    footer: (v: number) => `Format version ${v}. Sources are recorded as the work happens; a paragraph's source is set when it is first written and does not change when it is edited.`,
+  },
+  zh: {
+    etAl: ' 等',
+    and: '、',
+    page: (n: number) => `，第 ${n} 页`,
+    sep: '，',
+    title: (t: string) => `# 来源报告——${t}`,
+    meta: (project: string, at: string) => `项目：${project || '研究项目'} · StudyKit 生成于 ${at}（UTC）`,
+    statement: '## AI 使用声明',
+    bySource: '## 文字从哪里来',
+    sourceLabel: {
+      own: '作者自己的话',
+      quoted: '引用了资料',
+      'ai-edited': 'AI 草稿，作者改过',
+      'ai-verbatim': 'AI 草稿，原样使用',
+      imported: '从别处导入',
+      unknown: '写于开始记录来源之前',
+    } as Readonly<Record<SentenceSource, string>>,
+    colon: '：',
+    coverage: '## 证据覆盖',
+    backed: (b: number, total: number, pct: string) => `- ${total} 段中有 ${b} 段（${pct}）有已核对的摘录支撑`,
+    contested: (n: number) => `- ${n} 段既有支持也有反对的证据`,
+    unbacked: (n: number) => `- ${n} 段没有已核对的摘录`,
+    broken: (n: number) => `- ${n} 段引用了后来删除的内容`,
+    paragraphs: '## 逐段',
+    untitledSection: '未命名章节',
+    kept: (pct: number) => `，保留了 AI ${pct}% 的字词`,
+    pointFromAi: ' · 观点最初由 AI 提出',
+    backing: {
+      supported: '有已核对的摘录支撑',
+      conflicted: '既有支持也有反对的证据',
+      unsupported: '没有已核对的摘录',
+      broken: '引用了已删除的内容',
+    } as Readonly<Record<StatementAuditState, string>>,
+    against: '（反驳）',
+    limits: '（限定）',
+    notChecked: ' —— 未核对',
+    aiProposed: ' —— AI 提议，作者已核对',
+    footer: (v: number) => `格式版本 ${v}。来源在工作过程中记录；段落的来源在第一次写下时确定，之后修改不会改变它。`,
+  },
+} as const;
+
+function cite(s: ReportSource, w: (typeof WORDS)[ReportLanguage], page?: number): string {
+  const who = s.authors.length === 0 ? '' : s.authors.length > 2 ? `${s.authors[0]}${w.etAl}` : s.authors.join(w.and);
   const head = [who, s.year ? `(${s.year})` : ''].filter(Boolean).join(' ');
-  return `${head ? `${head}, ` : ''}${s.title}${s.doi ? `, doi:${s.doi}` : ''}${page ? `, p. ${page}` : ''}`;
+  return `${head ? `${head}${w.sep}` : ''}${s.title}${s.doi ? `${w.sep}doi:${s.doi}` : ''}${page ? w.page(page) : ''}`;
 }
 
-const BACKING_LABEL: Readonly<Record<StatementAuditState, string>> = {
-  supported: 'Backed by checked excerpts',
-  conflicted: 'Has evidence for and against',
-  unsupported: 'No checked excerpt behind it',
-  broken: 'Cites something that was removed',
-};
-
+/** The report as Markdown, in the language it was made in. */
 export function reportToMarkdown(r: ProvenanceReport): string {
+  const w = WORDS[r.language ?? 'en'];
   const pct = (n: number): string => (r.coverage.sentences ? `${Math.round((n / r.coverage.sentences) * 100)}%` : '0%');
   const lines: string[] = [
-    `# Provenance report — ${r.title}`,
+    w.title(r.title),
     '',
-    `Project: ${r.projectName || 'Research project'} · Generated ${r.generatedAt.slice(0, 16).replace('T', ' ')} UTC by StudyKit`,
+    w.meta(r.projectName, r.generatedAt.slice(0, 16).replace('T', ' ')),
     '',
-    '## AI use statement',
+    w.statement,
     '',
     r.aiStatement,
     '',
-    '## Where the text came from',
+    w.bySource,
     '',
-    ...SENTENCE_SOURCES.filter((k) => r.bySource[k] > 0).map((k) => `- ${SENTENCE_SOURCE_LABEL[k]}: ${r.bySource[k]}`),
+    ...SENTENCE_SOURCES.filter((k) => r.bySource[k] > 0).map((k) => `- ${w.sourceLabel[k]}${w.colon}${r.bySource[k]}`),
     '',
-    '## Evidence coverage',
+    w.coverage,
     '',
-    `- ${r.coverage.backed} of ${r.coverage.sentences} paragraphs (${pct(r.coverage.backed)}) are backed by checked excerpts`,
-    ...(r.coverage.contested ? [`- ${r.coverage.contested} have evidence for and against`] : []),
-    ...(r.coverage.unbacked ? [`- ${r.coverage.unbacked} have no checked excerpt behind them`] : []),
-    ...(r.coverage.broken ? [`- ${r.coverage.broken} cite something that was later removed`] : []),
+    w.backed(r.coverage.backed, r.coverage.sentences, pct(r.coverage.backed)),
+    ...(r.coverage.contested ? [w.contested(r.coverage.contested)] : []),
+    ...(r.coverage.unbacked ? [w.unbacked(r.coverage.unbacked)] : []),
+    ...(r.coverage.broken ? [w.broken(r.coverage.broken)] : []),
     '',
-    '## Paragraph by paragraph',
+    w.paragraphs,
   ];
   let section: string | null = null;
   r.sentences.forEach((s, i) => {
     if (s.section !== section) {
       section = s.section;
-      lines.push('', `### ${s.section || 'Untitled section'}`);
+      lines.push('', `### ${s.section || w.untitledSection}`);
     }
-    const ai = s.ai ? ` · ${s.ai.model ? `${s.ai.provider} (${s.ai.model})` : s.ai.provider}${s.source === 'ai-edited' && s.aiWordsKept !== undefined ? `, ${Math.round(s.aiWordsKept * 100)}% of the AI's words kept` : ''}` : '';
-    lines.push('', `${i + 1}. ${s.text}`, '', `   *${SENTENCE_SOURCE_LABEL[s.source]}${ai}${s.pointFromAi ? ' · point first suggested by the AI' : ''} · ${BACKING_LABEL[s.backing]}*`);
+    const ai = s.ai ? ` · ${s.ai.model ? `${s.ai.provider} (${s.ai.model})` : s.ai.provider}${s.source === 'ai-edited' && s.aiWordsKept !== undefined ? w.kept(Math.round(s.aiWordsKept * 100)) : ''}` : '';
+    lines.push('', `${i + 1}. ${s.text}`, '', `   *${w.sourceLabel[s.source]}${ai}${s.pointFromAi ? w.pointFromAi : ''} · ${w.backing[s.backing]}*`);
     for (const e of s.excerpts) {
-      const rel = e.relation === 'supports' ? '' : e.relation === 'contradicts' ? ' (against)' : ' (limits)';
-      lines.push(`   - “${e.quote}”${rel} — ${cite(e.source, e.pageNumber)}${e.checked ? '' : ' — not checked'}${e.suggestedByAi ? ' — proposed by the AI, checked by the author' : ''}`);
+      const rel = e.relation === 'supports' ? '' : e.relation === 'contradicts' ? w.against : w.limits;
+      lines.push(`   - “${e.quote}”${rel} — ${cite(e.source, w, e.pageNumber)}${e.checked ? '' : w.notChecked}${e.suggestedByAi ? w.aiProposed : ''}`);
     }
   });
-  lines.push('', '---', '', `Format version ${r.formatVersion}. Sources are recorded as the work happens; a paragraph's source is set when it is first written and does not change when it is edited.`);
+  lines.push('', '---', '', w.footer(r.formatVersion));
   return lines.join('\n');
 }
 
@@ -434,7 +567,12 @@ export function reportToJson(r: ProvenanceReport): string {
 // Load
 // ---------------------------------------------------------------------------
 
-export async function loadProvenanceReport(repository: ResearchRepository, outputId: string, now: string = new Date().toISOString()): Promise<ProvenanceReport> {
+export async function loadProvenanceReport(
+  repository: ResearchRepository,
+  outputId: string,
+  now: string = new Date().toISOString(),
+  language: ReportLanguage = 'en',
+): Promise<ProvenanceReport> {
   const output = await repository.getOutput(outputId);
   if (!output) throw new Error(`loadProvenanceReport: output ${outputId} not found.`);
   const projectId = output.projectId;
@@ -471,5 +609,6 @@ export async function loadProvenanceReport(repository: ResearchRepository, outpu
     brainstorms,
     ideas,
     now,
+    language,
   });
 }

@@ -85,7 +85,7 @@ import {
 import { TaskStatusActions } from './task-detail/TaskStatusActions';
 import './researchDesign.css';
 import { BackIcon } from '../../components/ui/Icons';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 
 export interface TaskDetailProps {
   readonly projectId: string;
@@ -128,7 +128,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       setRisks(rs);
       setEvidence(es);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.load'));
+      setError(errorText(err, t('task.fail.load')));
     }
   }, [deps.repository, props.projectId, props.taskId]);
 
@@ -177,7 +177,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       });
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.complete'));
+      setError(errorText(err, t('task.fail.complete')));
     }
   };
 
@@ -195,7 +195,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       setTask(next);
       setBlockerNote('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.block'));
+      setError(errorText(err, t('task.fail.block')));
     }
   };
 
@@ -205,7 +205,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await clearTaskBlocker(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.unblock'));
+      setError(errorText(err, t('task.fail.unblock')));
     }
   };
 
@@ -214,7 +214,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await cancelTask(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.cancel'));
+      setError(errorText(err, t('task.fail.cancel')));
     }
   };
 
@@ -223,7 +223,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       const next = await reopenTask(deps.repository, task.id);
       setTask(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.reopen'));
+      setError(errorText(err, t('task.fail.reopen')));
     }
   };
 
@@ -236,7 +236,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.addDep'));
+      setError(errorText(err, t('task.fail.addDep')));
     }
   };
 
@@ -246,7 +246,7 @@ export function TaskDetail(props: TaskDetailProps): React.ReactElement {
       await removeTaskDependency(deps.repository, task.id, dependsOnTaskId);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('task.fail.removeDep'));
+      setError(errorText(err, t('task.fail.removeDep')));
     }
   };
 

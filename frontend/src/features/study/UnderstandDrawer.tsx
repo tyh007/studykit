@@ -21,7 +21,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
-import { useT } from '../../shared/i18n';
+import { useT, errorDetail } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import {
   createQuestion,
@@ -118,7 +118,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
     try {
       current = await ensureSaved();
     } catch (err) {
-      setPhase({ kind: 'failed', error: err instanceof Error ? err.message : String(err) });
+      setPhase({ kind: 'failed', error: errorDetail(err) });
       return;
     }
     const { question, attempt } = current;
@@ -229,7 +229,7 @@ export function UnderstandDrawer(props: UnderstandDrawerProps): React.ReactEleme
       {phase.kind === 'failed' && (
         <div className="v04-understand-drawer-failed" data-testid="v04-understand-failed">
           <p role="alert" className="v04-understand-drawer-error">
-            {t('understand.unreachable', { error: phase.error })}
+            {t('understand.unreachable', { error: errorDetail(phase.error) })}
           </p>
           <p className="v04-understand-drawer-status">{t('understand.preserved')}</p>
           <div className="v04-understand-drawer-actions">

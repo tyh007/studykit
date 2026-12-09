@@ -17,7 +17,7 @@ import {
   type AiSettingsApi,
   type AiTestResult,
 } from '../../application/ai/aiSettings';
-import { useT } from '../../shared/i18n';
+import { useT, errorText, errorDetail } from '../../shared/i18n';
 import './aiSettings.css';
 
 type Loaded = { readonly providers: readonly AiProviderOption[]; readonly current: AiProfile | null };
@@ -55,7 +55,7 @@ export function AiSettingsPanel(props: {
     let live = true;
     loadAiSettings(api).then(
       (next) => live && fill(next),
-      (error: unknown) => live && setLoadError(error instanceof Error ? error.message : String(error)),
+      (error: unknown) => live && setLoadError(errorText(error)),
     );
     return () => {
       live = false;
@@ -106,7 +106,7 @@ export function AiSettingsPanel(props: {
       setApiKey('');
       showTest(test);
     } catch (error) {
-      setMessage({ tone: 'error', text: t('aiSettings.saveFailed', { error: error instanceof Error ? error.message : String(error) }) });
+      setMessage({ tone: 'error', text: t('aiSettings.saveFailed', { error: errorDetail(error) }) });
     } finally {
       setBusy(false);
     }
@@ -132,7 +132,7 @@ export function AiSettingsPanel(props: {
       fill({ ...loaded, current: null });
       setMessage({ tone: 'ok', text: t('aiSettings.removed') });
     } catch (error) {
-      setMessage({ tone: 'error', text: t('aiSettings.saveFailed', { error: error instanceof Error ? error.message : String(error) }) });
+      setMessage({ tone: 'error', text: t('aiSettings.saveFailed', { error: errorDetail(error) }) });
     } finally {
       setBusy(false);
       setConfirmRemove(false);

@@ -95,6 +95,19 @@ describe('provenance report', () => {
     expect(md).toContain(`“${QUOTE}” — Walker (2004), Sleep-dependent learning, doi:10.1/x, p. 11`);
     expect(md).toContain('AI draft, edited by you · cloud (m-1)');
     expect(JSON.parse(reportToJson(report)).formatVersion).toBe(1);
+
+    // A Chinese interface: the statement and the export are in Chinese, from the same facts.
+    const zh = await loadProvenanceReport(repo, output.id, '2026-11-27T10:00:00.000Z', 'zh');
+    expect(zh.language).toBe('zh');
+    expect(zh.aiStatement).toContain('4 段中有 1 段从 AI 草稿开始（作者改过 1 段），由 cloud (m-1) 根据作者选定的摘录生成。');
+    expect(zh.aiStatement).toContain('有 1 条摘录最初由 AI 提议，作者逐条对照原文核对过。');
+    expect(zh.aiStatement).toContain('引用的 2 条摘录都由作者对照原文核对过，每条都注明了页码。');
+    const zhMd = reportToMarkdown(zh);
+    expect(zhMd).toContain('# 来源报告——Draft from your argument');
+    expect(zhMd).toContain('## AI 使用声明');
+    expect(zhMd).toContain(`“${QUOTE}” — Walker (2004)，Sleep-dependent learning，doi:10.1/x，第 11 页`);
+    expect(zhMd).toContain('AI 草稿，作者改过 · cloud (m-1)');
+    expect(zhMd).not.toMatch(/Provenance|paragraph|excerpt/);
   });
 
   it('says so when nothing came from the AI, and marks text from before sources were recorded', async () => {

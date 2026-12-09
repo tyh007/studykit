@@ -1,7 +1,7 @@
 import React from 'react';
 import type { QuickCapture } from '../../platforms/desktop';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 
 export function QuickCapturePanel(props: {
   readonly open: boolean;
@@ -24,7 +24,7 @@ export function QuickCapturePanel(props: {
       setBody('');
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     }
   };
   return (

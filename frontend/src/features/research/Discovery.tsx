@@ -32,7 +32,7 @@ import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 import { useResearchDeps } from './researchContext';
 import {
   runSearch,
@@ -175,7 +175,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
       const list = await deps.repository.listRuns({ projectId: props.projectId });
       setRuns(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('disc.failed'));
+      setError(errorText(err, t('disc.failed')));
     } finally {
       setBusy(false);
     }
@@ -206,7 +206,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
         ...(excludeReason ? { excludeReason } : {}),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('disc.verdictFailed'));
+      setError(errorText(err, t('disc.verdictFailed')));
     }
   };
 

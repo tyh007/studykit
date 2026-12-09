@@ -34,7 +34,7 @@ import { isWorkbenchEnabled } from '../../app/v04/workbenchRoutes';
 import { legacyLiteratureSource, legacyReadingListSource } from '../../application/research/legacyLiteratureSource';
 import type { LegacyLiteratureSource } from '../../application/research/importLegacyLiterature';
 import { LegacyLiteratureImport } from './LegacyLiteratureImport';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 import type { CanvasRepository } from '../../repositories/canvas';
 import type { LegacyReadingListSource } from '../../application/research/importLegacyReadingList';
 
@@ -171,7 +171,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       setProjects(all.filter((p) => isCourseProject(p) === (space === 'course')));
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err instanceof Error ? err.message : t('research.home.loadFailed'));
+      setError(errorText(err, t('research.home.loadFailed')));
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -239,7 +239,7 @@ export function ResearchHome(props: ResearchHomeProps): React.ReactElement {
       props.onOpenProject(fixed.id);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err instanceof Error ? err.message : t('research.home.createFailed'));
+      setError(errorText(err, t('research.home.createFailed')));
     } finally {
       if (mountedRef.current) setBusy(false);
     }

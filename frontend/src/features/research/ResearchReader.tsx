@@ -52,7 +52,7 @@ import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
 import { PaneSeparator, usePaneLayout, type PaneSpec } from '../../shared/layout';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 
 /** The column of the page's excerpts beside the PDF (plan §3.5). */
 export const READER_EXCERPTS_PANE: PaneSpec = { id: 'reader.excerpts', defaultWidth: 260, min: 180, max: 520, collapsible: true };
@@ -301,7 +301,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
       );
       clearSelection();
     } catch (err) {
-      setCaptureError(err instanceof Error ? err.message : t('reader.saveFailed'));
+      setCaptureError(errorText(err, t('reader.saveFailed')));
     } finally {
       setCaptureBusy(false);
     }
@@ -329,7 +329,7 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
         throw error;
       }
     }).catch((error: unknown) => {
-      setImportError(error instanceof Error ? error.message : 'Failed to import PDF.');
+      setImportError(errorText(error, t('error.pdfImport')));
     }).finally(() => setImporting(false));
   };
 
@@ -353,9 +353,9 @@ export function ResearchReader(props: ResearchReaderProps): React.ReactElement {
       if (w) setWork(w);
     } catch (err) {
       if (err instanceof LocalPdfImportError) {
-        setImportError(`${err.code}: ${err.message}`);
+        setImportError(errorText(err, t('error.pdfImport')));
       } else {
-        setImportError(err instanceof Error ? err.message : 'Failed to import PDF.');
+        setImportError(errorText(err, t('error.pdfImport')));
       }
     } finally {
       setImporting(false);
@@ -771,7 +771,7 @@ function EmptyPdfState(props: {
           data-testid="research-reader-empty-detail"
           style={{ color: 'var(--color-text-secondary, #666)', fontSize: '0.85rem' }}
         >
-          {props.error.message}
+          {errorText(props.error)}
         </p>
       ) : null}
       {syncOnly ? null : (
@@ -854,7 +854,7 @@ function EvidenceDraftDrawer(props: {
       });
       setSaved(draft);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('reader.draft.saveFailed'));
+      setError(errorText(err, t('reader.draft.saveFailed')));
     } finally {
       setBusy(false);
     }
@@ -868,7 +868,7 @@ function EvidenceDraftDrawer(props: {
       const verified = await verifyEvidence(deps.repository, { evidenceId: saved.id });
       setSaved(verified);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('reader.draft.checkFailed'));
+      setError(errorText(err, t('reader.draft.checkFailed')));
     } finally {
       setBusy(false);
     }

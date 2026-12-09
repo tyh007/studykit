@@ -17,7 +17,7 @@
 import React from 'react';
 import './writing.css';
 import { useResearchDeps } from '../research/researchContext';
-import { useI18n, useT, type MessageKey, type Translate } from '../../shared/i18n';
+import { useI18n, useT, type MessageKey, type Translate, errorDetail } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
 import { addSection, deleteStatement, renameOutput, updateStatement, attachSupport } from '../../application/output/outputUseCases';
 import { documentOutline, insertParagraph, moveNeighbour, moveParagraph, renameSection, setSectionOwner } from '../../application/output/writingUseCases';
@@ -64,7 +64,7 @@ export function DraftWriter(props: DraftWriterProps): React.ReactElement {
         await work();
         setProblem(null);
       } catch (error) {
-        setProblem(t('writing.failed', { message: error instanceof Error ? error.message.replace(/^\w+: /, '') : String(error) }));
+        setProblem(t('writing.failed', { message: errorDetail(error) }));
       }
     },
     [t],
@@ -802,7 +802,7 @@ function ExportBar({ doc }: { doc: WritingDocument }): React.ReactElement {
     try {
       setNote(await work());
     } catch (error) {
-      setNote(t('writing.export.failed', { message: error instanceof Error ? error.message : String(error) }));
+      setNote(t('writing.export.failed', { message: errorDetail(error) }));
     } finally {
       setBusy(false);
     }

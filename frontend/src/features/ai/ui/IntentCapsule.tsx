@@ -107,7 +107,7 @@ import type { Capability } from '../../../application/dataApi';
 import type { AppLocation } from '../../../domain/workspace';
 import './intent-capsule.css';
 import { PinIcon } from '../../../components/ui/Icons';
-import { useT, type MessageKey, type Translate } from '../../../shared/i18n';
+import { useT, type MessageKey, type Translate, errorText, activeT } from '../../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Static metadata
@@ -303,7 +303,7 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
       assistantSession.setDraft(out.draft);
     } catch (err) {
       assistantSession.setError(
-        err instanceof Error ? err.message : 'Action failed',
+        errorText(err, activeT()('error.action')),
       );
     } finally {
       setPending(null);
@@ -357,7 +357,7 @@ export function IntentCapsule(props: IntentCapsuleProps): React.ReactElement | n
       closeCapsule();
     } catch (err) {
       assistantSession.setError(
-        err instanceof Error ? err.message : 'Accept failed',
+        errorText(err, activeT()('error.accept')),
       );
     }
   };
@@ -993,7 +993,7 @@ function TaskSuggestionsBody(props: TaskSuggestionsBodyProps): React.ReactElemen
       setTitleToId(nextMap);
     } catch (err) {
       assistantSession.setError(
-        err instanceof Error ? err.message : tr('capsule.acceptFailed'),
+        errorText(err, tr('capsule.acceptFailed')),
       );
     }
   };

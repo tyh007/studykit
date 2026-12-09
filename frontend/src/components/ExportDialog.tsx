@@ -4,7 +4,7 @@ import { exportsApi } from '../application/dataApi';
 import { useCapability } from '../app/v04/CapabilityNotice';
 import type { Lecture, Module, NoteBlock } from '../types';
 import { WarningIcon } from './ui/Icons';
-import { useT } from '../shared/i18n';
+import { useT, errorDetail } from '../shared/i18n';
 
 const EXPIRY_DAYS = 30;
 
@@ -138,7 +138,7 @@ export default function ExportDialog({ lecture, module, onClose }: ExportDialogP
           setResult({ message: t('export.pdfPrint') });
         }
       } catch {
-        setResult({ message: t('export.failed', { error: err.message }), isError: true });
+        setResult({ message: t('export.failed', { error: errorDetail(err) }), isError: true });
       }
       setExporting(false);
     }

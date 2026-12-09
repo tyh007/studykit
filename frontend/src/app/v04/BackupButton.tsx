@@ -6,7 +6,7 @@
 
 import React from 'react';
 import type { BackupSummary } from '../../platforms/desktop';
-import { useT } from '../../shared/i18n';
+import { useT, errorDetail } from '../../shared/i18n';
 
 type BackupState =
   | { readonly kind: 'idle' }
@@ -38,7 +38,7 @@ export function BackupButton(props: { readonly createBackup: () => Promise<Backu
       setState(summary ? { kind: 'done', path: summary.path } : { kind: 'failed', message: null });
     } catch (error) {
       if (!mounted.current) return;
-      setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
+      setState({ kind: 'failed', message: errorDetail(error) });
     }
   };
 

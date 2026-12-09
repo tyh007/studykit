@@ -11,7 +11,7 @@ import { useResearchDeps } from './researchContext';
 import { loadProvenanceReport, reportToJson, reportToMarkdown, type ProvenanceReport } from '../../application/research/provenanceReport';
 import { SENTENCE_SOURCES } from '../../domain/provenance';
 import { Button } from '../../shared/ui/Button';
-import { useT } from '../../shared/i18n';
+import { useI18n, errorText } from '../../shared/i18n';
 
 export interface ProvenanceReportViewProps {
   readonly outputId: string;
@@ -37,7 +37,9 @@ function download(name: string, content: string, type: string): void {
 const fileBase = (title: string): string => `${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'writing'}-provenance`;
 
 export function ProvenanceReportView(props: ProvenanceReportViewProps): React.ReactElement {
-  const t = useT();
+  const { t, locale } = useI18n();
+  // The statement and the export are written in the interface language.
+  const language = locale.startsWith('zh') ? 'zh' : 'en';
   const { repository } = useResearchDeps();
   const [report, setReport] = React.useState<ProvenanceReport | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -46,9 +48,9 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
   React.useEffect(() => {
     let cancelled = false;
     const refresh = (): void => {
-      void loadProvenanceReport(repository, props.outputId)
+      void loadProvenanceReport(repository, props.outputId, undefined, language)
         .then((r) => !cancelled && setReport(r))
-        .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message.replace(/^\w+: /, '') : t('prov.failed')));
+        .catch((e: unknown) => !cancelled && setError(errorText(e, t('prov.failed'))));
     };
     refresh();
     const off = repository.subscribe(refresh);
@@ -56,7 +58,7 @@ export function ProvenanceReportView(props: ProvenanceReportViewProps): React.Re
       cancelled = true;
       off();
     };
-  }, [repository, props.outputId]);
+  }, [repository, props.outputId, language]);
 
   if (error) return <p className="provenance-muted" role="alert">{error}</p>;
   if (!report) return <p className="provenance-muted">{t('prov.building')}</p>;

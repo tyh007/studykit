@@ -34,7 +34,7 @@ import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Surface } from '../../shared/ui/Surface';
 import { Pill } from '../../shared/ui/Pill';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 import { useStudyDeps } from './studyContext';
 import { getDataApi, sourceDocumentsApi, useSupports } from '../../application/dataApi';
 import type { Module, Lecture } from '../../types';
@@ -82,7 +82,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       const qs = await deps.repository.listQuestions({ containerId: props.courseId });
       setQuestions(qs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('course.loadFailed'));
+      setError(errorText(err, t('course.loadFailed')));
     } finally {
       setLoading(false);
     }
@@ -127,7 +127,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       props.onOpenLecture({ courseId: props.courseId, lectureId: lecture.id });
       return { id: lecture.id, title: lecture.title };
     } catch (err) {
-      setStartError(err instanceof Error ? err.message : t('course.createFailed'));
+      setStartError(errorText(err, t('course.createFailed')));
       return null;
     } finally {
       setCreatingLecture(false);
@@ -156,7 +156,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
         await reload();
         props.onOpenLecture({ courseId: props.courseId, lectureId: result.lecture.id });
       } catch (err) {
-        setStartError(err instanceof Error ? err.message : t('course.importPdfFailed'));
+        setStartError(errorText(err, t('course.importPdfFailed')));
       } finally {
         setCreatingLecture(false);
       }
@@ -185,7 +185,7 @@ export function CourseHome(props: CourseHomeProps): React.ReactElement {
       props.onOpenLecture({ courseId: props.courseId, lectureId: lecture.id });
     } catch (err) {
       await reload();
-      setStartError(err instanceof Error ? err.message : t('course.importFailed'));
+      setStartError(errorText(err, t('course.importFailed')));
     } finally {
       setCreatingLecture(false);
     }

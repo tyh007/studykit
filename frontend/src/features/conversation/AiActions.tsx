@@ -15,7 +15,7 @@ import type { BoardHistory } from '../../application/board/boardHistory';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import type { CanvasObjectRef } from '../../domain/canvas';
 import type { AiSuggestion, ConversationMessage, DraftOutcome } from '../../domain/conversation';
-import { useT, type MessageKey } from '../../shared/i18n';
+import { useT, type MessageKey, errorText } from '../../shared/i18n';
 
 export function AiActionsLine(props: {
   readonly message: ConversationMessage;
@@ -93,7 +93,7 @@ export function AiActionsLine(props: {
               void history!
                 .undoStep(stepId!, props.deps)
                 .then((r) => setDone(r && r.skipped > 0 ? t('board.undo.skipped', { count: r.skipped }) : t('board.undo.done')))
-                .catch((e: unknown) => props.onError(e instanceof Error ? e.message : String(e)));
+                .catch((e: unknown) => props.onError(errorText(e)));
             }}
             data-testid="conversation-ai-undo"
           >

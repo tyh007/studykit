@@ -27,7 +27,7 @@ import React from 'react';
 import { Button } from '../../shared/ui/Button';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
-import { useT } from '../../shared/i18n';
+import { useT, errorText, errorDetail } from '../../shared/i18n';
 import { useResearchDeps } from './researchContext';
 import {
   acceptClaimDraft,
@@ -162,7 +162,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
     try {
       await verifyEvidence(deps.repository, { evidenceId: e.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ev.fail.verify'));
+      setError(errorText(err, t('ev.fail.verify')));
     } finally {
       setBusy(false);
     }
@@ -174,7 +174,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
     try {
       await rejectEvidence(deps.repository, { evidenceId: e.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ev.fail.reject'));
+      setError(errorText(err, t('ev.fail.reject')));
     } finally {
       setBusy(false);
     }
@@ -233,7 +233,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       // AI accept path uses.
       void reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ev.fail.claim'));
+      setError(errorText(err, t('ev.fail.claim')));
     } finally {
       setBusy(false);
     }
@@ -274,7 +274,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
     } catch (err) {
       setAiFailure({
         reason: 'unknown',
-        message: err instanceof Error ? err.message : 'AI claim suggestion failed.',
+        message: errorDetail(err),
         prompt: '',
       });
     } finally {
@@ -316,7 +316,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
       setAiContext('');
       void reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('ev.fail.accept'));
+      setError(errorText(err, t('ev.fail.accept')));
     } finally {
       setAiBusy(false);
     }
@@ -620,7 +620,7 @@ export function EvidenceWorkspace(props: EvidenceWorkspaceProps): React.ReactEle
               fontSize: '0.85rem',
             }}
           >
-            <p style={{ margin: 0 }}>{t('ev.ai.failed', { message: aiFailure.message })}</p>
+            <p style={{ margin: 0 }}>{t('ev.ai.failed', { message: errorDetail(aiFailure.message) })}</p>
             <p style={{ margin: '0.25rem 0 0 0', color: 'var(--color-text-secondary, #666)' }}>
               {t('ev.ai.kept')}
             </p>

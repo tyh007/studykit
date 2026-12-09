@@ -18,7 +18,7 @@ import { useBoardState } from '../../features/board/useBoardState';
 import { BoardStatus } from '../../features/board/BoardStatus';
 import { boardTarget } from '../../features/board/boardBridge';
 import { useResearchDeps } from '../../features/research/researchContext';
-import { useI18n } from '../../shared/i18n';
+import { useI18n, errorText } from '../../shared/i18n';
 import { useBoardResearchContent } from './boardResearchContent';
 import { useCardDescribe } from './cardDescribe';
 
@@ -113,7 +113,7 @@ export default function BoardStatusWiring(props: { readonly deps: BoardDeps; rea
       setReading(next);
       keep(readingKey(props.container), next);
     } catch (error) {
-      setFailed(error instanceof Error ? error.message : String(error));
+      setFailed(errorText(error));
     } finally {
       setBusy(false);
     }

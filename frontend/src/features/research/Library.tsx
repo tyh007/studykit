@@ -31,7 +31,7 @@ import { useSupports, zoteroApi } from '../../application/dataApi';
 import { importAcquiredPdf, importLocalPdf, LocalPdfImportError } from '../../application/research/importLocalPdf';
 import { importFromZotero } from '../../application/research/importFromZotero';
 import type { ResearchProject, Work, WorkAsset } from '../../domain/research';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 import { workTypeLabelKey } from './workTypeLabel';
 
 // Loaded on first "Edit details": the library list itself never needs it.
@@ -89,7 +89,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       setWorks(all);
     } catch (err) {
       if (token !== inflightRef.current) return;
-      setError(err instanceof Error ? err.message : t('lib.loadFailed'));
+      setError(errorText(err, t('lib.loadFailed')));
     } finally {
       if (token === inflightRef.current) setLoading(false);
     }
@@ -136,7 +136,7 @@ export function Library(props: LibraryProps): React.ReactElement {
         throw error;
       }
     }).catch((error: unknown) => {
-      setImportError(error instanceof Error ? error.message : 'Failed to import PDF.');
+      setImportError(errorText(error, t('error.pdfImport')));
     }).finally(() => setImporting(false));
   };
 
@@ -150,9 +150,9 @@ export function Library(props: LibraryProps): React.ReactElement {
       });
     } catch (err) {
       if (err instanceof LocalPdfImportError) {
-        setImportError(`${err.code}: ${err.message}`);
+        setImportError(errorText(err, t('error.pdfImport')));
       } else {
-        setImportError(err instanceof Error ? err.message : 'Failed to import PDF.');
+        setImportError(errorText(err, t('error.pdfImport')));
       }
     } finally {
       setImporting(false);
@@ -179,7 +179,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       );
     } catch (err) {
       setZoteroCollectionsError(
-        err instanceof Error ? err.message : t('lib.zoteroUnavailable'),
+        errorText(err, t('lib.zoteroUnavailable')),
       );
     } finally {
       setZoteroBusy(false);
@@ -197,7 +197,7 @@ export function Library(props: LibraryProps): React.ReactElement {
       });
       setZoteroOpen(false);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Zotero import failed.');
+      setImportError(errorText(err, t('error.zoteroImport')));
     } finally {
       setZoteroBusy(false);
     }

@@ -14,6 +14,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { BASE_LOCALE, resolveLocale, type LanguagePreference, type Locale } from './types';
 import { getTranslator, isLocaleLoaded, loadLocale, type Formatters, type Translate } from './translate';
+import { setActiveLocale } from './errorText';
 import type { LanguageStorage, SystemLanguageSource } from './adapters';
 import { enGB, type MessageKey } from './messages/en-GB';
 
@@ -113,6 +114,7 @@ export function I18nProvider({ adapters, children }: I18nProviderProps): React.R
 
   const value = useMemo<I18nContextValue>(() => {
     const { t, format } = getTranslator(locale);
+    setActiveLocale(locale);
     const loadingLocale = wanted === locale ? null : wanted;
     return { preference, locale, loadingLocale, systemLocale, preferenceChangedAt, setPreference, t, format };
   }, [preference, locale, wanted, systemLocale, preferenceChangedAt, setPreference]);

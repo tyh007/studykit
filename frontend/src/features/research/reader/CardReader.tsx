@@ -22,7 +22,7 @@ import { captureExcerpt } from '../../../application/research/researchUseCases';
 import { importAcquiredPdf, importLocalPdf } from '../../../application/research/importLocalPdf';
 import { resolveWorkReaderSource, type WorkReaderSourceResult } from '../../../application/research/workReaderSource';
 import type { Work } from '../../../domain/research';
-import { useT } from '../../../shared/i18n';
+import { useT, errorDetail } from '../../../shared/i18n';
 import { Icon } from '../../../components/ui/Icons';
 import './card-reader.css';
 
@@ -147,7 +147,7 @@ export default function CardReader(props: CardReaderProps): React.ReactElement {
       setSelected(null);
       window.getSelection?.()?.removeAllRanges();
     } catch (error) {
-      setMessage({ kind: 'error', text: t('cardReader.saveFailed', { message: error instanceof Error ? error.message : String(error) }) });
+      setMessage({ kind: 'error', text: t('cardReader.saveFailed', { message: errorDetail(error) }) });
     } finally {
       setBusy(false);
     }
@@ -173,7 +173,7 @@ export default function CardReader(props: CardReaderProps): React.ReactElement {
           throw error;
         }
       })
-      .catch((error: unknown) => setMessage({ kind: 'error', text: t('cardReader.importFailed', { message: error instanceof Error ? error.message : String(error) }) }))
+      .catch((error: unknown) => setMessage({ kind: 'error', text: t('cardReader.importFailed', { message: errorDetail(error) }) }))
       .finally(() => setImporting(false));
   };
 
@@ -183,7 +183,7 @@ export default function CardReader(props: CardReaderProps): React.ReactElement {
     try {
       await importLocalPdf(deps.repository, { projectId: props.projectId, file, existingWorkId: work.id });
     } catch (error) {
-      setMessage({ kind: 'error', text: t('cardReader.importFailed', { message: error instanceof Error ? error.message : String(error) }) });
+      setMessage({ kind: 'error', text: t('cardReader.importFailed', { message: errorDetail(error) }) });
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = '';

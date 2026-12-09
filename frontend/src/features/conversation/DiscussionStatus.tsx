@@ -22,7 +22,7 @@ import { roleCan } from '../../application/sync/registry';
 import type { CanvasObjectRef } from '../../domain/canvas';
 import type { EntityContainer } from '../../domain/entityMeta';
 import type { BoardState } from '../../repositories/board';
-import { useT } from '../../shared/i18n';
+import { useT, errorDetail } from '../../shared/i18n';
 import type { ProviderRouter } from '../ai/kernel/providerRouter';
 import { readJudgeSwitch, useStatusJudgement, writeJudgeSwitch } from './useStatusJudgement';
 import { discussionStatus, type Clash, type OpenDisagreement, type SeemsSettled, type StatusRow, type TodoRow } from './status';
@@ -98,7 +98,7 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
   };
   const run = (work: () => Promise<unknown>): void => {
     setProblem(null);
-    work().catch((e: unknown) => setProblem(t('conversation.actionFailed', { message: e instanceof Error ? e.message : String(e) })));
+    work().catch((e: unknown) => setProblem(t('conversation.actionFailed', { message: errorDetail(e) })));
   };
   const inbox = { inbox: 'decision' as const, name: t('conversation.inbox') };
   const me = deps.actor.userId;

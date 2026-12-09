@@ -30,7 +30,7 @@ import { ThemeSwitcher } from '../ThemeSwitcher';
 import { LanguageSwitcher } from '../LanguageSwitcher';
 import { AiSettingsButton } from './AiSettingsButton';
 import { createDesktopAiSettingsApi } from '../../platforms/desktop/desktopCloudAi';
-import { useT } from '../../shared/i18n';
+import { useT, errorText } from '../../shared/i18n';
 import { LogoMarkWithWordmark } from '../../components/ui/Logo';
 import { ModeSwitch } from './ModeSwitch';
 import { workspaceFlavour, useWorkspaceFlavour } from '../../application/workspaceFlavour';
@@ -238,7 +238,7 @@ function WorkspaceEntryAuthForm(props: V04EntryProps): React.ReactElement {
         await register(email, password, displayName || undefined);
       }
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
