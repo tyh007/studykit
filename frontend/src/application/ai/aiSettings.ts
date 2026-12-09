@@ -99,6 +99,21 @@ export function checkAiSettings(input: AiSettingsInput, current: AiProfile | nul
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Telling the open screens that the setting changed (they checked once, on opening)
+// ---------------------------------------------------------------------------
+
+const changeListeners = new Set<() => void>();
+
+export function subscribeAiSettings(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
+
+function changed(): void {
+  for (const listener of changeListeners) listener();
+}
+
 /** Save the setting, put it in use, and test it with a short real reply. */
 export async function saveAiSettings(
   api: AiSettingsApi,
@@ -116,6 +131,7 @@ export async function saveAiSettings(
   const saved = current ? await api.updateProfile(current.id, data) : await api.createProfile(data);
   const profile = toProfile(saved.profile);
   await api.updateTaskDefaults({ chatProfileId: profile.id, summaryProfileId: profile.id });
+  changed();
   if (!data.model) {
     try {
       const { models } = await api.profileModels(profile.id);
@@ -135,4 +151,5 @@ export async function saveAiSettings(
 
 export async function removeAiSettings(api: AiSettingsApi, current: AiProfile): Promise<void> {
   await api.deleteProfile(current.id);
+  changed();
 }

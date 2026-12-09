@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkAiSettings, loadAiSettings, modelFor, saveAiSettings, type AiProfile, type AiSettingsApi } from './aiSettings';
+import { checkAiSettings, loadAiSettings, modelFor, removeAiSettings, saveAiSettings, subscribeAiSettings, type AiProfile, type AiSettingsApi } from './aiSettings';
 
 function fakeApi(overrides: Partial<AiSettingsApi> = {}) {
   const api = {
@@ -77,5 +77,18 @@ describe('AI settings', () => {
     const bad = fakeApi({ profileModels: vi.fn(async () => { throw new Error('invalid key'); }) });
     const r2 = await saveAiSettings(bad, null, { provider: 'deepseek', model: '', apiKey: 'sk-x' }, 'DeepSeek');
     expect(r2.test).toEqual({ ok: false, error: 'invalid key', models: [] });
+  });
+});
+
+describe('screens already open hear about a new AI setting', () => {
+  it('saving and removing tell them, so they check again', async () => {
+    const heard = vi.fn();
+    const off = subscribeAiSettings(heard);
+    await saveAiSettings(fakeApi(), null, { provider: 'deepseek', model: 'deepseek-flash', apiKey: 'sk-1' }, 'DeepSeek');
+    await removeAiSettings(fakeApi(), current);
+    expect(heard).toHaveBeenCalledTimes(2);
+    off();
+    await removeAiSettings(fakeApi(), current);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 });

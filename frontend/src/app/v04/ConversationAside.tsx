@@ -18,6 +18,7 @@ import { ConversationPanel, type AiAvailability, type CardDescription } from '..
 import { useBoardState } from '../../features/board/useBoardState';
 import { useResearchDeps } from '../../features/research/researchContext';
 import { readSourcePages } from '../../application/research/sourceText';
+import { subscribeAiSettings } from '../../application/ai/aiSettings';
 import { useCurrentUserId } from '../../lib/auth';
 import { useT } from '../../shared/i18n';
 import { useBoardResearchContent } from './boardResearchContent';
@@ -54,6 +55,9 @@ export interface ConversationAsideProps {
 function useAiAvailability(): { router: ReturnType<typeof useResearchDeps>['providerRouter']; ai: AiAvailability } {
   const { providerRouter } = useResearchDeps();
   const [ai, setAi] = React.useState<AiAvailability>(providerRouter ? 'checking' : 'off');
+  // Checked on opening, and again when the AI setting is saved or removed.
+  const [checks, setChecks] = React.useState(0);
+  React.useEffect(() => subscribeAiSettings(() => setChecks((n) => n + 1)), []);
   React.useEffect(() => {
     let live = true;
     if (!providerRouter) {
@@ -67,7 +71,7 @@ function useAiAvailability(): { router: ReturnType<typeof useResearchDeps>['prov
     return () => {
       live = false;
     };
-  }, [providerRouter]);
+  }, [providerRouter, checks]);
   return { router: providerRouter, ai };
 }
 

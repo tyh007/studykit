@@ -5,6 +5,7 @@
  * shows it in the box on the board. Off on this device: no calls at all.
  */
 
+import { subscribeAiSettings } from '../../application/ai/aiSettings';
 import React from 'react';
 import type { CanvasObjectRef } from '../../domain/canvas';
 import type { EntityContainer } from '../../domain/entityMeta';
@@ -79,6 +80,9 @@ export default function BoardStatusWiring(props: { readonly deps: BoardDeps; rea
   const describe = useCardDescribe(state, content);
   const { providerRouter: router } = useResearchDeps();
   const [ai, setAi] = React.useState(false);
+  // Checked again when the AI setting is saved or removed.
+  const [checks, setChecks] = React.useState(0);
+  React.useEffect(() => subscribeAiSettings(() => setChecks((n) => n + 1)), []);
   React.useEffect(() => {
     let live = true;
     if (!router) return;
@@ -89,7 +93,7 @@ export default function BoardStatusWiring(props: { readonly deps: BoardDeps; rea
     return () => {
       live = false;
     };
-  }, [router]);
+  }, [router, checks]);
 
   const [on, setOn] = React.useState(() => load<string | null>(offKey(me), null) !== 'off');
   const [reading, setReading] = React.useState<BoardStatusReading | null>(() => load(readingKey(props.container), null));
