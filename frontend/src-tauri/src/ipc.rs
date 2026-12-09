@@ -630,6 +630,15 @@ pub async fn local_ai_chat_v1(
     crate::local_ai::chat(&model, &messages)
 }
 
+#[tauri::command]
+pub async fn local_ai_tools_v1(
+    model: String,
+    messages: Vec<crate::ai_tools::ToolMessage>,
+    tools: Vec<crate::ai_tools::ToolSpec>,
+) -> Result<crate::ai_tools::ToolReply, workspace::WorkspaceError> {
+    crate::local_ai::chat_tools(&model, &messages, &tools)
+}
+
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------

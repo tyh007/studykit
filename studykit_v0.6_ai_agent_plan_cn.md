@@ -78,7 +78,7 @@ AI 只在被叫到时动手（@AI、`/` 技能、在对话里说要做什么）�
 1. 学习模式 S0（已完成）；
 2. AI 动手第一块：统一白板动作入口（S2 的新操作一开始就走它，不返工）；**2026-12-08 完成**：`application/board/boardHistory.ts`、`boardCommands.ts`；“建议”标记留给两档规则；
 3. 学习模式 S1 → S2 → S3 → S4（做完学生就能用新界面试用）。**记忆 P0**（回答如实标注用到了哪些记忆、草稿出处补上用户原话、“这次不用记忆”、修个人记忆在多人项目里可能被组员看到的问题）不依赖顺序，1–2 天，可以插在 S1 之前或之间；**2026-12-08 完成**；
-4. AI 动手其余部分：工具调用与两档规则（按第 2 节修改后的记忆规则；**2026-12-08 完成**：`application/conversation/aiTask.ts`；“建议”先在对话里确认，没画到白板上；回放、改动高亮、AI 建观点、读原文、桌面版和本机模型的工具调用留到后面）→ **记忆 P1 结构与检索**（约 1 周；**2026-12-08 完成**）→ 白板现状（**2026-12-08 完成**：`application/board/boardStatus.ts`）+ **记忆 P2 自动整理**（约 2 周；记忆 P2 **2026-12-08 完成**：`application/memory/consolidate.ts`、`feedbackGate.ts`）→ MCP（**2026-12-09 完成**：`application/research/mcp/boardAgentTools.ts`；外部 agent 用同一套白板工具和两档规则，加了读对话）；
+4. AI 动手其余部分：工具调用与两档规则（按第 2 节修改后的记忆规则；**2026-12-08 完成**：`application/conversation/aiTask.ts`；“建议”先在对话里确认，没画到白板上；回放、改动高亮、AI 建观点、读原文、桌面版和本机模型的工具调用 **2026-12-09 完成**）→ **记忆 P1 结构与检索**（约 1 周；**2026-12-08 完成**）→ 白板现状（**2026-12-08 完成**：`application/board/boardStatus.ts`）+ **记忆 P2 自动整理**（约 2 周；记忆 P2 **2026-12-08 完成**：`application/memory/consolidate.ts`、`feedbackGate.ts`）→ MCP（**2026-12-09 完成**：`application/research/mcp/boardAgentTools.ts`；外部 agent 用同一套白板工具和两档规则，加了读对话）；
 5. **记忆 P3 技能自动演化**（1–2 周；**2026-12-09 完成**：`application/memory/skillEvolution.ts`）→ 学习模式 S5（技能和记忆；课程和项目用同一个 AI，这几步做完这边直接就有；**2026-12-09 完成**，含 D1 回答方式和 D2 老师设课程默认）。
 
 记忆 P0–P3 的内容和要改的文件见 `reports/StudyKit 记忆与技能系统调研.md` 第六节。整体比原计划多约 4–5 周。“撤销这次整理”和“撤销 AI 这一整次”思路相同，做 P2 时先看能否复用 `boardHistory`。

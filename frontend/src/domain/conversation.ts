@@ -173,7 +173,19 @@ export interface AiActions {
   readonly usage?: { readonly input: number; readonly output: number };
   /** Stopped by the person before it finished. */
   readonly stopped?: boolean;
+  /** Each tool call that changed the board, in order, to replay it (plan §4). */
+  readonly steps?: readonly AiStep[];
 }
+
+/** One step of an AI task: the tool it used and the cards it touched. */
+export interface AiStep {
+  readonly tool: string;
+  readonly refs: readonly CanvasObjectRef[];
+}
+
+/** At most this many steps are kept for a replay, each with at most this many cards. */
+export const MAX_STEPS = 40;
+export const MAX_STEP_REFS = 20;
 
 export interface AiAnswer {
   /** The member's message this answers. */
@@ -193,6 +205,11 @@ export interface AiAnswer {
   readonly actions?: AiActions;
   /** "Think first, then look": recorded honestly, never blocked. */
   readonly skippedOwnThinking?: boolean;
+  /**
+   * v0.6: the AI was asked to act on the board but this model or path
+   * could not take tools, so it answered with draft cards instead.
+   */
+  readonly withoutTools?: boolean;
   /**
    * v0.6 MCP: an outside AI agent (by the name it gave) acted for the
    * person on this device. Such a message answers no message (`answers`
@@ -563,6 +580,16 @@ function actionsProblems(v: unknown): string[] {
     if (!Number.isFinite(u.input) || !Number.isFinite(u.output)) problems.push('ai.actions.usage must count tokens');
   }
   if (x.stopped !== undefined && typeof x.stopped !== 'boolean') problems.push('ai.actions.stopped must be true or false');
+  if (x.steps !== undefined) {
+    const ok =
+      Array.isArray(x.steps) &&
+      x.steps.length <= MAX_STEPS &&
+      x.steps.every((st) => {
+        const y = (st ?? {}) as Record<string, unknown>;
+        return isStr(y.tool) && Array.isArray(y.refs) && y.refs.length <= MAX_STEP_REFS && y.refs.every(isCanvasObjectRef);
+      });
+    if (!ok) problems.push('ai.actions.steps must be tools with cards');
+  }
   return problems;
 }
 
@@ -619,6 +646,7 @@ export const CONVERSATION_VALIDATORS: Validators = {
       const a = v.ai as Record<string, unknown>;
       const fromAgent = typeof a.agent === 'string' && a.agent.trim().length > 0 && a.agent.length <= 60;
       if (a.agent !== undefined && !fromAgent) problems.push('ai.agent must be a short name');
+      if (a.withoutTools !== undefined && typeof a.withoutTools !== 'boolean') problems.push('ai.withoutTools must be true or false');
       if (!isStr(a.answers) && !(fromAgent && a.answers === '')) problems.push('ai.answers must name the message it answers');
       if (!Array.isArray(a.context)) problems.push('ai.context must be a list');
       if (a.skillId !== null && !isStr(a.skillId)) problems.push('ai.skillId must be an id or null');

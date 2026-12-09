@@ -65,6 +65,18 @@ describe('ProviderRouter', () => {
     expect(res.provider).toBe('cloud');
   });
 
+  it('supportsTools(): the server when signed in; in a local workspace, what the local AI says', () => {
+    const chat = async () => ({ content: 'x', provider: 'cloud' as const });
+    expect(buildProviderRouter({ flavourProbe: () => 'sync', capabilityProbe: () => true, chat, chatTools: true }).supportsTools!()).toBe(true);
+    expect(buildProviderRouter({ flavourProbe: () => 'local', capabilityProbe: () => true, chat }).supportsTools!()).toBe(false);
+    let takes = true;
+    const local = { probe: () => ({ aiAvailable: true, providerName: 'ollama' as const }), chat, supportsTools: () => takes };
+    const r = buildProviderRouter({ flavourProbe: () => 'local', capabilityProbe: () => true, chat, chatTools: true, localAi: local });
+    expect(r.supportsTools!()).toBe(true);
+    takes = false;
+    expect(r.supportsTools!()).toBe(false);
+  });
+
   it('normaliseProviderError maps Error to a stable pair', () => {
     const e = new Error('boom');
     expect(normaliseProviderError(e)).toEqual({ message: 'boom', kind: 'Error' });

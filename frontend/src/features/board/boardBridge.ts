@@ -17,6 +17,11 @@ import type { CanvasObjectRef } from '../../domain/canvas';
 export interface BoardTarget {
   /** Bring the card into view and select it. Returns false when it is not on the board. */
   show(ref: CanvasObjectRef): boolean;
+  /**
+   * Light cards up for a moment (what the AI just changed), with an
+   * optional line saying what this is. Returns false when none is on the board.
+   */
+  highlight(refs: readonly CanvasObjectRef[], caption?: string | null): boolean;
   /** Show the card, placing it in view first if it is not on the board yet. */
   bring(ref: CanvasObjectRef): void;
   /** Cards currently in view, top-most first. */

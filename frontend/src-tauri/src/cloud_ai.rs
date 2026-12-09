@@ -14,6 +14,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+use crate::ai_tools::{self, ToolMessage, ToolReply, ToolSpec};
 use crate::local_ai::{LocalAiChatResponse, LocalAiMessage};
 use crate::workspace::WorkspaceError;
 
@@ -334,6 +335,27 @@ pub fn chat_call(target: &Target, messages: &[LocalAiMessage], max_tokens: u32) 
     }
 }
 
+/// v0.6: a turn with tools (AI agent plan §7), in each protocol's shape.
+pub fn tool_call(target: &Target, messages: &[ToolMessage], tools: &[ToolSpec], max_tokens: u32) -> Call {
+    match target.protocol {
+        Protocol::OpenAi => Call {
+            url: format!("{}/chat/completions", target.base_url),
+            headers: auth_headers(target),
+            body: Some(ai_tools::openai_body(&target.model, messages, tools, max_tokens)),
+        },
+        Protocol::Anthropic => Call {
+            url: format!("{}/messages", target.base_url),
+            headers: auth_headers(target),
+            body: Some(ai_tools::anthropic_body(&target.model, messages, tools, max_tokens)),
+        },
+        Protocol::Gemini => Call {
+            url: format!("{}/models/{}:generateContent?key={}", target.base_url, enc(&target.model), enc(&target.key)),
+            headers: auth_headers(target),
+            body: Some(ai_tools::gemini_body(messages, tools, max_tokens)),
+        },
+    }
+}
+
 pub fn read_reply(protocol: Protocol, data: &serde_json::Value) -> Option<String> {
     match protocol {
         Protocol::OpenAi => data
@@ -500,6 +522,27 @@ pub async fn cloud_ai_chat_v1(
     let (settings, target) = target(&app)?;
     let content = reply(&target, &messages, 4096).await?;
     Ok(LocalAiChatResponse { content, model: settings.model, provider: "cloud".to_string() })
+}
+
+/// v0.6: one turn with tools; the board's tools run in the WebView.
+#[tauri::command]
+pub async fn cloud_ai_tools_v1(
+    app: tauri::AppHandle,
+    messages: Vec<ToolMessage>,
+    tools: Vec<ToolSpec>,
+) -> Result<ToolReply, WorkspaceError> {
+    ai_tools::validate(&messages, &tools)?;
+    let (settings, target) = target(&app)?;
+    if target.model.is_empty() {
+        return Err(WorkspaceError::validation_failed("choose a model first"));
+    }
+    let data = send(tool_call(&target, &messages, &tools, 4096), Duration::from_secs(120)).await?;
+    let (content, tool_calls, usage, reasoning) = match target.protocol {
+        Protocol::OpenAi => ai_tools::read_openai(&data),
+        Protocol::Anthropic => ai_tools::read_anthropic(&data),
+        Protocol::Gemini => ai_tools::read_gemini(&data),
+    };
+    Ok(ToolReply { content, tool_calls, usage, reasoning, model: settings.model, provider: "cloud".to_string() })
 }
 
 #[cfg(test)]

@@ -21,7 +21,8 @@ export function AiActionsLine(props: {
   readonly message: ConversationMessage;
   readonly history: BoardHistory | null;
   readonly deps: BoardDeps;
-  readonly onShow: (ref: CanvasObjectRef) => void;
+  /** Light cards up on the board, with a line saying which step this is. */
+  readonly onShow: (refs: readonly CanvasObjectRef[], caption?: string) => void;
   readonly onError: (message: string) => void;
 }): React.ReactElement | null {
   const t = useT();
@@ -30,7 +31,24 @@ export function AiActionsLine(props: {
   const stepId = actions?.stepId ?? null;
   const [, rerender] = React.useState(0);
   const [done, setDone] = React.useState<string | null>(null);
+  /** The replay step being shown, or null. */
+  const [replaying, setReplaying] = React.useState<number | null>(null);
   React.useEffect(() => history?.subscribe(() => rerender((n) => n + 1)), [history]);
+  const steps = actions?.steps ?? [];
+  const onShow = props.onShow;
+  React.useEffect(() => {
+    if (replaying === null) return;
+    const step = steps[replaying];
+    if (!step) {
+      setReplaying(null);
+      return;
+    }
+    const what = t(TOOL_LABEL[step.tool] ?? 'conversation.ai.step.other');
+    onShow(step.refs, t('conversation.ai.replayStep', { n: replaying + 1, total: steps.length, what }));
+    const timer = window.setTimeout(() => setReplaying((n) => (n === null ? null : n + 1)), REPLAY_STEP_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replaying]);
   if (!actions) return null;
   const parts = [
     actions.made ? t('conversation.ai.made', { count: actions.made }) : '',
@@ -51,8 +69,19 @@ export function AiActionsLine(props: {
       <p className="conversation-ai-actions__meta">
         {tokens > 0 && <span data-testid="conversation-ai-usage">{t('conversation.ai.usage', { tokens, calls: actions.rounds })}</span>}
         {actions.refs.length > 0 && !done && (
-          <button type="button" className="conversation-link" onClick={() => props.onShow(actions.refs[0]!)} data-testid="conversation-ai-show">
+          <button type="button" className="conversation-link" onClick={() => props.onShow(actions.refs)} data-testid="conversation-ai-show">
             {t('conversation.ai.show')}
+          </button>
+        )}
+        {steps.length > 1 && !done && (
+          <button
+            type="button"
+            className="conversation-link"
+            onClick={() => setReplaying((n) => (n === null ? 0 : null))}
+            aria-pressed={replaying !== null}
+            data-testid="conversation-ai-replay"
+          >
+            {replaying === null ? t('conversation.ai.replay') : t('conversation.ai.replayStop')}
           </button>
         )}
         {undoable && !done && (
@@ -60,6 +89,7 @@ export function AiActionsLine(props: {
             type="button"
             className="conversation-link"
             onClick={() => {
+              setReplaying(null);
               void history!
                 .undoStep(stepId!, props.deps)
                 .then((r) => setDone(r && r.skipped > 0 ? t('board.undo.skipped', { count: r.skipped }) : t('board.undo.done')))
@@ -75,6 +105,21 @@ export function AiActionsLine(props: {
     </div>
   );
 }
+
+/** Each replay step shows this long. */
+export const REPLAY_STEP_MS = 2600;
+
+const TOOL_LABEL: Readonly<Record<string, MessageKey>> = {
+  add_cards: 'conversation.ai.step.add_cards',
+  edit_card: 'conversation.ai.step.edit_card',
+  move_cards: 'conversation.ai.step.move_cards',
+  arrange: 'conversation.ai.step.arrange',
+  group: 'conversation.ai.step.group',
+  rename_group: 'conversation.ai.step.rename_group',
+  connect: 'conversation.ai.step.connect',
+  place: 'conversation.ai.step.place',
+  add_point: 'conversation.ai.step.add_point',
+};
 
 const RELATION_KEY: Record<'supports' | 'contradicts' | 'qualifies', MessageKey> = {
   supports: 'board.relation.supports',

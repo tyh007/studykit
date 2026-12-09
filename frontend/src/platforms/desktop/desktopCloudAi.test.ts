@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadAiSettings, saveAiSettings } from '../../application/ai/aiSettings';
-import { createDesktopAiSettingsApi, desktopCloudAiReady, loadDesktopCloudAi } from './desktopCloudAi';
+import { createDesktopAiSettingsApi, desktopCloudAiReady, desktopCloudAiTakesTools, desktopCloudAiTools, loadDesktopCloudAi } from './desktopCloudAi';
 import { WorkspaceIpcError, type CloudAiProfile, type WorkspaceClient } from './workspaceClient';
 
 function fakeClient(start: CloudAiProfile | null, testError?: string) {
@@ -45,5 +45,32 @@ describe('desktop cloud AI settings', () => {
     const api = createDesktopAiSettingsApi(fakeClient(null, 'AI provider error (401): bad key'));
     const r = await saveAiSettings(api, null, { provider: 'deepseek', model: 'deepseek-flash', apiKey: 'sk-1' }, 'DeepSeek');
     expect(r.test).toEqual({ ok: false, error: 'AI provider error (401): bad key', models: ['deepseek-flash'] });
+  });
+});
+
+describe('desktop cloud AI with the board tools (AI agent plan §7)', () => {
+  it('a turn with tools goes to Rust in the neutral shape; a model that turns tools down is asked without them', async () => {
+    const reply = { content: '', toolCalls: [{ id: 'c', name: 'add_cards', arguments: { cards: [] } }], usage: { input: 9, output: 1 }, model: 'm', provider: 'cloud' as const };
+    let refuse = false;
+    const client = {
+      ...fakeClient({ provider: 'deepseek', model: 'm', baseUrl: '', credentialMask: 'x' }),
+      cloudAiTools: vi.fn(async () => {
+        if (refuse) throw new WorkspaceIpcError({ kind: 'STUDYKIT_DB_UNUSABLE', message: 'AI provider error (400): this model does not support tools' });
+        return reply;
+      }),
+    } as WorkspaceClient & { cloudAiTools: ReturnType<typeof vi.fn> };
+    await loadDesktopCloudAi(client);
+    expect(desktopCloudAiTakesTools()).toBe(true);
+    const messages = [{ role: 'user' as const, content: 'Make a card' }];
+    const tools = [{ name: 'add_cards', description: 'Make cards', parameters: { type: 'object' } }];
+    expect(await desktopCloudAiTools(messages, tools, client)).toEqual(reply);
+    expect(client.cloudAiTools).toHaveBeenCalledWith(messages, tools);
+
+    refuse = true;
+    await expect(desktopCloudAiTools(messages, tools, client)).rejects.toThrow('does not support tools');
+    expect(desktopCloudAiTakesTools()).toBe(false);
+    // Saving the setting again tries tools again.
+    await loadDesktopCloudAi(client);
+    expect(desktopCloudAiTakesTools()).toBe(true);
   });
 });

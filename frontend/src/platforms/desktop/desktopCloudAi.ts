@@ -7,11 +7,22 @@
  */
 
 import type { AiSettingsApi } from '../../application/ai/aiSettings';
-import { createTauriWorkspaceClient, WorkspaceIpcError, type CloudAiChatResponse, type CloudAiProfile, type LocalAiMessage, type WorkspaceClient } from './workspaceClient';
+import {
+  createTauriWorkspaceClient,
+  WorkspaceIpcError,
+  type CloudAiChatResponse,
+  type CloudAiProfile,
+  type LocalAiMessage,
+  type ToolTurnMessage,
+  type ToolTurnReply,
+  type ToolTurnSpec,
+  type WorkspaceClient,
+} from './workspaceClient';
 
 const PROFILE_ID = 'desktop';
 
 let ready = false;
+let withTools = false;
 let shared: WorkspaceClient | null = null;
 
 function defaultClient(): WorkspaceClient {
@@ -36,6 +47,7 @@ async function run<T>(fn: (() => Promise<T>) | undefined): Promise<T> {
 
 function note(profile: CloudAiProfile | null): void {
   ready = profile !== null && profile.model.trim() !== '' && profile.credentialMask !== null;
+  withTools = ready;
 }
 
 const asRecord = (profile: CloudAiProfile): Record<string, unknown> => ({ id: PROFILE_ID, ...profile });
@@ -51,6 +63,29 @@ export async function loadDesktopCloudAi(client: WorkspaceClient = defaultClient
     note((await client.cloudAiGet?.()) ?? null);
   } catch {
     ready = false;
+  }
+}
+
+/**
+ * v0.6: whether the board's tools go to this model. Every provider here
+ * can take tools; a model that turns them down once is answered without
+ * them until the setting changes.
+ */
+export function desktopCloudAiTakesTools(): boolean {
+  return ready && withTools;
+}
+
+export async function desktopCloudAiTools(
+  messages: ReadonlyArray<ToolTurnMessage>,
+  tools: ReadonlyArray<ToolTurnSpec>,
+  client: WorkspaceClient = defaultClient(),
+): Promise<ToolTurnReply> {
+  try {
+    return await run(client.cloudAiTools && (() => client.cloudAiTools!(messages, tools)));
+  } catch (error) {
+    // The provider's words for "this model takes no tools".
+    if (/tool|function/i.test(error instanceof Error ? error.message : '')) withTools = false;
+    throw error;
   }
 }
 

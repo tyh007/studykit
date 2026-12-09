@@ -24,7 +24,7 @@ import { mayImproveByItself } from '../../domain/conversation';
 import { notRelevantFeedback } from '../../application/memory/feedbackGate';
 import { roleCan } from '../../application/sync/registry';
 import { standingOf } from '../../domain/conversation';
-import { runAiTask, WHOLE_BOARD } from '../../application/conversation/aiTask';
+import { runAiTask, WHOLE_BOARD, type AiTaskDeps } from '../../application/conversation/aiTask';
 import { boardHistoryFor } from '../../application/board/boardHistory';
 import { removeItems } from '../../application/board/boardUseCases';
 import { relateExcerptToPoint } from '../../application/research/relateExcerpt';
@@ -95,7 +95,7 @@ export interface ConversationPanelProps {
   readonly router: ProviderRouter | null;
   readonly ai: AiAvailability;
   /** v0.6: the project's sources, excerpts and points, for the AI to look up and for confirming relations. */
-  readonly research?: { readonly repository: ResearchRepository; readonly projectId: string } | null;
+  readonly research?: AiTaskDeps['research'];
   /** userId → name, for other members. */
   readonly names?: Readonly<Record<string, string>>;
   /** True when no one else is in the project: "me and AI". */
@@ -371,6 +371,16 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     window.setTimeout(() => boardTarget(key)?.show(ref), 300);
   };
 
+  /** Light up cards the AI changed (and bring them into view), with a line saying which step. */
+  const highlightCards = (refs: readonly CanvasObjectRef[], caption?: string, openBoard = true): void => {
+    // Right after a task the board stays as it is; "Show" and "Replay" go back to it.
+    if (openBoard) props.onOpenBoard?.();
+    const target = boardTarget(key);
+    // Cards made a moment ago reach the board with its next update.
+    if (target?.highlight(refs, caption ?? null)) return;
+    window.setTimeout(() => boardTarget(key)?.highlight(refs, caption ?? null), target ? 150 : 300);
+  };
+
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
     try {
@@ -434,6 +444,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         { signal: stop.signal, onRound: setRound },
       );
       if (answer.ai) recordMemoryUse(me, answer.ai.memoryIds, answer.ai.citedMemoryIds ?? []);
+      if (answer.ai?.actions?.refs.length) highlightCards(answer.ai.actions.refs, undefined, false);
       if (chosen && !chosen.id.startsWith('builtin:') && answer.ai?.status === 'complete') {
         recordSkillUse(me, chosen.id, {
           at: Date.now(),
@@ -779,8 +790,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     )}
                   </div>
                 )}
+                {isAi && message.ai?.withoutTools && (
+                  <p className="conversation-ai-actions__meta" data-testid="conversation-ai-without-tools">
+                    {t('conversation.ai.withoutTools')}
+                  </p>
+                )}
                 {isAi && message.ai?.actions && (
-                  <AiActionsLine message={message} history={boardHistory} deps={deps} onShow={showCard} onError={(m) => setError(t('conversation.actionFailed', { message: m }))} />
+                  <AiActionsLine message={message} history={boardHistory} deps={deps} onShow={highlightCards} onError={(m) => setError(t('conversation.actionFailed', { message: m }))} />
                 )}
                 <AiSuggestions
                   message={message}

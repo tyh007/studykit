@@ -204,6 +204,8 @@ function objectViewFor(ref: CanvasObjectRef, content: BoardContent): ObjectView 
 /** Below this zoom cards show their text only, without handles or editing. */
 const COMPACT_ZOOM = 0.45;
 /** Screen pixels a press must travel before it counts as a drag. */
+/** How long cards the AI changed stay lit (and each replay step shows). */
+export const FLASH_MS = 2400;
 const DRAG_THRESHOLD = 4;
 const MIN_CARD = { w: 120, h: 60 } as const;
 const MIN_GROUP = { w: 160, h: 100 } as const;
@@ -319,6 +321,13 @@ function BoardSurface({
   const [size, setSize] = React.useState<Size>(FALLBACK_SIZE);
   const [viewport, setLocalViewport] = React.useState<BoardViewport>(() => state.board?.viewport ?? { x: 0, y: 0, zoom: 1 });
   const [selection, setSelection] = React.useState<ReadonlySet<string>>(() => new Set());
+  /** Cards the AI just changed, lit for a moment (AI agent plan §4), with a line saying which step. */
+  const [flash, setFlash] = React.useState<{ ids: ReadonlySet<string>; caption: string | null } | null>(null);
+  React.useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
   const [selectedLink, setSelectedLink] = React.useState<string | null>(null);
   /** A selected group; never together with selected cards or a link. */
   const [selectedGroup, setSelectedGroup] = React.useState<string | null>(null);
@@ -606,6 +615,15 @@ function BoardSurface({
     setLocalViewport((v) =>
       revealBoundsBeside(v, sizeRef.current, { x: item.x, y: item.y, w: item.w, h: item.h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()),
     );
+  }, []);
+
+  /** Bring several cards into view at once. */
+  const revealAll = React.useCallback((items: readonly BoardItem[]) => {
+    const x = Math.min(...items.map((i) => i.x));
+    const y = Math.min(...items.map((i) => i.y));
+    const w = Math.max(...items.map((i) => i.x + i.w)) - x;
+    const h = Math.max(...items.map((i) => i.y + i.h)) - y;
+    setLocalViewport((v) => revealBoundsBeside(v, sizeRef.current, { x, y, w, h: h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()));
   }, []);
 
   const select = React.useCallback((ids: Iterable<string>, announce = true) => {
@@ -1683,8 +1701,8 @@ function BoardSurface({
 
   // ---- The conversation beside the board (plan §4) ------------------------------
 
-  const bridge = React.useRef({ itemsById, goTo, index, switchLens, placeRef });
-  bridge.current = { itemsById, goTo, index, switchLens, placeRef };
+  const bridge = React.useRef({ itemsById, goTo, index, switchLens, placeRef, revealAll });
+  bridge.current = { itemsById, goTo, index, switchLens, placeRef, revealAll };
   React.useEffect(
     () =>
       registerBoardTarget(containerKey(container), {
@@ -1695,6 +1713,18 @@ function BoardSurface({
           bridge.current.goTo(item);
           rootRef.current?.focus({ preventScroll: true });
           return true;
+        },
+        highlight: (refs, caption) => {
+          const items = refs.flatMap((ref) => {
+            const item = bridge.current.itemsById.get(itemIdFor(container, ref));
+            return item ? [item] : [];
+          });
+          if (items.length === 0 && !caption) return false;
+          if (lensRef.current === 'outline') bridge.current.switchLens('board');
+          if (items.length > 0) bridge.current.revealAll(items);
+          setFlash({ ids: new Set(items.map((i) => i.id)), caption: caption ?? null });
+          if (caption) setAnnouncement(caption);
+          return items.length > 0;
         },
         bring: (ref) => {
           if (lensRef.current === 'outline') bridge.current.switchLens('board');
@@ -2312,6 +2342,7 @@ function BoardSurface({
                 onOpenDisagreement={startDispute}
                 {...(item.ref.kind === 'free' && freeById.get(item.ref.id)?.mark === 'agenda' ? { onMeetingDone: meetingDone } : {})}
                 {...(item.ref.kind === 'free' && openZones.has(freeById.get(item.ref.id)?.aloneIn ?? '') ? { alone: true } : {})}
+                {...(flash?.ids.has(item.id) ? { flashed: true } : {})}
                 reader={
                   reading?.itemId === item.id && disputeOpen && item.ref.kind === 'disagreement'
                     ? (
@@ -2551,6 +2582,11 @@ function BoardSurface({
       )}
       {notice && <RelationNotice text={notice.text} {...(notice.undo ? { onUndo: notice.undo } : {})} onDismiss={dismissNotice} />}
       {paletteOpen && <CommandPalette items={paletteItems} onClose={closePalette} />}
+      {flash?.caption && (
+        <p className="board__flash-caption" data-board-ui="" data-testid="board-flash-caption">
+          {flash.caption}
+        </p>
+      )}
       {failure && (
         <p className="board__failure" role="alert" data-board-ui="">
           <Icon name="warning" size="sm" />

@@ -180,6 +180,35 @@ export interface CloudAiChatResponse {
   readonly model: string;
 }
 
+/**
+ * v0.6: one turn with tools for the desktop's own AI (AI agent plan §7),
+ * in the same neutral shape as the server's (`ProviderChatMessage`).
+ */
+export type ToolTurnMessage =
+  | { readonly role: 'system' | 'user'; readonly content: string }
+  | {
+      readonly role: 'assistant';
+      readonly content: string;
+      readonly toolCalls?: ReadonlyArray<{ readonly id: string; readonly name: string; readonly arguments: Readonly<Record<string, unknown>> }>;
+      readonly reasoning?: string;
+    }
+  | { readonly role: 'tool'; readonly toolCallId: string; readonly name: string; readonly content: string };
+
+export interface ToolTurnSpec {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: Readonly<Record<string, unknown>>;
+}
+
+export interface ToolTurnReply {
+  readonly content: string;
+  readonly toolCalls: ReadonlyArray<{ readonly id: string; readonly name: string; readonly arguments: Readonly<Record<string, unknown>> }>;
+  readonly usage: { readonly input: number; readonly output: number };
+  readonly reasoning?: string;
+  readonly model: string;
+  readonly provider: 'cloud' | 'ollama';
+}
+
 export interface GlobalShortcutStatus {
   readonly shortcut: string;
   readonly available: boolean;
@@ -319,6 +348,7 @@ export interface WorkspaceClient {
   archiveQuickCapture?(id: string): Promise<void>;
   discoverLocalAi?(): Promise<LocalAiDiscovery>;
   localAiChat?(model: string, messages: ReadonlyArray<LocalAiMessage>): Promise<LocalAiChatResponse>;
+  localAiTools?(model: string, messages: ReadonlyArray<ToolTurnMessage>, tools: ReadonlyArray<ToolTurnSpec>): Promise<ToolTurnReply>;
   getGlobalShortcutStatus?(): Promise<GlobalShortcutStatus>;
   cloudAiProviders?(): Promise<ReadonlyArray<CloudAiProvider>>;
   cloudAiGet?(): Promise<CloudAiProfile | null>;
@@ -327,6 +357,7 @@ export interface WorkspaceClient {
   cloudAiModels?(): Promise<ReadonlyArray<string>>;
   cloudAiTest?(): Promise<void>;
   cloudAiChat?(messages: ReadonlyArray<LocalAiMessage>): Promise<CloudAiChatResponse>;
+  cloudAiTools?(messages: ReadonlyArray<ToolTurnMessage>, tools: ReadonlyArray<ToolTurnSpec>): Promise<ToolTurnReply>;
   chooseAndImportPdfAsset?(): Promise<WorkspaceAssetSummary | null>;
   readWorkspaceAsset?(assetId: string): Promise<Uint8Array>;
   discardWorkspaceAsset?(assetId: string): Promise<void>;
@@ -404,6 +435,7 @@ export function createWorkspaceClient(invoke: TauriInvoke): WorkspaceClient {
       call<LocalAiDiscovery>('discover_local_ai_v1', {}),
     localAiChat: (model, messages) =>
       call<LocalAiChatResponse>('local_ai_chat_v1', { model, messages }),
+    localAiTools: (model, messages, tools) => call<ToolTurnReply>('local_ai_tools_v1', { model, messages, tools }),
     getGlobalShortcutStatus: () =>
       call<GlobalShortcutStatus>('get_global_shortcut_status_v1', {}),
     cloudAiProviders: () => call<ReadonlyArray<CloudAiProvider>>('cloud_ai_providers_v1', {}),
@@ -413,6 +445,7 @@ export function createWorkspaceClient(invoke: TauriInvoke): WorkspaceClient {
     cloudAiModels: () => call<ReadonlyArray<string>>('cloud_ai_models_v1', {}),
     cloudAiTest: () => call<void>('cloud_ai_test_v1', {}),
     cloudAiChat: (messages) => call<CloudAiChatResponse>('cloud_ai_chat_v1', { messages }),
+    cloudAiTools: (messages, tools) => call<ToolTurnReply>('cloud_ai_tools_v1', { messages, tools }),
     chooseAndImportPdfAsset: () =>
       call<WorkspaceAssetSummary | null>('choose_and_import_pdf_asset_v1', {}),
     readWorkspaceAsset: async (assetId) => {

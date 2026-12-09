@@ -65,6 +65,8 @@ export interface UndoResult {
 export interface BoardRun {
   /** Deps whose board writes all land in this run's step. */
   readonly deps: BoardDeps;
+  /** Also take back something outside the board with this step (a point the AI made). */
+  addExtra(undo: () => Promise<unknown>): void;
   /** Close the run; returns the step's id, or null when nothing changed. */
   end(): string | null;
 }
@@ -252,6 +254,7 @@ export class BoardHistory {
   begin(deps: BoardDeps, container: EntityContainer, label?: string): BoardRun {
     const collected = new Map<string, BoardChange>();
     const order: string[] = [];
+    const extras: (() => Promise<unknown>)[] = [];
     let open = true;
     const runDeps: BoardDeps = {
       ...deps,
@@ -269,12 +272,21 @@ export class BoardHistory {
     };
     return {
       deps: runDeps,
+      addExtra: (undo) => {
+        extras.push(undo);
+      },
       end: () => {
         if (!open) return null;
         open = false;
         const changes = order.map((k) => collected.get(k)!).filter((c) => !same(c.before, c.after));
-        if (changes.length === 0) return null;
-        return this.push({ id: nextStepId(), container, actor: deps.actor, at: this.clock(), changes, ...(label ? { label } : {}) });
+        if (changes.length === 0 && extras.length === 0) return null;
+        // Outside records go back newest first, before the board.
+        const extra = extras.length
+          ? async () => {
+              for (const undo of [...extras].reverse()) await undo();
+            }
+          : undefined;
+        return this.push({ id: nextStepId(), container, actor: deps.actor, at: this.clock(), changes, ...(extra ? { extra } : {}), ...(label ? { label } : {}) });
       },
     };
   }

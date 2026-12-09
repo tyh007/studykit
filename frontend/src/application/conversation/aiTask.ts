@@ -24,7 +24,7 @@
 
 import { itemIdFor, type BoardItem, type FreeCard } from '../../domain/board';
 import { knowledgeRef, type CanvasObjectRef } from '../../domain/canvas';
-import type { AiActions, AnswerContextItem, NewSuggestion, ConversationMessage, DraftKind } from '../../domain/conversation';
+import { MAX_STEP_REFS, MAX_STEPS, type AiActions, type AiStep, type AnswerContextItem, type NewSuggestion, type ConversationMessage, type DraftKind } from '../../domain/conversation';
 import type { Actor, EntityContainer } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
 import type { ProviderChatMessage, ProviderRouter, ProviderTool, ProviderToolCall } from '../../features/ai/kernel/providerRouter';
@@ -35,6 +35,8 @@ import type { BoardHistory, BoardRun } from '../board/boardHistory';
 import { runBoardCommand } from '../board/boardCommands';
 import { DEFAULT_CARD_SIZE, type BoardDeps } from '../board/boardUseCases';
 import type { ResearchRepository } from '../research/researchRepository';
+import { createClaim } from '../research/researchUseCases';
+import { MAX_PAGES_PER_READ, SourceTextError, type SourcePages } from '../research/sourceText';
 import { askAi, buildAskMessages, citedMemories, HISTORY_LIMIT, memoryTags, parseAnswer, type AskAiInput } from './askAi';
 import { postAnswer, type ConversationDeps } from './conversationUseCases';
 
@@ -75,7 +77,12 @@ export interface AiTaskDeps {
   readonly router: ProviderRouter;
   readonly describe: Describe;
   /** The project's sources, excerpts and points, to look up and put on the board. */
-  readonly research?: { readonly repository: ResearchRepository; readonly projectId: string } | null;
+  readonly research?: {
+    readonly repository: ResearchRepository;
+    readonly projectId: string;
+    /** A source's pages as text (absent: the AI cannot read sources here). */
+    readonly readSource?: (workId: string, from: number, count: number) => Promise<SourcePages>;
+  } | null;
 }
 
 export interface AiTaskOptions {
@@ -102,6 +109,11 @@ export const AI_TOOLS: readonly ProviderTool[] = [
     name: 'search_project',
     description: "Search the project's sources, excerpts and points (also ones not on the board). Empty query lists the first ones. Returns tags to use with place.",
     parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'read_source',
+    description: `Read the text of a source's pages: a source or excerpt from search_project or on the board. Give page (1-based; for an excerpt, its page is the default) and pages (how many, at most ${MAX_PAGES_PER_READ}). Use it when the person asks about what a source says.`,
+    parameters: { type: 'object', properties: { source: ALIAS, page: { type: 'number' }, pages: { type: 'number' } }, required: ['source'] },
   },
   {
     name: 'add_cards',
@@ -156,6 +168,11 @@ export const AI_TOOLS: readonly ProviderTool[] = [
     parameters: { type: 'object', properties: { from: ALIAS, to: ALIAS }, required: ['from', 'to'] },
   },
   {
+    name: 'add_point',
+    description: "Make a new point (a claim, one sentence) in the project and put it on the board, next to a card with near, or at x/y. It is the AI's point until someone backs it with evidence; relating excerpts to it is only suggested (suggest_relate).",
+    parameters: { type: 'object', properties: { text: { type: 'string' }, near: ALIAS, x: { type: 'number' }, y: { type: 'number' } }, required: ['text'] },
+  },
+  {
     name: 'place',
     description: 'Put a source, excerpt or point from search_project on the board, next to a card with near, or at x/y.',
     parameters: { type: 'object', properties: { item: ALIAS, near: ALIAS, x: { type: 'number' }, y: { type: 'number' } }, required: ['item'] },
@@ -179,7 +196,7 @@ export const AI_TOOLS: readonly ProviderTool[] = [
 const AGENT_SYSTEM = [
   'You can act on the board with the tools. Do what the person asked, in as few steps as you can, then answer in one or two short sentences saying what you did.',
   'Do only what was asked: do not tidy, rewrite or rearrange anything nobody asked about.',
-  'You act directly: making cards, rewriting cards you made, moving and arranging cards, grouping and naming, plain lines, putting the project’s sources, excerpts and points on the board.',
+  'You act directly: making cards, rewriting cards you made, moving and arranging cards, grouping and naming, plain lines, putting the project’s sources, excerpts and points on the board, making a new point (add_point) when asked for points or claims, reading a source’s pages (read_source).',
   'You may only suggest: removing cards (suggest_remove), and relating an excerpt to a point (suggest_relate). People confirm those.',
   'People’s cards keep their words: you may move them, never rewrite them.',
   'Decisions, memories and skills are still offered as a cards block at the end of your answer (kind decision, memory or skill), never made with tools.',
@@ -344,6 +361,9 @@ interface TaskContext {
   run: () => BoardRun;
   /** Where the next card without a place goes. */
   column: { x: number; y: number } | null;
+  /** The cards the tool call being run touched, and the steps so far (for the replay). */
+  step: CanvasObjectRef[];
+  readonly steps: AiStep[];
 }
 
 async function boardNow(ctx: TaskContext): Promise<BoardState> {
@@ -381,8 +401,30 @@ function spotFor(ctx: TaskContext, state: BoardState, input: Record<string, unkn
   return freeColumn(ctx, state);
 }
 
+const sameRef = (a: CanvasObjectRef, b: CanvasObjectRef) => a.kind === b.kind && a.id === b.id;
+
+/** A card shown in this step's replay only (a group or a line drawn around it). */
+function inStep(ctx: TaskContext, ref: CanvasObjectRef): void {
+  if (!ctx.step.some((r) => sameRef(r, ref)) && ctx.step.length < MAX_STEP_REFS) ctx.step.push(ref);
+}
+
 function touched(ctx: TaskContext, ref: CanvasObjectRef): void {
-  if (!ctx.tally.refs.some((r) => r.kind === ref.kind && r.id === ref.id) && ctx.tally.refs.length < 50) ctx.tally.refs.push(ref);
+  if (!ctx.tally.refs.some((r) => sameRef(r, ref)) && ctx.tally.refs.length < 50) ctx.tally.refs.push(ref);
+  inStep(ctx, ref);
+}
+
+const changes = (t: Tally) => t.made + t.edited + t.moved + t.grouped + t.linked + t.placed;
+
+/** Run one call, keeping it as a replay step when it changed the board. */
+async function runStep(ctx: TaskContext, call: ProviderToolCall): Promise<string> {
+  const before = changes(ctx.tally);
+  ctx.step = [];
+  try {
+    return await runTool(ctx, call);
+  } finally {
+    if (changes(ctx.tally) > before && ctx.steps.length < MAX_STEPS) ctx.steps.push({ tool: call.name, refs: ctx.step });
+    ctx.step = [];
+  }
 }
 
 async function searchProject(ctx: TaskContext, query: string): Promise<string> {
@@ -415,6 +457,36 @@ async function searchProject(ctx: TaskContext, query: string): Promise<string> {
   return out.length ? out.join('\n') : 'Nothing found.';
 }
 
+/** Text per read, so a few pages fit in the model's context. */
+const READ_LIMIT = 9000;
+
+async function readSource(ctx: TaskContext, a: Record<string, unknown>): Promise<string> {
+  const research = ctx.deps.research;
+  if (!research?.readSource) throw new ToolError('Sources cannot be read here.');
+  const target = ctx.tags.get(a.source);
+  const ref = target && target.t !== 'group' ? target.ref : null;
+  if (!ref || ref.kind !== 'knowledge' || (ref.objectKind !== 'source' && ref.objectKind !== 'evidence')) {
+    throw new ToolError(`${String(a.source)} is not a source or an excerpt`);
+  }
+  let workId = ref.id;
+  let page = num(a.page);
+  if (ref.objectKind === 'evidence') {
+    const excerpt = await research.repository.getEvidence(ref.id);
+    if (!excerpt) throw new ToolError('That excerpt is gone.');
+    workId = excerpt.workId;
+    page ??= excerpt.locator?.pageNumber ?? undefined;
+  }
+  try {
+    const read = await research.readSource(workId, page ?? 1, num(a.pages) ?? 1);
+    const body = read.pages.map((p) => `--- page ${p.page} ---\n${p.text || '(no text on this page; it may be a scan)'}`).join('\n');
+    // Line breaks kept: they are the page's paragraphs.
+    return `${read.title} (${read.total} pages)\n${body.length > READ_LIMIT ? `${body.slice(0, READ_LIMIT)}…` : body}`;
+  } catch (error) {
+    if (error instanceof SourceTextError) throw new ToolError(error.message);
+    throw error;
+  }
+}
+
 /** Run one tool call; returns what the model is told. Throws ToolError for a refusal it should read. */
 async function runTool(ctx: TaskContext, call: ProviderToolCall): Promise<string> {
   const a = call.arguments as Record<string, unknown>;
@@ -424,6 +496,8 @@ async function runTool(ctx: TaskContext, call: ProviderToolCall): Promise<string
       return describeBoard(await boardNow(ctx), ctx.tags, ctx.deps.describe, ctx.me);
     case 'search_project':
       return searchProject(ctx, str(a.query));
+    case 'read_source':
+      return readSource(ctx, a);
     case 'add_cards': {
       const state = await boardNow(ctx);
       const made: string[] = [];
@@ -507,6 +581,7 @@ async function runTool(ctx: TaskContext, call: ProviderToolCall): Promise<string
       const bottom = Math.max(...items.map((i) => i.y + i.h)) + 24;
       const result = await runBoardCommand(ctx.run().deps, container, { op: 'add_group', bounds: { x, y, w: right - x, h: bottom - y }, name: str(a.name) });
       ctx.tally.grouped += 1;
+      items.forEach((i) => inStep(ctx, i.ref));
       return result.op === 'add_group' ? `Made ${ctx.tags.tag({ t: 'group', groupId: result.groupId }, 'g')}.` : 'Made the group.';
     }
     case 'rename_group': {
@@ -526,7 +601,36 @@ async function runTool(ctx: TaskContext, call: ProviderToolCall): Promise<string
       if (from.id === to.id) throw new ToolError('A line needs two different cards.');
       await runBoardCommand(ctx.run().deps, container, { op: 'connect', from: from.ref, to: to.ref });
       ctx.tally.linked += 1;
+      inStep(ctx, from.ref);
+      inStep(ctx, to.ref);
       return 'Connected.';
+    }
+    case 'add_point': {
+      const research = ctx.deps.research;
+      if (!research) throw new ToolError('This board has no project, so it has no points; make a card instead.');
+      const title = clamp(str(a.text), 400);
+      if (!title) throw new ToolError('A point needs its sentence.');
+      const run = ctx.run();
+      const claim = await createClaim(research.repository, { projectId: research.projectId, title, body: '', aiSuggested: true });
+      // "Undo all of it" takes the point away too, unless someone has backed or changed it since.
+      run.addExtra(async () => {
+        const now = await research.repository.getClaim(claim.id);
+        if (!now || now.updatedAt !== claim.updatedAt) return;
+        if ((await research.repository.listLinks({ projectId: research.projectId, claimId: claim.id })).length > 0) return;
+        await research.repository.transact(async (tx) => tx.deleteClaim(claim.id));
+      });
+      const ref = knowledgeRef(claim.id, 'claim');
+      const state = await boardNow(ctx);
+      const inColumn = num(a.x) === undefined && a.near === undefined;
+      const spot = spotFor(ctx, state, a, 0);
+      await runBoardCommand(run.deps, container, { op: 'place', ref, ...spot });
+      const placed = (await boardNow(ctx)).items.find((i) => i.id === itemIdFor(container, ref));
+      if (inColumn && ctx.column && placed) ctx.column.y = spot.y + placed.h + COLUMN_GAP;
+      const tag = ctx.tags.tag({ t: 'item', itemId: itemIdFor(container, ref), ref }, 'c');
+      ctx.tags.label(tag, title);
+      ctx.tally.made += 1;
+      touched(ctx, ref);
+      return `Made the point as ${tag}.`;
     }
     case 'place': {
       const target = ctx.tags.get(a.item);
@@ -629,6 +733,8 @@ export async function runAiTask(
       return opened;
     },
     column: null,
+    step: [],
+    steps: [],
   };
   const usage = { input: 0, output: 0 };
   let rounds = 0;
@@ -647,7 +753,7 @@ export async function runAiTask(
       response = await router.chat({ messages, tools: AI_TOOLS });
     } catch (error) {
       // The model or server cannot take tools: the plain answer, with draft cards.
-      if (round === 1) return askAi(deps.conversation, router, container, input);
+      if (round === 1) return askAi(deps.conversation, router, container, input, { withoutTools: true });
       failure = normaliseProviderError(error).message;
       break;
     }
@@ -669,7 +775,7 @@ export async function runAiTask(
         result = 'Stopped by the person.';
       } else {
         try {
-          result = await runTool(ctx, call);
+          result = await runStep(ctx, call);
         } catch (error) {
           result = error instanceof ToolError ? `Not done: ${error.message}` : `Failed: ${error instanceof Error ? error.message : String(error)}`;
         }
@@ -693,6 +799,7 @@ export async function runAiTask(
     rounds,
     ...(usage.input + usage.output > 0 ? { usage } : {}),
     ...(stopped ? { stopped: true } : {}),
+    ...(ctx.steps.length > 0 ? { steps: ctx.steps } : {}),
   };
   const acted = stepId !== null || ctx.suggestions.length > 0 || rounds > 1;
   const parsed = parseAnswer(finalText, messageTags, input.question.id);
@@ -747,19 +854,21 @@ export async function runBoardToolCall(
       return opened;
     },
     column: session.column,
+    step: [],
+    steps: [],
   };
   if (!AI_TOOLS.some((t) => t.name === call.name)) return { text: `There is no tool called ${call.name}.`, ok: false, actions: null, suggestions: [] };
   let text: string;
   let ok = true;
   try {
-    text = await runTool(ctx, { id: call.name, name: call.name, arguments: call.arguments });
+    text = await runStep(ctx, { id: call.name, name: call.name, arguments: call.arguments });
   } catch (error) {
     ok = false;
     text = error instanceof ToolError ? `Not done: ${error.message}` : `Failed: ${error instanceof Error ? error.message : String(error)}`;
   }
   session.column = ctx.column;
   const stepId = (opened as BoardRun | null)?.end() ?? null;
-  const actions: AiActions | null = stepId ? { stepId, ...ctx.tally, refs: [...ctx.tally.refs], rounds: 1 } : null;
+  const actions: AiActions | null = stepId ? { stepId, ...ctx.tally, refs: [...ctx.tally.refs], rounds: 1, ...(ctx.steps.length > 0 ? { steps: ctx.steps } : {}) } : null;
   return { text, ok, actions, suggestions: ctx.suggestions };
 }
 

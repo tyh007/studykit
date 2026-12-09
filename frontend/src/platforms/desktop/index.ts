@@ -37,6 +37,9 @@ export type {
   CloudAiProfile,
   CloudAiProvider,
   CloudAiChatResponse,
+  ToolTurnMessage,
+  ToolTurnReply,
+  ToolTurnSpec,
   GlobalShortcutStatus,
   WorkspaceAssetSummary,
 } from './workspaceClient';

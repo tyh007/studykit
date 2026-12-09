@@ -297,6 +297,7 @@ export async function askAi(
   router: ProviderRouter,
   container: EntityContainer,
   input: AskAiInput,
+  extra: { readonly withoutTools?: boolean } = {},
 ): Promise<ConversationMessage> {
   const { messages, tags, shown } = buildAskMessages(input);
   const context: AnswerContextItem[] = [
@@ -321,6 +322,8 @@ export async function askAi(
       drafts: parsed.drafts.map((d) => ({ ...d, text: d.text.replace(MEMORY_TAG, '').trim() || d.text })),
       provider: response.provider || 'ai',
       model: response.model || 'unknown',
+      // Said only when the answer came: a failed one says why it failed instead.
+      ...(extra.withoutTools ? { withoutTools: true } : {}),
     });
   } catch (error) {
     return postAnswer(deps, container, {

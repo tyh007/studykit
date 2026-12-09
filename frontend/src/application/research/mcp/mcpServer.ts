@@ -19,7 +19,7 @@ export const SERVER_INSTRUCTIONS = [
   'StudyKit is the researcher’s record of what they read, what they checked, and what they argue.',
   'Excerpts marked checked were verified by the researcher at the source page; treat anything else as unconfirmed.',
   'You cannot change the argument directly. propose_excerpt and propose_point create proposals the researcher reviews; nothing counts until they accept it.',
-  'On the project board you act for the researcher, with the same rules as StudyKit’s own AI: you may make cards, rewrite cards an AI made, move and arrange any card, group, draw lines and place the project’s sources, excerpts and points. People’s cards keep their words. Removing cards and relating an excerpt to a point are only suggested; a person confirms them.',
+  'On the project board you act for the researcher, with the same rules as StudyKit’s own AI: you may make cards, rewrite cards an AI made, move and arrange any card, group, draw lines and place the project’s sources, excerpts and points, make new points and read a source’s pages. People’s cards keep their words. Removing cards and relating an excerpt to a point are only suggested; a person confirms them.',
   'Each board call that changes something is one undo step, and a note from you appears in the board’s conversation. Call read_board first: cards have tags like c1 that last for your session.',
   'Quote sources word for word and give page numbers. Do not invent sources.',
 ].join(' ');

@@ -56,6 +56,8 @@ export interface BoardCardProps {
   readonly onMeetingDone?: () => void;
   /** W5: a card of mine in a writing-alone area, not yet revealed (others do not see it). */
   readonly alone?: boolean;
+  /** Just changed by the AI: lit for a moment. */
+  readonly flashed?: boolean;
 }
 
 const FREE_MARK_LABEL: Record<NonNullable<FreeCard['mark']>, MessageKey> = {
@@ -76,7 +78,7 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
 
   return (
     <div
-      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}${props.alone ? ' is-alone' : ''}`}
+      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}${props.alone ? ' is-alone' : ''}${props.flashed ? ' is-ai-flash' : ''}`}
       data-item-id={item.id}
       data-testid="board-card"
       role="group"

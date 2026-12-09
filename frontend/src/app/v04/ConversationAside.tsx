@@ -17,6 +17,7 @@ import type { BoardDeps } from '../../application/board/boardUseCases';
 import { ConversationPanel, type AiAvailability, type CardDescription } from '../../features/conversation/ConversationPanel';
 import { useBoardState } from '../../features/board/useBoardState';
 import { useResearchDeps } from '../../features/research/researchContext';
+import { readSourcePages } from '../../application/research/sourceText';
 import { useCurrentUserId } from '../../lib/auth';
 import { useT } from '../../shared/i18n';
 import { useBoardResearchContent } from './boardResearchContent';
@@ -96,7 +97,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
   );
   const content = useBoardResearchContent(props.projectId);
   const { router, ai } = useAiAvailability();
-  const { repository: research } = useResearchDeps();
+  const { repository: research, sourceAssets } = useResearchDeps();
   const me = props.deps.actor.userId;
   // W5: others' cards in an unrevealed "writing alone" area are not shown, nor given to the AI.
   const state = React.useMemo(() => (load.status === 'ready' ? hideUnrevealed(load.state, me).state : null), [load, me]);
@@ -114,7 +115,14 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
   useMemoryTidy(tidyDeps, shelf.container, true);
   // Memory P3: my skills, from what I keep asking here.
   useSkillEvolution(tidyDeps, shelf.container, state);
-  const researchForAi = React.useMemo(() => ({ repository: research, projectId: props.projectId }), [research, props.projectId]);
+  const researchForAi = React.useMemo(
+    () => ({
+      repository: research,
+      projectId: props.projectId,
+      readSource: (workId: string, from: number, count: number) => readSourcePages({ repository: research, ...(sourceAssets ? { sourceAssets } : {}) }, workId, from, count),
+    }),
+    [research, sourceAssets, props.projectId],
+  );
   const names = props.names;
   const projectIdForRaise = props.projectId;
   const onRaiseClash = React.useCallback(

@@ -122,7 +122,7 @@ describe('the conversation panel', () => {
 
   it('with nothing referred to, the AI looks at the cards visible on the board', async () => {
     const { router, chat } = fakeRouter('Ok.');
-    const off = registerBoardTarget(containerKey(P), { show: () => true, bring: () => undefined, visible: () => [POINT] });
+    const off = registerBoardTarget(containerKey(P), { show: () => true, highlight: () => true, bring: () => undefined, visible: () => [POINT] });
     try {
       const { input, type } = await setup(router);
       type('@AI what is missing?');

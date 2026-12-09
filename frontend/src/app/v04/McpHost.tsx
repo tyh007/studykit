@@ -12,7 +12,7 @@ import { boardHistoryFor } from '../../application/board/boardHistory';
 import { useBoardRepository } from './boardWiring';
 
 export function McpHostBridge(): null {
-  const { repository } = useResearchDeps();
+  const { repository, sourceAssets } = useResearchDeps();
   // v0.6: agents also work on project boards, with the built-in AI's rules.
   const boards = useBoardRepository();
   const userId = useCurrentUserId();
@@ -28,13 +28,16 @@ export function McpHostBridge(): null {
       import('../../platforms/desktop/mcpClient'),
       import('../../application/research/mcp/mcpServer'),
       import('../../application/research/mcp/agentAccess'),
-    ]).then(([{ mcpClient }, { McpHost }, { recordActivity, sharedProjectIds }]) => {
+      import('../../application/research/sourceText'),
+    ]).then(([{ mcpClient }, { McpHost }, { recordActivity, sharedProjectIds }, { readSourcePages }]) => {
+      const readSource = (workId: string, from: number, count: number) =>
+        readSourcePages({ repository, ...(sourceAssets ? { sourceAssets } : {}) }, workId, from, count);
       const host = new McpHost({
         repository,
         sharedProjectIds,
         userId: () => userRef.current,
         onActivity: recordActivity,
-        ...(boards ? { board: { repository: boards, historyFor: (container) => boardHistoryFor(boards, container) } } : {}),
+        ...(boards ? { board: { repository: boards, historyFor: (container) => boardHistoryFor(boards, container), readSource } } : {}),
       });
       return mcpClient
         .onRequest((event) => {
@@ -58,6 +61,6 @@ export function McpHostBridge(): null {
       cancelled = true;
       off?.();
     };
-  }, [repository, boards]);
+  }, [repository, sourceAssets, boards]);
   return null;
 }

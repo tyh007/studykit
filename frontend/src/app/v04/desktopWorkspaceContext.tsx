@@ -25,6 +25,9 @@ import {
   type LocalAiChatResponse,
   type LocalAiDiscovery,
   type LocalAiMessage,
+  type ToolTurnMessage,
+  type ToolTurnReply,
+  type ToolTurnSpec,
   type MigrationSummary,
   type QuickCapture,
   inspectLegacyData,
@@ -80,6 +83,8 @@ export interface DesktopWorkspaceContextValue {
   saveQuickCapture(body: string): Promise<QuickCapture>;
   archiveQuickCapture(id: string): Promise<void>;
   localAiChat(messages: ReadonlyArray<LocalAiMessage>, model?: string): Promise<LocalAiChatResponse>;
+  /** v0.6: a turn with tools on local Ollama (absent in builds without it). */
+  localAiTools?(messages: ReadonlyArray<ToolTurnMessage>, tools: ReadonlyArray<ToolTurnSpec>, model?: string): Promise<ToolTurnReply>;
 }
 
 interface DesktopSystemState {
@@ -423,6 +428,12 @@ export function DesktopWorkspaceProvider(
         const chosen = model ?? system.localAi?.models[0];
         if (!client?.localAiChat || !chosen) throw new Error('No local Ollama model is available.');
         return client.localAiChat(chosen, messages);
+      },
+      async localAiTools(messages, tools, model) {
+        const client = clientRef.current;
+        const chosen = model ?? system.localAi?.models[0];
+        if (!client?.localAiTools || !chosen) throw new Error('No local Ollama model is available.');
+        return client.localAiTools(chosen, messages, tools);
       },
     }),
     [enabled, restore, runChooser, state, system],

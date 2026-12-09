@@ -2216,3 +2216,36 @@ button.board-status__item:focus-visible {
   font-size: 12px;
   resize: vertical;
 }
+
+/* v0.6 AI agent plan §4: cards the AI just changed are lit for a moment. */
+.board-card.is-ai-flash {
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 70%, transparent);
+  outline-offset: 3px;
+  animation: board-ai-flash 0.9s ease-in-out 2 alternate;
+}
+
+@keyframes board-ai-flash {
+  from { outline-color: color-mix(in srgb, var(--color-primary) 25%, transparent); }
+  to { outline-color: color-mix(in srgb, var(--color-primary) 80%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-card.is-ai-flash { animation: none; }
+}
+
+.board__flash-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  max-width: min(520px, 90%);
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  pointer-events: none;
+  z-index: 5;
+}

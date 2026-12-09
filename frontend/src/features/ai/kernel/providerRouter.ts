@@ -57,8 +57,9 @@ export interface ProviderRouter {
   chat(request: ProviderChatRequest): Promise<ProviderChatResponse>;
 
   /**
-   * v0.6: whether `chat` can take `tools` right now (the cloud AI through
-   * the server can; the desktop's own cloud AI and local Ollama cannot yet).
+   * v0.6: whether `chat` can take `tools` right now: the cloud AI through
+   * the server, the desktop's own cloud AI, and local Ollama unless the
+   * model in use has turned tools down.
    */
   supportsTools?(): boolean;
 }
@@ -145,6 +146,8 @@ export function buildProviderRouter(deps: {
   readonly localAi?: {
     probe(): ProviderAvailability;
     chat(req: ProviderChatRequest): Promise<ProviderChatResponse>;
+    /** Whether `chat` takes tools now (the model in use, as far as is known). */
+    supportsTools?(): boolean;
   };
 }): ProviderRouter {
   return {
@@ -175,7 +178,8 @@ export function buildProviderRouter(deps: {
       return deps.chat(request);
     },
     supportsTools(): boolean {
-      return deps.flavourProbe() === 'sync' && deps.chatTools === true;
+      if (deps.flavourProbe() === 'local') return deps.localAi?.supportsTools?.() ?? false;
+      return deps.chatTools === true;
     },
   };
 }

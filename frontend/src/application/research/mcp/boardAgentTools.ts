@@ -28,6 +28,7 @@ import { userActor } from '../../../domain/entityMeta';
 import { AI_TOOLS, newBoardToolSession, runBoardToolCall, type BoardToolSession, type Describe } from '../../conversation/aiTask';
 import { postAgentMessage } from '../../conversation/conversationUseCases';
 import type { ResearchRepository } from '../researchRepository';
+import type { SourcePages } from '../sourceText';
 import { AgentToolError } from './agentTools';
 
 export interface BoardAgentDeps {
@@ -36,6 +37,8 @@ export interface BoardAgentDeps {
   readonly historyFor: (container: EntityContainer) => BoardHistory;
   /** Names of people, for read_conversation. */
   readonly nameOf?: (userId: string) => string | null;
+  /** A source's pages as text, for read_source (absent: not offered). */
+  readonly readSource?: (workId: string, from: number, count: number) => Promise<SourcePages>;
 }
 
 export interface BoardAgentCall {
@@ -108,7 +111,7 @@ export async function callBoardTool(call: BoardAgentCall, name: string, args: Re
   const describe = await describeFrom(call.research, call.projectId, state);
   const { projectId: _projectId, ...rest } = args;
   const out = await runBoardToolCall(
-    { board: person, history: call.board.historyFor(container), describe, research: { repository: call.research, projectId: call.projectId } },
+    { board: person, history: call.board.historyFor(container), describe, research: { repository: call.research, projectId: call.projectId, ...(call.board.readSource ? { readSource: call.board.readSource } : {}) } },
     container,
     call.session,
     call.agent,

@@ -60,7 +60,23 @@ import {
 import { getDataApi, literatureAiApi } from '../../application/dataApi';
 import { isFeatureEnabled } from '../feature-flags';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
-import { desktopCloudAiChat, desktopCloudAiReady, loadDesktopCloudAi } from '../../platforms/desktop/desktopCloudAi';
+import { desktopCloudAiChat, desktopCloudAiReady, desktopCloudAiTakesTools, desktopCloudAiTools, loadDesktopCloudAi } from '../../platforms/desktop/desktopCloudAi';
+import type { ToolTurnMessage, ToolTurnReply } from '../../platforms/desktop/workspaceClient';
+
+/** v0.6: local models that turned the board's tools down this session. */
+const ollamaWithoutTools = new Set<string>();
+
+/** The desktop's tool turn, in the router's shape. */
+function fromToolTurn(reply: ToolTurnReply): ProviderChatResponse {
+  return {
+    content: reply.content,
+    provider: reply.provider,
+    model: reply.model,
+    ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}),
+    ...(reply.reasoning ? { reasoning: reply.reasoning } : {}),
+    ...(reply.usage.input + reply.usage.output > 0 ? { usage: reply.usage } : {}),
+  };
+}
 
 /**
  * Build the real `noteWriter` adapter. Pulled out of the
@@ -156,9 +172,30 @@ export function AiKernelWiring(): null {
           providerName: desktopRef.current.system.localAi?.reachable ? 'ollama' : 'none',
         }),
         async chat(req): Promise<ProviderChatResponse> {
+          if (req.tools?.length) {
+            const messages = req.messages as readonly ToolTurnMessage[];
+            const tools = req.tools.map((t) => ({ ...t }));
+            if (desktopCloudAiReady()) return fromToolTurn(await desktopCloudAiTools(messages, tools));
+            const desktop = desktopRef.current;
+            const model = req.model ?? desktop.system.localAi?.models[0] ?? '';
+            try {
+              if (!desktop.localAiTools) throw new Error('Local AI cannot take tools in this build.');
+              return fromToolTurn(await desktop.localAiTools(messages, tools, model));
+            } catch (error) {
+              // Ollama answers 400 for a model without tools: answer without them from now on.
+              if (/\b400\b|tools?/i.test(error instanceof Error ? error.message : '')) ollamaWithoutTools.add(model);
+              throw error;
+            }
+          }
           if (desktopCloudAiReady()) return desktopCloudAiChat(textTurns(req.messages));
           const response = await desktopRef.current.localAiChat(textTurns(req.messages), req.model);
           return response;
+        },
+        supportsTools: () => {
+          if (desktopCloudAiReady()) return desktopCloudAiTakesTools();
+          const desktop = desktopRef.current;
+          const model = desktop.system.localAi?.models[0];
+          return Boolean(desktop.localAiTools && model && !ollamaWithoutTools.has(model));
         },
       },
     });

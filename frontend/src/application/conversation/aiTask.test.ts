@@ -7,13 +7,15 @@ import type { ProviderChatRequest, ProviderChatResponse, ProviderRouter, Provide
 import { BoardHistory } from '../board/boardHistory';
 import { addFreeCard } from '../board/boardUseCases';
 import { postMessage } from './conversationUseCases';
+import { MemoryResearchRepository } from '../research/researchRepository';
+import { makeEvidence, makeResearchLocator, makeWork } from '../../domain/__fixtures__/domain-fixtures';
 import { describeBoard, newTags, runAiTask, withoutTags, type AiTaskDeps } from './aiTask';
 
 const P = projectContainer(null, 'p1');
 
 type Turn = { content?: string; calls?: ProviderToolCall[] } | Error;
 
-function setup(turns: Turn[], tools = true) {
+function setup(turns: Turn[], tools = true, research: MemoryResearchRepository | null = null, readSource?: NonNullable<AiTaskDeps['research']>['readSource']) {
   const repository = createBoardRepository(createInMemoryBoardRecordStore());
   let n = 0;
   const person = { repository, actor: userActor('u-me'), newId: (p: string) => `${p}_${++n}` };
@@ -29,7 +31,7 @@ function setup(turns: Turn[], tools = true) {
     },
   };
   const history = new BoardHistory();
-  const deps: AiTaskDeps = { conversation: person, board: person, history, router, describe: () => null };
+  const deps: AiTaskDeps = { conversation: person, board: person, history, router, describe: () => null, research: research ? { repository: research, projectId: 'p1', ...(readSource ? { readSource } : {}) } : null };
   const ask = async (body: string, options: Parameters<typeof runAiTask>[3] = {}) => {
     const question = await postMessage(person, P, { body });
     return runAiTask(deps, P, { question, history: [], cards: [] }, options);
@@ -60,6 +62,12 @@ describe('the AI acting on the board (two tiers)', () => {
     expect(readText(answer.body)).toBe('Made two cards and grouped them.');
     expect(answer.ai?.actions).toMatchObject({ made: 2, grouped: 1, rounds: 3, usage: { input: 300, output: 30 } });
     expect(answer.ai?.actions?.stepId).toBeTruthy();
+    // Each step kept for the replay, with the cards it touched (the group shows its cards).
+    const cardRefs = state.freeCards.map((c) => ({ kind: 'free', id: c.id }));
+    expect(answer.ai?.actions?.steps).toEqual([
+      { tool: 'add_cards', refs: cardRefs },
+      { tool: 'group', refs: cardRefs },
+    ]);
 
     await history.undoStep(answer.ai!.actions!.stepId!, { repository, actor: userActor('u-me') });
     const after = await repository.load(P);
@@ -114,6 +122,15 @@ describe('the AI acting on the board (two tiers)', () => {
     expect(failing.sent).toHaveLength(2);
     expect(failing.sent[1]!.tools).toBeUndefined();
     expect(readText(b.body)).toBe('Plain answer.');
+    // Said under the answer; a model that never had tools offered is not marked.
+    expect(b.ai?.withoutTools).toBe(true);
+    expect(a.ai?.withoutTools).toBeUndefined();
+
+    // No AI at all: the failure says so, not that the board was out of reach.
+    const none = setup([new Error('tools not supported'), new Error('no AI set up')]);
+    const c = await none.ask('@AI ideas?');
+    expect(c.ai?.status).toBe('failed');
+    expect(c.ai?.withoutTools).toBeUndefined();
   });
 
   it('stop: what is done stays, and the answer says it was stopped', async () => {
@@ -127,5 +144,63 @@ describe('the AI acting on the board (two tiers)', () => {
     expect(answer.ai?.status).toBe('cancelled');
     expect(answer.ai?.actions?.stopped).toBe(true);
     expect((await repository.load(P)).freeCards.map((c) => readText(c.text))).toEqual(['One']);
+  });
+
+  it('makes a point in the project, on the board, as the AI; "undo all of it" takes the point away too', async () => {
+    const research = new MemoryResearchRepository();
+    const { repository, history, ask } = setup(
+      [{ calls: [call('add_point', { text: 'Working memory holds about four chunks.' })] }, { content: 'Made the point.' }],
+      true,
+      research,
+    );
+    const answer = await ask('@AI make a point from what we said');
+    const [claim] = await research.listClaims({ projectId: 'p1' });
+    expect(claim).toMatchObject({ title: 'Working memory holds about four chunks.', aiSuggested: true });
+    const state = await repository.load(P);
+    expect(state.items.map((i) => i.ref)).toEqual([{ kind: 'knowledge', objectKind: 'claim', id: claim!.id }]);
+    expect(state.items[0]!.createdBy).toMatchObject({ kind: 'ai', userId: 'u-me' });
+    expect(answer.ai?.actions).toMatchObject({ made: 1, steps: [{ tool: 'add_point' }] });
+
+    await history.undoStep(answer.ai!.actions!.stepId!, { repository, actor: userActor('u-me') });
+    expect((await repository.load(P)).items).toHaveLength(0);
+    expect(await research.listClaims({ projectId: 'p1' })).toHaveLength(0);
+  });
+
+  it('without a project, the AI is told it can only make a card', async () => {
+    const { sent, ask } = setup([{ calls: [call('add_point', { text: 'X' })] }, { content: 'ok' }]);
+    await ask('@AI make a point');
+    expect(sent[1]!.messages.at(-1)!.content).toContain('no project');
+  });
+
+  it("reads a source's pages: an excerpt opens at its page; nothing on the board changes", async () => {
+    const research = new MemoryResearchRepository();
+    await research.transact(async (tx) => {
+      tx.putWork(makeWork({ id: 'w-1', title: 'Baddeley 2000', projectIds: ['p1'] }));
+      tx.putEvidence(makeEvidence({ id: 'e-1', projectId: 'p1', workId: 'w-1', exactQuote: 'the episodic buffer', locator: makeResearchLocator({ workId: 'w-1', pageNumber: 3 }) }));
+    });
+    const asked: [string, number, number][] = [];
+    const readSource = async (workId: string, from: number, count: number) => {
+      asked.push([workId, from, count]);
+      return { title: 'Baddeley 2000', total: 9, pages: [{ page: from, text: 'A fourth component, the episodic buffer.' }] };
+    };
+    const { sent, ask } = setup(
+      [
+        { calls: [call('search_project', { query: '' })] },
+        { calls: [call('read_source', { source: 'e1' })] },
+        { calls: [call('read_source', { source: 's1', page: 7, pages: 2 })] },
+        { content: 'It adds an episodic buffer.' },
+      ],
+      true,
+      research,
+      readSource,
+    );
+    const answer = await ask('@AI what does Baddeley say about the buffer?');
+    expect(asked).toEqual([
+      ['w-1', 3, 1],
+      ['w-1', 7, 2],
+    ]);
+    expect(sent.at(-1)!.messages.map((m) => m.content).join('\n')).toContain('--- page 3 ---\nA fourth component, the episodic buffer.');
+    expect(answer.ai?.actions?.stepId ?? null).toBeNull();
+    expect(answer.ai?.actions?.steps).toBeUndefined();
   });
 });

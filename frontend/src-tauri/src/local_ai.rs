@@ -174,6 +174,26 @@ pub fn chat(
     })
 }
 
+/// v0.6: one turn with tools (AI agent plan §7). A model that cannot
+/// take tools makes Ollama answer with an error; the WebView then
+/// answers without them.
+pub fn chat_tools(
+    model: &str,
+    messages: &[crate::ai_tools::ToolMessage],
+    tools: &[crate::ai_tools::ToolSpec],
+) -> Result<crate::ai_tools::ToolReply, WorkspaceError> {
+    if model.trim().is_empty() || model.len() > 200 || model.contains('\0') {
+        return Err(WorkspaceError::validation_failed("Ollama model name is invalid"));
+    }
+    crate::ai_tools::validate(messages, tools)?;
+    let body = crate::ai_tools::ollama_body(model, messages, tools).to_string();
+    let raw = request("/api/chat", "POST", Some(&body), Duration::from_secs(180)).map_err(WorkspaceError::db_unusable)?;
+    let parsed: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|_| WorkspaceError::db_unusable("Ollama returned invalid JSON"))?;
+    let (content, tool_calls, usage, reasoning) = crate::ai_tools::read_ollama(&parsed);
+    Ok(crate::ai_tools::ToolReply { content, tool_calls, usage, reasoning, model: model.to_string(), provider: "ollama".to_string() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

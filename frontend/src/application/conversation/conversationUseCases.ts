@@ -288,6 +288,7 @@ export interface PostAnswerInput {
   readonly citedMemoryIds?: readonly string[];
   readonly status?: AiAnswer['status'];
   readonly skippedOwnThinking?: boolean;
+  readonly withoutTools?: boolean;
   /** v0.6: what the AI did on the board. */
   readonly actions?: AiActions;
   /** v0.6: what it may only suggest (ids are given here). */
@@ -322,6 +323,7 @@ export async function postAnswer(deps: ConversationDeps, container: EntityContai
         ...(input.citedMemoryIds ? { citedMemoryIds: [...input.citedMemoryIds] } : {}),
         status: input.status ?? 'complete',
         ...(input.skippedOwnThinking ? { skippedOwnThinking: true } : {}),
+        ...(input.withoutTools ? { withoutTools: true } : {}),
         ...(input.actions ? { actions: input.actions } : {}),
       },
       skillId: null,
