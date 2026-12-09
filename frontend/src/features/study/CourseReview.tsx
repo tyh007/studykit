@@ -6,6 +6,10 @@
  * the page of the slides it came from). Writing is optional; "See again"
  * is a label the person may stick on; "Next" moves on either way. An exam
  * date only changes the order. No scores, no counts to reach, no reminders.
+ *
+ * S5 (D3): "Sort by forgetting curve" (off unless turned on). When on,
+ * the back offers "Did not recall / Hard / Recalled"; a tap is the
+ * person's own word on the card and moves on. It changes the order only.
  */
 
 import React from 'react';
@@ -17,7 +21,9 @@ import {
   saveReview,
   withExamDate,
   withFlipped,
+  withRecall,
   withSeeAgain,
+  withSpaced,
   writeAnswer,
   type ReviewState,
   type ReviewStore,
@@ -103,6 +109,11 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
     keepAnswer();
     setIndex((i) => i + 1);
   };
+  const recall = (g: 1 | 2 | 3) => {
+    if (!card) return;
+    update(withRecall(review, card.id, g, new Date().toISOString()));
+    next();
+  };
   const again = () => {
     setRound(reviewOrder(cards, review).map((c) => c.id));
     setIndex(0);
@@ -134,6 +145,15 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
             data-testid="course-review-exam"
           />
         </label>
+        <label className="course-review__spaced">
+          <input
+            type="checkbox"
+            checked={review.spaced === true}
+            onChange={(e) => update(withSpaced(review, e.target.checked))}
+            data-testid="course-review-spaced"
+          />
+          <span>{t('courseReview.spaced')}</span>
+        </label>
         {ids.length > 0 && card && (
           <span className="course-review__where" data-testid="course-review-where">
             {t('courseReview.where', { n: index + 1, total: ids.length })}
@@ -141,6 +161,11 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
         )}
       </header>
 
+      {review.spaced && (
+        <p className="course-review__note" data-testid="course-review-spaced-note">
+          {t('courseReview.spacedNote')}
+        </p>
+      )}
       {cards.length === 0 ? (
         <p className="course-review__empty" data-testid="course-review-empty">
           {t('courseReview.empty')}
@@ -190,6 +215,15 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
               data-testid="course-review-answer"
             />
           </label>
+          {flipped && review.spaced && (
+            <div className="course-review__recall" role="group" aria-label={t('courseReview.recallLabel')} data-testid="course-review-recall">
+              {([1, 2, 3] as const).map((g) => (
+                <button key={g} type="button" className="sk-btn sk-btn-md sk-btn-secondary" onClick={() => recall(g)} data-testid={`course-review-recall-${g}`}>
+                  {t(`courseReview.recall.${g}`)}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="course-review__actions">
             {!flipped && (
               <button type="button" className="sk-btn sk-btn-md sk-btn-primary" onClick={flip} data-testid="course-review-flip">

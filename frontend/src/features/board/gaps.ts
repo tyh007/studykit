@@ -6,17 +6,12 @@
  * §4.6 "板上没挂任何东西的问题卡").
  */
 
-import { itemIdFor, type BoardItem, type BoardLink, type FreeCard } from '../../domain/board';
+import { isQuestionText, itemIdFor, type BoardItem, type BoardLink, type FreeCard } from '../../domain/board';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
 import { BOARD_GAP_ORDER, type BoardGap, type BoardGapKind, type BoardRelation } from './content';
 
-const QUESTION = /[?？]\s*$/;
-
-/** A card written as a question. */
-export function isQuestionText(text: string): boolean {
-  return QUESTION.test(text.trim());
-}
+export { isQuestionText };
 
 export interface BoardGapsInput {
   readonly container: EntityContainer;

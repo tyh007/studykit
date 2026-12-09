@@ -7,17 +7,22 @@
  * labelled "see again", and when each card was last turned over. With an
  * exam date set, "see again" cards and the ones not turned for longest
  * come first; that is all the date does (no reminders).
+ *
+ * S5 (D3): the person may turn on "按遗忘曲线排序" (FSRS, `fsrs.ts`): after
+ * turning a card over they say how it went, and cards they are likely to
+ * have forgotten come first. Off by default; still only the order.
  */
 
-import type { FreeCard } from '../../domain/board';
+import { isQuestionCard, type FreeCard } from '../../domain/board';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { readText, writeText } from '../../domain/text';
 import { touchMeta } from '../../domain/entityMeta';
 import { now, type BoardDeps } from '../board/boardUseCases';
+import { rate, retrievability, TARGET_RETENTION, type CardMemory, type Recall } from './fsrs';
 
-/** The question cards of a board: made as questions, or written with the question hint. */
+/** The question cards of a board: made as questions, or written on it ending in a question mark. */
 export function questionCards(cards: readonly FreeCard[]): FreeCard[] {
-  return cards.filter((c) => (c.mark === 'question' || c.hintRole === 'question') && readText(c.text).trim().length > 0);
+  return cards.filter((c) => isQuestionCard(c) && readText(c.text).trim().length > 0);
 }
 
 export interface ReviewState {
@@ -29,6 +34,10 @@ export interface ReviewState {
   readonly examDate?: string;
   /** S5: card id → how many times it was turned over (for "questions I keep coming back to"). */
   readonly turns?: Readonly<Record<string, number>>;
+  /** S5 (D3): "按遗忘曲线排序" is on (off unless the person turns it on). */
+  readonly spaced?: boolean;
+  /** S5 (D3): card id → its memory, from the person's own "recalled / hard / did not". */
+  readonly memory?: Readonly<Record<string, CardMemory>>;
 }
 
 export const EMPTY_REVIEW: ReviewState = { seeAgain: [], flipped: {} };
@@ -71,10 +80,21 @@ export function loadReview(store: ReviewStore, userId: string, courseId: string)
       flipped: v.flipped && typeof v.flipped === 'object' ? (v.flipped as Record<string, string>) : {},
       ...(typeof v.examDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.examDate) ? { examDate: v.examDate } : {}),
       ...(v.turns && typeof v.turns === 'object' ? { turns: v.turns as Record<string, number> } : {}),
+      ...(v.spaced === true ? { spaced: true } : {}),
+      ...(v.memory && typeof v.memory === 'object' ? { memory: validMemory(v.memory) } : {}),
     };
   } catch {
     return EMPTY_REVIEW;
   }
+}
+
+function validMemory(raw: object): Record<string, CardMemory> {
+  const out: Record<string, CardMemory> = {};
+  for (const [id, m] of Object.entries(raw)) {
+    const x = m as Partial<CardMemory>;
+    if (typeof x?.s === 'number' && x.s > 0 && typeof x.d === 'number' && typeof x.at === 'string') out[id] = { s: x.s, d: x.d, at: x.at };
+  }
+  return out;
 }
 
 export function saveReview(store: ReviewStore, userId: string, courseId: string, state: ReviewState): void {
@@ -88,6 +108,18 @@ export function withSeeAgain(state: ReviewState, cardId: string, on: boolean): R
 
 export function withFlipped(state: ReviewState, cardId: string, at: string): ReviewState {
   return { ...state, flipped: { ...state.flipped, [cardId]: at }, turns: { ...state.turns, [cardId]: (state.turns?.[cardId] ?? 0) + 1 } };
+}
+
+/** S5 (D3): turn "按遗忘曲线排序" on or off. What was rated is kept either way. */
+export function withSpaced(state: ReviewState, on: boolean): ReviewState {
+  const { spaced: _drop, ...rest } = state;
+  void _drop;
+  return on ? { ...rest, spaced: true } : rest;
+}
+
+/** S5 (D3): the person says how it went with this card. */
+export function withRecall(state: ReviewState, cardId: string, recall: Recall, at: string): ReviewState {
+  return { ...state, memory: { ...state.memory, [cardId]: rate(state.memory?.[cardId], recall, at) } };
 }
 
 /** S5: turned over this often, a question counts as one I keep coming back to. */
@@ -118,8 +150,9 @@ export function withExamDate(state: ReviewState, date: string | null): ReviewSta
  * an exam date, "see again" first, then the ones not turned for longest
  * (never turned before any).
  */
-export function reviewOrder(cards: readonly FreeCard[], state: ReviewState): FreeCard[] {
+export function reviewOrder(cards: readonly FreeCard[], state: ReviewState, at: string = new Date().toISOString()): FreeCard[] {
   const byAge = [...cards].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  if (state.spaced) return spacedOrder(byAge, state, at);
   if (!state.examDate) return byAge;
   const again = new Set(state.seeAgain);
   const last = (c: FreeCard) => state.flipped[c.id] ?? '';
@@ -132,6 +165,28 @@ export function reviewOrder(cards: readonly FreeCard[], state: ReviewState): Fre
       const t = last(x.c).localeCompare(last(y.c));
       return t !== 0 ? t : x.i - y.i;
     })
+    .map(({ c }) => c);
+}
+
+/**
+ * S5 (D3), with "按遗忘曲线排序" on: "see again" first; then cards whose
+ * chance of being recalled has fallen below 90%, lowest first; then cards
+ * never rated, in the board's order; then the rest, lowest chance first.
+ * With an exam date, the chance is taken at the exam date.
+ */
+function spacedOrder(byAge: readonly FreeCard[], state: ReviewState, at: string): FreeCard[] {
+  const again = new Set(state.seeAgain);
+  const when = state.examDate && state.examDate > at.slice(0, 10) ? `${state.examDate}T09:00:00.000Z` : at;
+  const rank = (c: FreeCard, i: number): [number, number] => {
+    if (again.has(c.id)) return [0, i];
+    const m = state.memory?.[c.id];
+    if (!m) return [2, i];
+    const r = retrievability(m, when);
+    return [r < TARGET_RETENTION ? 1 : 3, r];
+  };
+  return byAge
+    .map((c, i) => ({ c, k: rank(c, i), i }))
+    .sort((x, y) => x.k[0] - y.k[0] || x.k[1] - y.k[1] || x.i - y.i)
     .map(({ c }) => c);
 }
 

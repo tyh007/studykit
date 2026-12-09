@@ -108,3 +108,24 @@
   color: var(--color-text-secondary);
   text-align: center;
 }
+
+/* S5 (D3): "Sort by forgetting curve" — off unless turned on. */
+.course-review__spaced {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  cursor: pointer;
+}
+
+.course-review__note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.course-review__recall {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

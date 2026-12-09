@@ -46,7 +46,7 @@ import {
   conversationIdFor,
 } from './conversation';
 import { checkEntityMeta, containerKey, type EntityContainer, type EntityMeta } from './entityMeta';
-import { isTextValue, type TextValue } from './text';
+import { isTextValue, readText, type TextValue } from './text';
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -510,4 +510,23 @@ export function checkBoardConsistency(container: EntityContainer, records: Board
     }
   }
   return problems;
+}
+
+const QUESTION_END = /[?？]\s*$/;
+
+/** Text written as a question: it ends in a question mark. */
+export function isQuestionText(text: string): boolean {
+  return QUESTION_END.test(text.trim());
+}
+
+/**
+ * A question card: made as one (a question in the notes beside the
+ * slides, an old course's question), or a plain card written on the
+ * board that ends in a question mark. A card marked as something else
+ * (a to-do, a quote…) is not one.
+ */
+export function isQuestionCard(card: FreeCard): boolean {
+  if (card.mark === 'question' || card.hintRole === 'question') return true;
+  if (card.mark || card.notesFor) return false;
+  return isQuestionText(readText(card.text));
 }

@@ -102,11 +102,13 @@
   flex-direction: column;
 }
 
-/* Opened in place of the board: covers it, scrolls on its own. */
+/* Opened in place of the board: covers it, scrolls on its own. Above the
+   board status (14), which sits outside the board's own layer; below the
+   floating conversation (18). */
 .project-view__opened {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 16;
   overflow: auto;
   background: var(--bg-solid, var(--surface));
 }
