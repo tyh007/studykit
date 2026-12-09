@@ -38,6 +38,8 @@ import {
   type Decision,
   type DraftOutcome,
   type MemoryItem,
+  type TidyRun,
+  type CourseSetting,
   type MessageMark,
   type Skill,
   type StatusVerdict,
@@ -213,6 +215,8 @@ export interface BoardEntities {
   decision: Decision;
   skill: Skill;
   memory: MemoryItem;
+  tidy_run: TidyRun;
+  course_setting: CourseSetting;
 }
 
 export type BoardEntityType = keyof BoardEntities;
@@ -234,6 +238,8 @@ export const BOARD_ENTITY_TYPES: readonly BoardEntityType[] = [
   'decision',
   'skill',
   'memory',
+  'tidy_run',
+  'course_setting',
 ] as const;
 
 export function isBoardEntityType(value: unknown): value is BoardEntityType {

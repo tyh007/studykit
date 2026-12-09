@@ -27,6 +27,8 @@ export interface ReviewState {
   readonly flipped: Readonly<Record<string, string>>;
   /** `YYYY-MM-DD`, or absent. */
   readonly examDate?: string;
+  /** S5: card id → how many times it was turned over (for "questions I keep coming back to"). */
+  readonly turns?: Readonly<Record<string, number>>;
 }
 
 export const EMPTY_REVIEW: ReviewState = { seeAgain: [], flipped: {} };
@@ -41,6 +43,24 @@ function storageKey(userId: string, courseId: string): string {
   return `studykit.review.${userId || 'local'}.${courseId}`;
 }
 
+/** This device's storage (private mode: nothing is kept). */
+export const deviceReviewStore: ReviewStore = {
+  get: (key) => {
+    try {
+      return globalThis.localStorage?.getItem(key) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  set: (key, value) => {
+    try {
+      globalThis.localStorage?.setItem(key, value);
+    } catch {
+      /* private mode: the order is simply not kept */
+    }
+  },
+};
+
 export function loadReview(store: ReviewStore, userId: string, courseId: string): ReviewState {
   try {
     const raw = store.get(storageKey(userId, courseId));
@@ -50,6 +70,7 @@ export function loadReview(store: ReviewStore, userId: string, courseId: string)
       seeAgain: Array.isArray(v.seeAgain) ? v.seeAgain.filter((x): x is string => typeof x === 'string') : [],
       flipped: v.flipped && typeof v.flipped === 'object' ? (v.flipped as Record<string, string>) : {},
       ...(typeof v.examDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.examDate) ? { examDate: v.examDate } : {}),
+      ...(v.turns && typeof v.turns === 'object' ? { turns: v.turns as Record<string, number> } : {}),
     };
   } catch {
     return EMPTY_REVIEW;
@@ -66,7 +87,24 @@ export function withSeeAgain(state: ReviewState, cardId: string, on: boolean): R
 }
 
 export function withFlipped(state: ReviewState, cardId: string, at: string): ReviewState {
-  return { ...state, flipped: { ...state.flipped, [cardId]: at } };
+  return { ...state, flipped: { ...state.flipped, [cardId]: at }, turns: { ...state.turns, [cardId]: (state.turns?.[cardId] ?? 0) + 1 } };
+}
+
+/** S5: turned over this often, a question counts as one I keep coming back to. */
+export const OFTEN_TURNED = 3;
+
+/**
+ * Question cards I keep coming back to: turned over often, or labelled
+ * "see again" by me. A list for me to look at, from my own review; it
+ * goes to the AI only if I choose to remember one.
+ */
+export function oftenTurned(cards: readonly FreeCard[], state: ReviewState, limit = 10): { card: FreeCard; turns: number }[] {
+  const again = new Set(state.seeAgain);
+  return questionCards(cards)
+    .map((card) => ({ card, turns: state.turns?.[card.id] ?? 0 }))
+    .filter((x) => x.turns >= OFTEN_TURNED || again.has(x.card.id))
+    .sort((a, b) => b.turns - a.turns)
+    .slice(0, limit);
 }
 
 export function withExamDate(state: ReviewState, date: string | null): ReviewState {

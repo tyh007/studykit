@@ -812,6 +812,25 @@ button.conversation-chip:hover {
   opacity: 0.6;
 }
 
+/* Memory P1: "not relevant" next to each memory an answer was given. */
+.conversation-memory {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.conversation-memory__not,
+.conversation-memory__noted {
+  font-size: 0.7rem;
+  color: var(--color-text-secondary);
+}
+
+.conversation-chip__tag {
+  margin-right: 4px;
+  font-size: 0.68rem;
+  color: var(--color-text-secondary);
+}
+
 .status__judge {
   margin-top: 8px;
   padding-top: 8px;
@@ -940,4 +959,52 @@ button.conversation-chip:hover {
   display: flex;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* Memory P3: a trial skill under / */
+.conversation-skills__tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+/* S5: how the AI answers in a course */
+.conversation-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin: 4px 0;
+}
+.conversation-style__mine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.conversation-style select {
+  font: inherit;
+}
+.conversation-style__course > summary {
+  cursor: pointer;
+}
+.conversation-style__course[open] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+}
+.conversation-style__course[open] > summary,
+.conversation-style__course[open] > .conversation-style__note {
+  flex-basis: 100%;
+}
+.conversation-style__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

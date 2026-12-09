@@ -5,11 +5,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { proposeMemory, confirmMemory, saveSkill } from '../../application/conversation/conversationUseCases';
+import { proposeMemory, confirmMemory, saveSkill, pinMemory } from '../../application/conversation/conversationUseCases';
+import type { MemoryItem } from '../../domain/conversation';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import type { SourceLink } from '../../domain/conversation';
 import { personalContainer, userActor } from '../../domain/entityMeta';
-import { readText } from '../../domain/text';
+import { plainText, readText } from '../../domain/text';
 import { projectContainer } from '../../domain/workspace';
 import { useBoardState } from '../board/useBoardState';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
@@ -168,5 +169,110 @@ describe('skills (W7)', () => {
     expect(within(row).queryByTestId('skill-edit')).toBeNull();
     expect(within(row).queryByTestId('skill-delete')).toBeNull();
     expect(within(row).getByTestId('skill-export')).toBeTruthy();
+  });
+});
+
+describe('memory P1: anchors and organised memories, pin, earlier wordings, search', () => {
+  it('an organised memory needs its tidy-up, a passed check and two sources in the record; an anchor needs a person', async () => {
+    const { deps, repository } = setup();
+    const m = await proposeMemory(deps, P, { content: 'Only 2015 on', layer: 'team', sources: [{ type: 'message', id: 'm1' }] });
+    expect(m).toMatchObject({ standing: 'anchor', wordedBy: 'person' });
+    const organized = (more: Partial<MemoryItem>): MemoryItem => ({ ...m, id: 'mem_o', standing: 'organized', status: 'active', confirmedBy: null, confirmedAt: null, ...more });
+    const save = (x: MemoryItem) => repository.transact(P, (tx) => tx.save('memory', x));
+    await expect(save(organized({}))).rejects.toThrow(/names the tidy-up/);
+    await expect(save(organized({ tidyRunId: 't1', check: { passed: true, by: 'model', at: '2026-12-08T00:00:00Z' } }))).rejects.toThrow(/at least two/);
+    await save(
+      organized({
+        tidyRunId: 't1',
+        check: { passed: true, by: 'model', at: '2026-12-08T00:00:00Z' },
+        sources: [{ type: 'message', id: 'm1' }, { type: 'decision', id: 'd1' }],
+      }),
+    );
+    // An anchor in use was confirmed by a person, never the AI.
+    await expect(save({ ...m, id: 'mem_a', status: 'active', confirmedBy: { kind: 'ai', userId: 'u-me', provider: 'x', model: 'y' }, confirmedAt: '2026-12-08T00:00:00Z' })).rejects.toThrow(/never the AI/);
+  });
+
+  it('editing keeps the earlier wording, which can be put back; pinning stops at five', async () => {
+    const { deps, repository } = setup();
+    const m = await proposeMemory(deps, P, { content: 'Old wording', layer: 'team', sources: [{ type: 'message', id: 'm1' }] });
+    await confirmMemory(deps, P, m.id);
+    render(<Memory deps={deps} />);
+    const row = await within(await screen.findByTestId('memory-group-project')).findByTestId('memory-row');
+    fireEvent.click(within(row).getByTestId('memory-edit'));
+    fireEvent.change(within(row).getByTestId('memory-edit-input'), { target: { value: 'New wording' } });
+    fireEvent.click(within(row).getByTestId('memory-edit-save'));
+    const history = await within(row).findByTestId('memory-history');
+    expect(history).toHaveTextContent('Old wording');
+    fireEvent.click(within(history).getByTestId('memory-restore'));
+    await waitFor(async () => expect(readText((await repository.load(P)).memories[0]!.content)).toBe('Old wording'));
+    expect((await repository.load(P)).memories[0]!.revisions!.map((r) => readText(r.content))).toEqual(['New wording']);
+
+    fireEvent.click(within(row).getByTestId('memory-pin'));
+    await waitFor(async () => expect((await repository.load(P)).memories[0]!.pinned).toBe(true));
+    for (let i = 0; i < 4; i++) {
+      const x = await proposeMemory(deps, P, { content: `Rule ${i}`, layer: 'team', sources: [{ type: 'message', id: 'm1' }] });
+      await confirmMemory(deps, P, x.id);
+      await pinMemory(deps, P, x.id, true);
+    }
+    const sixth = await proposeMemory(deps, P, { content: 'One too many', layer: 'team', sources: [{ type: 'message', id: 'm1' }] });
+    await confirmMemory(deps, P, sixth.id);
+    await expect(pinMemory(deps, P, sixth.id, true)).rejects.toThrow(/At most 5/);
+  });
+
+  it('search finds by words and topic', async () => {
+    const { deps } = setup();
+    for (const content of ['筛选只纳入 2015 年以后的文献', '图表用 APA 第 7 版']) {
+      const x = await proposeMemory(deps, P, { content, layer: 'team', sources: [{ type: 'message', id: 'm1' }] });
+      await confirmMemory(deps, P, x.id);
+    }
+    render(<Memory deps={deps} />);
+    const group = await screen.findByTestId('memory-group-project');
+    await within(group).findByText('图表用 APA 第 7 版');
+    fireEvent.change(screen.getByTestId('memory-search'), { target: { value: '筛选标准' } });
+    await waitFor(() => expect(within(group).getAllByTestId('memory-row')).toHaveLength(1));
+    expect(within(group).getByTestId('memory-row')).toHaveTextContent('筛选只纳入');
+  });
+});
+
+describe('skills that improve with use (memory P3)', () => {
+  it('a hand-written skill: an addition waits for me; taking it makes a new version, and the old one can be restored', async () => {
+    const { deps, repository } = setup();
+    const skill = await saveSkill(deps, ME, { name: '查引用', summary: '', instructions: '检查引用格式', origin: 'own' });
+    await repository.transact(ME, (tx) => {
+      const s = tx.get('skill', skill.id)!;
+      tx.save('skill', {
+        ...s,
+        challenger: { instructions: plainText('检查引用格式\n只看正文'), added: '只看正文', why: '两次都追问了正文', sources: [], startedAt: s.updatedAt, fromVersion: 1, fingerprint: 'add:只看正文' },
+      });
+    });
+    render(<Skills deps={deps} />);
+    const addition = await screen.findByTestId('skill-addition');
+    expect(addition).toHaveTextContent('An improved version: adds “只看正文”');
+    expect(screen.getByTestId('skill-auto-improve')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('skill-addition-accept'));
+    await waitFor(() => expect(screen.queryByTestId('skill-addition')).toBeNull());
+    expect(readText((await repository.load(ME)).skills[0]!.instructions)).toBe('检查引用格式\n只看正文');
+    fireEvent.click(screen.getByText('Earlier versions (1)'));
+    fireEvent.click(screen.getByTestId('skill-history-restore'));
+    await waitFor(async () => expect(readText((await repository.load(ME)).skills[0]!.instructions)).toBe('检查引用格式'));
+  });
+
+  it('a trial skill is marked and can be kept; a put-away one can be put back', async () => {
+    const { deps, repository } = setup();
+    const trial = await saveSkill(deps, ME, { name: '列方法', summary: '', instructions: '列出每篇的研究方法', origin: 'own' });
+    const away = await saveSkill(deps, ME, { name: '旧技能', summary: '', instructions: '很久没用', origin: 'own' });
+    await repository.transact(ME, (tx) => {
+      tx.save('skill', { ...tx.get('skill', trial.id)!, standing: 'trial' });
+      tx.save('skill', { ...tx.get('skill', away.id)!, putAway: { at: away.updatedAt, reason: 'unused' } });
+    });
+    render(<Skills deps={deps} />);
+    const mine = await screen.findByTestId('skills-group-mine');
+    await waitFor(() => expect(within(mine).getAllByTestId('skill-row')).toHaveLength(1));
+    expect(within(mine).getByTestId('skill-row')).toHaveTextContent('Trial');
+    fireEvent.click(within(mine).getByTestId('skill-keep'));
+    await waitFor(async () => expect((await repository.load(ME)).skills.find((s) => s.id === trial.id)!.standing).toBeUndefined());
+    fireEvent.click(screen.getByText('Put away (1)'));
+    fireEvent.click(screen.getByTestId('skill-put-back'));
+    await waitFor(() => expect(within(mine).getAllByTestId('skill-row')).toHaveLength(2));
   });
 });

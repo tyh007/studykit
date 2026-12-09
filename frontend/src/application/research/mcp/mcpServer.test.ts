@@ -14,6 +14,13 @@ import { decideDraft } from '../aiPartner';
 import { loadProvenanceReport } from '../provenanceReport';
 import { verifyEvidence } from '../researchUseCases';
 import { createOutput } from '../../output/outputUseCases';
+import { createBoardRepository, createInMemoryBoardRecordStore } from '../../../repositories/boardRepository';
+import { BoardHistory } from '../../board/boardHistory';
+import { addFreeCard } from '../../board/boardUseCases';
+import { postMessage } from '../../conversation/conversationUseCases';
+import { userActor } from '../../../domain/entityMeta';
+import { projectContainer } from '../../../domain/workspace';
+import { readText } from '../../../domain/text';
 import { makeEvidence, makeResearchLocator, makeResearchProject, makeWork } from '../../../domain/__fixtures__/domain-fixtures';
 
 const P = 'p-shared';
@@ -65,7 +72,7 @@ describe('MCP protocol', () => {
   it('initializes with the rules in its instructions, and lists read and propose tools', async () => {
     const init = await call('initialize', { protocolVersion: '1999-01-01', clientInfo: { name: 'X' } }, null);
     expect(init.json.result.protocolVersion).toBe('2025-06-18');
-    expect(init.json.result.instructions).toContain('You cannot change the project directly');
+    expect(init.json.result.instructions).toContain('You cannot change the argument directly');
     const tools = (await call('tools/list')).json.result.tools;
     expect(tools.map((t: { name: string }) => t.name)).toEqual(['list_projects', 'get_project', 'list_sources', 'list_excerpts', 'propose_excerpt', 'propose_point']);
     expect(tools.find((t: { name: string }) => t.name === 'propose_point').annotations.readOnlyHint).toBe(false);
@@ -154,5 +161,73 @@ describe('what an agent can propose', () => {
     shared.delete(P);
     expect((await tool('propose_point', { projectId: P, title: 'T', why: 'w' })).isError).toBe(true);
     expect((await tool('list_projects')).data.projects).toEqual([]);
+  });
+});
+
+describe('v0.6: an agent on the board, with the built-in AI\'s two tiers', () => {
+  async function withBoard() {
+    const boards = createBoardRepository(createInMemoryBoardRecordStore());
+    const histories = new Map<string, BoardHistory>();
+    host = new McpHost({
+      repository: repo,
+      sharedProjectIds: () => shared,
+      userId: () => 'u-1',
+      onActivity: (a) => activity.push(a),
+      board: { repository: boards, historyFor: (c) => histories.get(c.id) ?? (histories.set(c.id, new BoardHistory()), histories.get(c.id)!) },
+    });
+    const init = await call('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'Claude Desktop' } }, null);
+    sessionId = init.sessionId!;
+    const person = { repository: boards, actor: userActor('u-1'), newId: (p: string) => `${p}_${Math.random().toString(36).slice(2)}` };
+    return { boards, person, history: () => histories.get(P)! };
+  }
+  const BOARD = projectContainer(null, P);
+
+  it('lists the board tools; makes cards as the AI for the person, one undo step per call, and says so in the conversation', async () => {
+    const { boards, history } = await withBoard();
+    const names = (await call('tools/list')).json.result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['read_board', 'add_cards', 'suggest_remove', 'read_conversation']));
+
+    expect((await tool('read_board', { projectId: P })).data.result).toContain('The board is empty.');
+    const made = await tool('add_cards', { projectId: P, cards: [{ text: 'Naps help' }, { text: 'How long?', kind: 'question' }], note: 'Two cards from the nap papers.' });
+    expect(made.isError).toBe(false);
+    const state = await boards.load(BOARD);
+    expect(state.freeCards.map((c) => readText(c.text)).sort()).toEqual(['How long?', 'Naps help']);
+    expect(state.freeCards.find((c) => readText(c.text) === 'Naps help')!.createdBy).toMatchObject({ kind: 'ai', userId: 'u-1', provider: 'mcp', model: 'Claude Desktop' });
+    const [message] = state.messages;
+    expect(message!.ai).toMatchObject({ agent: 'Claude Desktop', answers: '', actions: { made: 2 } });
+    expect(readText(message!.body)).toBe('Two cards from the nap papers.');
+
+    // Tags last for the session: c1 is the first card it made.
+    expect((await tool('edit_card', { projectId: P, card: 'c1', text: 'Naps help recall' })).isError).toBe(false);
+    expect((await boards.load(BOARD)).freeCards.map((c) => readText(c.text))).toContain('Naps help recall');
+
+    // Each call is its own undo step: taking back the edit leaves the cards.
+    const editMessage = (await boards.load(BOARD)).messages.find((m) => m.ai?.actions?.edited === 1)!;
+    await history().undoStep(editMessage.ai!.actions!.stepId!, { repository: boards, actor: userActor('u-1') });
+    expect((await boards.load(BOARD)).freeCards.map((c) => readText(c.text)).sort()).toEqual(['How long?', 'Naps help']);
+    await history().undoStep(message!.ai!.actions!.stepId!, { repository: boards, actor: userActor('u-1') });
+    expect((await boards.load(BOARD)).freeCards).toHaveLength(0);
+  });
+
+  it("people's cards keep their words; removing is only a suggestion in the conversation", async () => {
+    const { boards, person } = await withBoard();
+    await addFreeCard(person, BOARD, { x: 0, y: 0, text: 'Mine' });
+    await tool('read_board', { projectId: P });
+    const edit = await tool('edit_card', { projectId: P, card: 'c1', text: 'Better' });
+    expect(edit.isError).toBe(true);
+    expect(edit.text).toMatch(/words stay theirs/);
+    const removal = await tool('suggest_remove', { projectId: P, cards: ['c1'], reason: 'Repeats' });
+    expect(removal.data).toMatchObject({ suggested: 1 });
+    const state = await boards.load(BOARD);
+    expect(state.freeCards).toHaveLength(1);
+    expect(state.messages.at(-1)!.embeds[0]).toMatchObject({ type: 'suggestion', suggestion: { op: 'remove', labels: ['Mine'] } });
+  });
+
+  it('reads the shared conversation with who wrote it; not in projects it was not given', async () => {
+    const { person } = await withBoard();
+    await postMessage(person, BOARD, { body: 'Should we keep naps?' });
+    const read = await tool('read_conversation', { projectId: P });
+    expect(read.data.messages).toEqual([expect.objectContaining({ from: 'the researcher (on this device)', text: 'Should we keep naps?' })]);
+    expect((await tool('add_cards', { projectId: HIDDEN, cards: [{ text: 'x' }] })).text).toContain('has not shared it');
   });
 });

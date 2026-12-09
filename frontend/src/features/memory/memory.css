@@ -239,3 +239,145 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Memory P1: search, topics, pin, earlier wordings, long unused. */
+.memory-page__search {
+  width: 100%;
+  max-width: 360px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.memory-topic {
+  list-style: none;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.memory-row__pin,
+.memory-row__stale {
+  margin-right: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.memory-row__history {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.memory-row__history ol {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.memory-row__old {
+  margin-right: 8px;
+  color: var(--color-text-primary, inherit);
+}
+
+.memory-row__when {
+  margin-right: 8px;
+}
+
+.memory-row__topic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.memory-unused > summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}
+
+/* Memory P2: the tidy-up's line, record and switch. */
+.memory-page__tidy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.memory-tidy {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.memory-tidy p {
+  margin: 0;
+}
+
+.memory-tidy__record > summary {
+  cursor: pointer;
+}
+
+.memory-tidy__runs,
+.memory-tidy__changes {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.memory-tidy__run {
+  display: grid;
+  gap: 2px;
+}
+
+.memory-tidy__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.memory-tidy__op {
+  font-weight: 600;
+}
+
+.memory-tidy__changes .is-undone {
+  text-decoration: line-through;
+}
+
+.memory-tidy__problem {
+  color: var(--color-danger);
+}
+
+/* Memory P3: trial skills, additions being tried */
+.skill-row__trial {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.skill-addition {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface);
+}
+.skill-addition p {
+  margin: 0 0 4px;
+}
+.skill-auto {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  margin: 4px 0;
+}

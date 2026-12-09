@@ -44,6 +44,7 @@ export const SYNC_CAPABILITIES = [
   'contribution.read',
   'lock.text',
   'output.create', // write and change the project's writing (W4, plan §7.6)
+  'course.settings', // v0.6 S5: the course's answer style default (the teacher: owner only)
 ] as const;
 export type SyncCapability = (typeof SYNC_CAPABILITIES)[number];
 
@@ -232,6 +233,24 @@ export const SYNC_REGISTRY: Readonly<Record<string, SyncRule>> = {
     immutable: ENVELOPE_IMMUTABLE,
     monotonic: [],
     maxPayloadBytes: 64 * KIB,
+  },
+  // v0.6 S5 (D2): only the course's owner sets how the AI answers by default.
+  'board/course_setting': {
+    conflict: 'lww',
+    scope: 'container',
+    write: { create: 'course.settings', updateOwn: 'course.settings', updateOthers: 'course.settings', removeOwn: 'course.settings', removeOthers: 'course.settings' },
+    immutable: ENVELOPE_IMMUTABLE,
+    monotonic: [],
+    maxPayloadBytes: 4 * KIB,
+  },
+  // Memory P2: the tidy-up writes and undoes the project's memory, so it needs the right to change it.
+  'board/tidy_run': {
+    conflict: 'lww',
+    scope: 'container',
+    write: { create: 'memory.team.confirm', updateOwn: 'memory.team.confirm', updateOthers: 'memory.team.confirm', removeOwn: 'memory.team.confirm', removeOthers: 'memory.team.confirm' },
+    immutable: ENVELOPE_IMMUTABLE,
+    monotonic: [],
+    maxPayloadBytes: 256 * KIB,
   },
   'research/claim': {
     conflict: 'lww',

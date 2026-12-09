@@ -26,7 +26,12 @@ import {
 } from '../../domain/conversation';
 import type { EntityContainer } from '../../domain/entityMeta';
 import type { SkillChoice } from '../../domain/skills';
+import { ANSWER_STYLE_PROMPT } from '../study/answerStyle';
+import type { AnswerStyle } from '../../domain/conversation';
 import { readText } from '../../domain/text';
+import { standingOf } from '../../domain/conversation';
+import type { MemoryUseMap } from '../memory/memoryUse';
+import { isStale, selectMemories } from '../memory/retrieval';
 import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import { normaliseProviderError } from '../../features/ai/kernel/providerRouter';
 import { postAnswer, type ConversationDeps } from './conversationUseCases';
@@ -57,6 +62,20 @@ export interface AskAiInput {
   readonly group?: boolean;
   /** "Don't use memory this time": no memories at all for this question. */
   readonly withoutMemory?: boolean;
+  /** Memory P1: how memories were used on this device, to rank them when there are many. */
+  readonly memoryUse?: MemoryUseMap;
+  /** The project asked in (ranks a personal memory from it higher). */
+  readonly projectId?: string;
+  /**
+   * v0.6 S5: asked in a course. The AI answers only what is asked, does not
+   * grade, and offers to remember only logistics and the student's own choices.
+   */
+  readonly course?: boolean;
+  /** S5 (D1): how to answer in a course; 'direct' adds nothing. */
+  readonly answerStyle?: AnswerStyle;
+  /** Tests: the time and the "now and then" chance used in ranking. */
+  readonly now?: number;
+  readonly random?: () => number;
   /** userId → display name, for the transcript the model reads. */
   readonly names?: Readonly<Record<string, string>>;
   readonly projectQuestion?: string;
@@ -68,6 +87,7 @@ const CARD_TEXT_LIMIT = 2_000;
 const BASE_SYSTEM = [
   'You are the AI in a research group’s conversation, next to their shared board. You are a thinking partner, not a ghostwriter.',
   'Answer briefly: at most four short sentences, one small step, then one question back.',
+  'Answer in the language the last message is written in.',
   'Use only the cards and messages given; when you go beyond them, say so plainly.',
   'Messages are tagged like [m3]. Refer to them by tag when it helps.',
   'If, and only if, something you say belongs on the board, end with a block exactly like:',
@@ -79,6 +99,13 @@ const BASE_SYSTEM = [
   '{"kind": "skill", "name": "a short name", "text": "the instructions, written to you, that would do it again"}.',
   'Offer a skill only for something repeatable, at most one per answer; the person decides whether to keep it.',
   'Offer to remember something (kind "memory", one sentence) only when the person asks you to remember it or says it holds from now on, states a convention, standard or definition the group will keep using, or corrects you on the same point a second time. Otherwise offer no memory.',
+].join('\n');
+
+/** S5: a course is someone studying; the same AI, without a tutor's habits. */
+const COURSE = [
+  'This is a course: someone studying. Answer what they ask; do not grade, praise, lecture or set work unless they ask for it.',
+  'When they ask you to check their understanding, compare it with the material given and say where it differs.',
+  'Offer to remember only practical things (dates, where things are) or choices they state about how they like answers; never what they find hard or got wrong.',
 ].join('\n');
 
 /** How the model is asked to say which memories it relied on. */
@@ -115,12 +142,24 @@ export function transcript(
 }
 
 /**
- * The memories the AI is shown: confirmed ones; none when the person said
+ * The memories the AI is shown: ones in use; none when the person said
  * not this time; no personal ones in a conversation others read (D6).
+ * Memory P1: all of them within the budget, otherwise the best few for
+ * this question (`application/memory/retrieval.ts`), in prompt order.
  */
-export function memoriesShown(input: Pick<AskAiInput, 'memories' | 'group' | 'withoutMemory'>): MemoryItem[] {
+export function memoriesShown(
+  input: Pick<AskAiInput, 'memories' | 'group' | 'withoutMemory' | 'memoryUse' | 'projectId' | 'now' | 'random'> & { readonly question?: ConversationMessage; readonly cards?: readonly AskContextCard[] },
+): MemoryItem[] {
   if (input.withoutMemory) return [];
-  return (input.memories ?? []).filter((m) => m.status === 'active' && !(input.group && m.layer === 'personal'));
+  const usable = (input.memories ?? []).filter((m) => m.status === 'active' && !(input.group && m.layer === 'personal'));
+  const query = [input.question ? readText(input.question.body) : '', ...(input.cards ?? []).map((c) => c.label)].join('\n');
+  return selectMemories(usable, {
+    query,
+    ...(input.memoryUse ? { use: input.memoryUse } : {}),
+    ...(input.projectId ? { projectId: input.projectId } : {}),
+    ...(input.now !== undefined ? { now: input.now } : {}),
+    ...(input.random ? { random: input.random } : {}),
+  }).chosen;
 }
 
 /** Memory P0: each memory gets a tag (`k1`, `k2` …) the answer can cite. */
@@ -128,21 +167,34 @@ export function memoryTags(memories: readonly MemoryItem[]): Map<string, string>
   return new Map(memories.map((m, i) => [`k${i + 1}`, m.id]));
 }
 
-/** W7: the project's memory and the asker's own, kept apart so the model knows whose each is. */
-function remembered(memories: readonly MemoryItem[]): string[] {
-  const list = (personal: boolean): string =>
+/**
+ * W7: the project's memory and the asker's own, kept apart so the model
+ * knows whose each is. Memory P1: organised memories (made by the
+ * tidy-up, not confirmed by a person) in a section of their own, which
+ * gives way to people's words.
+ */
+function remembered(memories: readonly MemoryItem[], now = Date.now()): string[] {
+  const list = (keep: (m: MemoryItem) => boolean): string =>
     memories
       .map((m, i) => ({ m, tag: `k${i + 1}` }))
-      .filter(({ m }) => (m.layer === 'personal') === personal)
-      .map(({ m, tag }) => `[${tag}] ${readText(m.content)}`)
+      .filter(({ m }) => keep(m))
+      .map(({ m, tag }) => {
+        const stale = isStale(m, now) && m.recheckAfter ? ` (may be out of date: not confirmed since ${m.recheckAfter.slice(0, 10)})` : '';
+        return `[${tag}] ${readText(m.content)}${stale}`;
+      })
       .join('\n');
-  const team = list(false);
-  const mine = list(true);
-  if (!team && !mine) return [];
+  const anchor = (m: MemoryItem) => standingOf(m) === 'anchor';
+  const team = list((m) => anchor(m) && m.layer === 'team');
+  const mine = list((m) => anchor(m) && m.layer === 'personal');
+  const organized = list((m) => !anchor(m));
+  if (!team && !mine && !organized) return [];
   return [
     MEMORY_CITE,
     team ? `Things this project asked you to remember:\n${team}` : '',
     mine ? `Things the person asking asked you to remember (in all their projects):\n${mine}` : '',
+    organized
+      ? `Organised automatically from what was said and done here (may be inaccurate; where one disagrees with the lists above, the lists above are right):\n${organized}`
+      : '',
   ];
 }
 
@@ -163,17 +215,19 @@ export function citedMemories(body: string, tags: ReadonlyMap<string, string>): 
 }
 
 /** What the model is sent. Pure, for tests. */
-export function buildAskMessages(input: AskAiInput): { messages: { role: 'system' | 'user'; content: string }[]; tags: Map<string, string> } {
+export function buildAskMessages(input: AskAiInput): { messages: { role: 'system' | 'user'; content: string }[]; tags: Map<string, string>; shown: MemoryItem[] } {
   const names = input.names ?? {};
   const history = input.history.slice(-HISTORY_LIMIT);
   const { lines, tags } = transcript([...history, input.question], names);
-  const memories = memoriesShown(input);
+  const memories = memoriesShown({ ...input, question: input.question, cards: input.cards });
   const system = [
     BASE_SYSTEM,
     input.skill ? `Skill to use:\n${input.skill.instructions}` : '',
     input.tidy ? TIDY : '',
+    input.course ? COURSE : '',
+    input.course && input.answerStyle && !input.skill && !input.tidy ? ANSWER_STYLE_PROMPT[input.answerStyle] : '',
     input.projectQuestion ? `The project asks: ${input.projectQuestion}` : '',
-    ...remembered(memories),
+    ...remembered(memories, input.now),
     input.cards.length > 0
       ? `${input.cardsFromBoard ? 'Cards visible on the board' : 'Cards referred to'}:\n${input.cards
           .map((c) => `## ${c.label}\n${clamp(c.text, CARD_TEXT_LIMIT)}`)
@@ -185,9 +239,10 @@ export function buildAskMessages(input: AskAiInput): { messages: { role: 'system
   return {
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: `Conversation:\n${lines.join('\n')}\n\nAnswer the last message ([m${lines.length}]).` },
+      { role: 'user', content: `Conversation:\n${lines.join('\n')}\n\nAnswer the last message ([m${lines.length}]), in the language it is written in.` },
     ],
     tags,
+    shown: memories,
   };
 }
 
@@ -243,12 +298,11 @@ export async function askAi(
   container: EntityContainer,
   input: AskAiInput,
 ): Promise<ConversationMessage> {
-  const { messages, tags } = buildAskMessages(input);
+  const { messages, tags, shown } = buildAskMessages(input);
   const context: AnswerContextItem[] = [
     ...input.cards.map((c): AnswerContextItem => ({ kind: input.cardsFromBoard ? 'board' : c.kind, id: c.id, label: c.label })),
     { kind: 'message', id: null, label: `${Math.min(input.history.length, HISTORY_LIMIT) + 1}` },
   ];
-  const shown = memoriesShown(input);
   const memoryIds = shown.map((m) => m.id);
   const common = {
     answers: input.question.id,

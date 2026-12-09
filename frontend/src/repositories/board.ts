@@ -30,7 +30,7 @@ import type {
   ConversationMessage,
   Decision,
   DraftOutcome,
-  MemoryItem,
+  MemoryItem, TidyRun, CourseSetting,
   MessageMark,
   Skill,
   StatusVerdict,
@@ -62,6 +62,10 @@ export interface BoardState {
   readonly decisions: readonly Decision[];
   readonly skills: readonly Skill[];
   readonly memories: readonly MemoryItem[];
+  /** Memory P2: the tidy-up's runs, oldest first. */
+  readonly tidyRuns: readonly TidyRun[];
+  /** v0.6 S5: a course's answer style default (null elsewhere, or not set). */
+  readonly courseSetting: CourseSetting | null;
   /** Increases by one with every committed transaction on this board. */
   readonly revision: number;
 }

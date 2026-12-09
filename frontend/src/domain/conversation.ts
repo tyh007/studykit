@@ -48,6 +48,23 @@ export interface Conversation extends EntityMeta {
   readonly importedThreadIds: readonly string[];
 }
 
+/**
+ * v0.6 S5 (D1, D2): how the AI answers in a course. Each person picks
+ * for themselves; the course's owner (the teacher) may set the default
+ * and whether students can change it. One per course, id derived.
+ */
+export const ANSWER_STYLES = ['direct', 'hint', 'outline', 'quiz'] as const;
+export type AnswerStyle = (typeof ANSWER_STYLES)[number];
+
+export interface CourseSetting extends EntityMeta {
+  readonly answerStyle: AnswerStyle;
+  readonly studentsMayChange: boolean;
+}
+
+export function courseSettingIdFor(container: EntityContainer): string {
+  return `course_setting:${containerKey(container)}`;
+}
+
 /** Like the board, one per container, with an id derived from it. */
 export function conversationIdFor(container: EntityContainer): string {
   return `conversation:${containerKey(container)}`;
@@ -171,6 +188,12 @@ export interface AiAnswer {
   readonly actions?: AiActions;
   /** "Think first, then look": recorded honestly, never blocked. */
   readonly skippedOwnThinking?: boolean;
+  /**
+   * v0.6 MCP: an outside AI agent (by the name it gave) acted for the
+   * person on this device. Such a message answers no message (`answers`
+   * is empty); it reports what the agent did and suggested.
+   */
+  readonly agent?: string;
 }
 
 export interface ConversationMessage extends EntityMeta {
@@ -264,7 +287,8 @@ export interface SourceLink {
   readonly projectId?: string;
 }
 
-export const SKILL_ORIGINS = ['builtin', 'own', 'distilled', 'shared'] as const;
+/** `tidied`: made by the tidy-up from the person's own repeated requests (memory P3). */
+export const SKILL_ORIGINS = ['builtin', 'own', 'distilled', 'shared', 'tidied'] as const;
 export type SkillOrigin = (typeof SKILL_ORIGINS)[number];
 
 export const SHARE_SCOPES = ['personal', 'team', 'class'] as const;
@@ -290,10 +314,83 @@ export interface Skill extends EntityMeta {
   readonly version: number;
   readonly sharedFrom: { readonly skillId: string; readonly version: number } | null;
   readonly sources: readonly SourceLink[];
+  // --- Memory P3 (memory report §4.6); all optional, absent on older records ---
+  /** A skill the tidy-up made: listed apart under `/` until it has been used (D12). */
+  readonly standing?: 'trial';
+  /** Set aside: not listed under `/`, and can be put back. */
+  readonly putAway?: { readonly at: string; readonly reason: 'unused' | 'merged'; readonly into?: string };
+  /** D11: may the tidy-up improve its words by itself? Absent: yes for AI-made skills, no for hand-written. */
+  readonly autoImprove?: boolean;
+  /** Earlier versions, oldest first; each one as it was saved, never changed. */
+  readonly history?: readonly SkillVersion[];
+  /** A small addition being tried against the current words (or, for a hand-written skill, waiting for the person). */
+  readonly challenger?: SkillChallenger | null;
+  /** The last time the tidy-up's improvement replaced the words. */
+  readonly improved?: { readonly at: string; readonly fromVersion: number };
+  /** Additions tried and dropped, so they are not tried again. */
+  readonly triedPatches?: readonly string[];
+}
+
+export const SKILL_HISTORY = 10;
+
+export interface SkillVersion {
+  readonly version: number;
+  readonly name: string;
+  readonly summary: string;
+  readonly instructions: TextValue;
+  readonly at: string;
+  readonly by: Actor;
+}
+
+export interface SkillChallenger {
+  /** The whole new wording: the current words with a short addition. */
+  readonly instructions: TextValue;
+  /** What was added, and why, in a line. */
+  readonly added: string;
+  readonly why: string;
+  /** The requests that led to it. */
+  readonly sources: readonly SourceLink[];
+  readonly startedAt: string;
+  readonly fromVersion: number;
+  readonly fingerprint: string;
+}
+
+/** D11: whether the tidy-up may change this skill's words by itself. */
+export function mayImproveByItself(skill: Pick<Skill, 'origin' | 'autoImprove'>): boolean {
+  return skill.autoImprove ?? (skill.origin === 'tidied' || skill.origin === 'distilled');
 }
 
 export const MEMORY_LAYERS = ['personal', 'team'] as const;
 export type MemoryLayer = (typeof MEMORY_LAYERS)[number];
+
+/**
+ * Memory P1 (memory report §4.2). An anchor is written or confirmed by a
+ * person and only a person changes its words; an organised memory is made
+ * by the background tidy-up (P2), checked against its sources, and can be
+ * undone. Records saved before P1 have no `standing`: they are anchors.
+ */
+export const MEMORY_STANDINGS = ['anchor', 'organized'] as const;
+export type MemoryStanding = (typeof MEMORY_STANDINGS)[number];
+
+/** What kind of thing it remembers: where, who, conventions; not what is being learned. */
+export const MEMORY_KINDS = ['preference', 'convention', 'criterion', 'fact', 'pointer', 'directory'] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
+export const RETIRED_REASONS = ['by-hand', 'superseded', 'merged', 'stale', 'expired', 'undone'] as const;
+export type RetiredReason = (typeof RETIRED_REASONS)[number];
+
+/** D7 (2026-12-08): how many memories are in use at once, and how many are pinned. */
+export const MEMORY_CAP = { personal: 60, team: 40 } as const;
+export const PINNED_LIMIT = 5;
+/** The last few wordings, so a change can be seen and taken back. */
+export const MEMORY_REVISIONS = 5;
+export const MAX_MEMORY_TOPIC = 80;
+
+export interface MemoryRevision {
+  readonly content: TextValue;
+  readonly at: string;
+  readonly by: Actor;
+}
 
 export interface MemoryItem extends EntityMeta {
   readonly content: TextValue;
@@ -303,6 +400,73 @@ export interface MemoryItem extends EntityMeta {
   readonly status: 'draft' | 'active' | 'retired';
   readonly confirmedBy: Actor | null;
   readonly confirmedAt: string | null;
+  /** Absent: an anchor (everything before P1 was confirmed by a person). */
+  readonly standing?: MemoryStanding;
+  /** The tidy-up that made or last changed it (organised memories). */
+  readonly tidyRunId?: string;
+  /** How it was checked against its sources. */
+  readonly check?: { readonly passed: boolean; readonly by: 'rule' | 'model'; readonly at: string };
+  /** Times it was marked "not relevant", led to a correction, or was undone. */
+  readonly feedback?: { readonly notRelevant: number; readonly corrected: number; readonly undone: number };
+  readonly kind?: MemoryKind;
+  /** A heading for the memory page; by default the board it came from. */
+  readonly topic?: string;
+  /** Whose words: a person's, the AI's proposal, or the tidy-up's. */
+  readonly wordedBy?: 'person' | 'ai' | 'tidy';
+  /** Always given to the AI (at most PINNED_LIMIT per container). */
+  readonly pinned?: boolean;
+  readonly supersededBy?: string;
+  readonly supersedes?: readonly string[];
+  readonly retiredReason?: RetiredReason;
+  /** Likely to change (this term's courses, the current stage): looked at again after `recheckAfter`. */
+  readonly volatile?: boolean;
+  readonly recheckAfter?: string;
+  /** Earlier wordings, newest first. */
+  readonly revisions?: readonly MemoryRevision[];
+}
+
+export function standingOf(memory: Pick<MemoryItem, 'standing'>): MemoryStanding {
+  return memory.standing ?? 'anchor';
+}
+
+/**
+ * Memory P2 (memory report §4.4): one run of the background tidy-up, and
+ * what it changed. Every change keeps the memories as they were before,
+ * so one change, or the whole run, can be taken back. A run that is under
+ * way holds a lease, so two devices do not tidy the same project at once.
+ */
+export const TIDY_OPS = ['add', 'stage', 'promote', 'merge', 'supersede', 'reword', 'retire', 'recheck', 'expire'] as const;
+export type TidyOp = (typeof TIDY_OPS)[number];
+export const TIDY_TRIGGERS = ['quiet', 'opened', 'enough', 'by-hand'] as const;
+export type TidyTrigger = (typeof TIDY_TRIGGERS)[number];
+/** At most this many changes per run (no big rewrites). */
+export const MAX_TIDY_CHANGES = 20;
+
+export interface TidyChange {
+  readonly changeId: string;
+  readonly op: TidyOp;
+  /** Every memory the change touched, as it was before (null: the change made it). */
+  readonly before: readonly { readonly memoryId: string; readonly memory: MemoryItem | null }[];
+  /** The words the change left (or, for retire / recheck, the memory's words). */
+  readonly text: string;
+  /** Earlier words it replaced or merged. */
+  readonly earlier?: readonly string[];
+  readonly sources: readonly SourceLink[];
+  readonly undone?: { readonly at: string; readonly by: Actor; readonly reason: 'by-hand' | 'feedback' };
+}
+
+export interface TidyRun extends EntityMeta {
+  readonly trigger: TidyTrigger;
+  readonly status: 'running' | 'done' | 'failed';
+  /** While running: until when the lease holds. */
+  readonly leaseUntil: string | null;
+  readonly changes: readonly TidyChange[];
+  /** Proposed but dropped by the checks, with why. */
+  readonly dropped: readonly { readonly text: string; readonly why: 'not-supported' | 'rule' }[];
+  readonly usage: { readonly input: number; readonly output: number };
+  readonly provider: string;
+  readonly model: string;
+  readonly problem?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -420,6 +584,8 @@ type Validators = {
   decision(v: Record<string, unknown>): string[];
   skill(v: Record<string, unknown>): string[];
   memory(v: Record<string, unknown>): string[];
+  tidy_run(v: Record<string, unknown>): string[];
+  course_setting(v: Record<string, unknown>): string[];
 };
 
 export const CONVERSATION_VALIDATORS: Validators = {
@@ -445,7 +611,9 @@ export const CONVERSATION_VALIDATORS: Validators = {
     if (byAi !== (v.ai !== null && v.ai !== undefined)) problems.push('ai is present exactly when the AI wrote the message');
     if (v.ai) {
       const a = v.ai as Record<string, unknown>;
-      if (!isStr(a.answers)) problems.push('ai.answers must name the message it answers');
+      const fromAgent = typeof a.agent === 'string' && a.agent.trim().length > 0 && a.agent.length <= 60;
+      if (a.agent !== undefined && !fromAgent) problems.push('ai.agent must be a short name');
+      if (!isStr(a.answers) && !(fromAgent && a.answers === '')) problems.push('ai.answers must name the message it answers');
       if (!Array.isArray(a.context)) problems.push('ai.context must be a list');
       if (a.skillId !== null && !isStr(a.skillId)) problems.push('ai.skillId must be an id or null');
       if (!idList(a.memoryIds)) problems.push('ai.memoryIds must be a list of ids');
@@ -534,7 +702,23 @@ export const CONVERSATION_VALIDATORS: Validators = {
     }
     if (v.origin === 'shared' && v.sharedFrom === null) problems.push('a shared skill records where it came from');
     problems.push(...sourceProblems(v.sources, 'sources'));
-    if (v.origin === 'distilled' && Array.isArray(v.sources) && v.sources.length === 0) problems.push('a skill saved from a conversation links where it came from');
+    if ((v.origin === 'distilled' || v.origin === 'tidied') && Array.isArray(v.sources) && v.sources.length === 0) problems.push('a skill saved from a conversation links where it came from');
+    if (v.standing !== undefined && v.standing !== 'trial') problems.push('standing must be trial when set');
+    if (v.autoImprove !== undefined && typeof v.autoImprove !== 'boolean') problems.push('autoImprove must be true or false');
+    if (v.putAway !== undefined) {
+      const pa = (v.putAway ?? {}) as Record<string, unknown>;
+      if (!isStr(pa.at) || (pa.reason !== 'unused' && pa.reason !== 'merged')) problems.push('putAway needs a time and a reason');
+    }
+    if (v.history !== undefined) {
+      if (!Array.isArray(v.history) || v.history.length > SKILL_HISTORY) problems.push(`history must be a list of at most ${SKILL_HISTORY}`);
+      else if (!v.history.every((h) => { const x = (h ?? {}) as Record<string, unknown>; return Number.isInteger(x.version) && isStr(x.name) && typeof x.summary === 'string' && isTextValue(x.instructions) && isStr(x.at); })) problems.push('every earlier version needs its number, name and words');
+    }
+    if (v.challenger !== undefined && v.challenger !== null) {
+      const c = v.challenger as Record<string, unknown>;
+      if (!isTextValue(c.instructions) || !isStr(c.added) || typeof c.why !== 'string' || !isStr(c.startedAt) || !Number.isInteger(c.fromVersion) || !isStr(c.fingerprint)) problems.push('challenger is incomplete');
+      else problems.push(...sourceProblems(c.sources, 'challenger.sources'));
+    }
+    if (v.triedPatches !== undefined && (!Array.isArray(v.triedPatches) || v.triedPatches.length > 30 || !v.triedPatches.every(isStr))) problems.push('triedPatches must be at most 30 strings');
     const personal = isPersonalContainer((v.container ?? {}) as EntityContainer);
     if (personal !== (v.scope === 'personal')) problems.push('a personal skill lives in the personal container, and only there');
     return problems;
@@ -548,9 +732,87 @@ export const CONVERSATION_VALIDATORS: Validators = {
     if (!oneOf(['draft', 'active', 'retired'] as const, v.status)) problems.push('status is not known');
     if (v.confirmedBy !== null && !isUser(v.confirmedBy)) problems.push('a memory is confirmed by a person, never the AI');
     if (v.confirmedAt !== null && !isDate(v.confirmedAt)) problems.push('confirmedAt must be a date or null');
-    if (v.status === 'active' && (v.confirmedBy === null || v.confirmedAt === null)) problems.push('a memory counts only once a person confirms it');
+    if (v.standing !== undefined && !oneOf(MEMORY_STANDINGS, v.standing)) problems.push('standing must be anchor or organized');
+    const organized = v.standing === 'organized';
+    if (!organized && v.status === 'active' && (v.confirmedBy === null || v.confirmedAt === null)) problems.push('a memory counts only once a person confirms it');
+    if (organized) {
+      // Memory report §4.2: no person confirms it, so it must show its work.
+      if (!isStr(v.tidyRunId)) problems.push('an organised memory names the tidy-up that made it');
+      if (v.status === 'active') {
+        const check = (v.check ?? {}) as Record<string, unknown>;
+        if (check.passed !== true) problems.push('an organised memory is used only once it passed the check');
+        const ledger = Array.isArray(v.sources) ? (v.sources as SourceLink[]).filter((s) => s && s.type !== 'answer') : [];
+        if (ledger.length < 2) problems.push('an organised memory links at least two things people said or made');
+      }
+    }
+    if (v.check !== undefined) {
+      const c = (v.check ?? {}) as Record<string, unknown>;
+      if (typeof c.passed !== 'boolean' || !oneOf(['rule', 'model'] as const, c.by) || !isDate(c.at)) problems.push('check must be {passed, by, at}');
+    }
+    if (v.feedback !== undefined) {
+      const f = (v.feedback ?? {}) as Record<string, unknown>;
+      const count = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+      if (!count(f.notRelevant) || !count(f.corrected) || !count(f.undone)) problems.push('feedback must be counts');
+    }
+    if (v.kind !== undefined && !oneOf(MEMORY_KINDS, v.kind)) problems.push('kind is not known');
+    if (v.topic !== undefined && !(typeof v.topic === 'string' && v.topic.length <= MAX_MEMORY_TOPIC)) problems.push('topic must be short text');
+    if (v.wordedBy !== undefined && !oneOf(['person', 'ai', 'tidy'] as const, v.wordedBy)) problems.push('wordedBy is not known');
+    if (v.pinned !== undefined && typeof v.pinned !== 'boolean') problems.push('pinned must be true or false');
+    if (v.supersededBy !== undefined && !isStr(v.supersededBy)) problems.push('supersededBy must be an id');
+    if (v.supersedes !== undefined && !idList(v.supersedes)) problems.push('supersedes must be a list of ids');
+    if (v.retiredReason !== undefined && !oneOf(RETIRED_REASONS, v.retiredReason)) problems.push('retiredReason is not known');
+    if (v.volatile !== undefined && typeof v.volatile !== 'boolean') problems.push('volatile must be true or false');
+    if (v.recheckAfter !== undefined && !isDate(v.recheckAfter)) problems.push('recheckAfter must be a date');
+    if (v.revisions !== undefined) {
+      const ok =
+        Array.isArray(v.revisions) &&
+        v.revisions.length <= MEMORY_REVISIONS &&
+        v.revisions.every((r: unknown) => {
+          const x = (r ?? {}) as Record<string, unknown>;
+          return isTextValue(x.content) && isDate(x.at) && isActor(x.by);
+        });
+      if (!ok) problems.push(`revisions: at most ${MEMORY_REVISIONS} earlier wordings`);
+    }
     const personal = isPersonalContainer((v.container ?? {}) as EntityContainer);
     if (personal !== (v.layer === 'personal')) problems.push('personal memory lives in the personal container, and only there');
+    return problems;
+  },
+  course_setting(v) {
+    const problems: string[] = [];
+    if (!oneOf(ANSWER_STYLES, v.answerStyle)) problems.push('answerStyle is not known');
+    if (typeof v.studentsMayChange !== 'boolean') problems.push('studentsMayChange must be true or false');
+    if (isPersonalContainer((v.container ?? {}) as EntityContainer)) problems.push('a course setting belongs to a course');
+    return problems;
+  },
+  tidy_run(v) {
+    const problems: string[] = [];
+    if (!oneOf(TIDY_TRIGGERS, v.trigger)) problems.push('trigger is not known');
+    if (!oneOf(['running', 'done', 'failed'] as const, v.status)) problems.push('status is not known');
+    if (v.leaseUntil !== null && !isDate(v.leaseUntil)) problems.push('leaseUntil must be a date or null');
+    if (!Array.isArray(v.changes) || v.changes.length > MAX_TIDY_CHANGES) problems.push(`changes: at most ${MAX_TIDY_CHANGES}`);
+    else
+      for (const c of v.changes as Record<string, unknown>[]) {
+        const ok =
+          c !== null &&
+          typeof c === 'object' &&
+          isStr(c.changeId) &&
+          oneOf(TIDY_OPS, c.op) &&
+          typeof c.text === 'string' &&
+          Array.isArray(c.before) &&
+          (c.before as unknown[]).every((b) => {
+            const x = (b ?? {}) as Record<string, unknown>;
+            return isStr(x.memoryId) && (x.memory === null || (typeof x.memory === 'object' && isStr((x.memory as Record<string, unknown>).id)));
+          }) &&
+          sourceProblems(c.sources, 'sources').length === 0;
+        if (!ok) {
+          problems.push('every change needs an id, an op, its words, what it touched and its sources');
+          break;
+        }
+      }
+    if (!Array.isArray(v.dropped) || v.dropped.length > MAX_LIST) problems.push('dropped must be a list');
+    const u = (v.usage ?? {}) as Record<string, unknown>;
+    if (typeof u.input !== 'number' || typeof u.output !== 'number') problems.push('usage must be token counts');
+    if (typeof v.provider !== 'string' || typeof v.model !== 'string') problems.push('provider and model must be text');
     return problems;
   },
 };

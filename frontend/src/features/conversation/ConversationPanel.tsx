@@ -15,6 +15,15 @@
 
 import React from 'react';
 import { asksAi, asksToTidy, memoriesShown, type AskContextCard } from '../../application/conversation/askAi';
+import { markNotRelevant, readMemoryUse, recordMemoryUse, subscribeMemoryUse } from '../../application/memory/memoryUse';
+import { nextArm, readSkillUse, recordSkillUse, subscribeSkillUse, type SkillArm } from '../../application/memory/skillUse';
+import { isSeldomUsed } from '../../application/memory/skillEvolution';
+import { answerStyleFor, myAnswerStyle, setCourseAnswerStyle, setMyAnswerStyle, subscribeAnswerStyle } from '../../application/study/answerStyle';
+import { AnswerStyleChoice } from './AnswerStyle';
+import { mayImproveByItself } from '../../domain/conversation';
+import { notRelevantFeedback } from '../../application/memory/feedbackGate';
+import { roleCan } from '../../application/sync/registry';
+import { standingOf } from '../../domain/conversation';
 import { runAiTask, WHOLE_BOARD } from '../../application/conversation/aiTask';
 import { boardHistoryFor } from '../../application/board/boardHistory';
 import { removeItems } from '../../application/board/boardUseCases';
@@ -103,6 +112,8 @@ export interface ConversationPanelProps {
   readonly onTyping?: () => void;
   /** W3: the local user's role in the shared project; null when not shared. */
   readonly role?: string | null;
+  /** v0.6 S5: this is a course: study skills, the answer style, course rules for the AI. */
+  readonly course?: boolean;
   /** W5: the project's disagreements, for the status. */
   readonly disagreements?: readonly OpenDisagreement[];
   /** W5: raise a disagreement guessed from the conversation as a card. */
@@ -189,13 +200,19 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     return map;
   }, [state?.draftOutcomes]);
   const personal = props.personal;
+  const skillUse = React.useSyncExternalStore(subscribeSkillUse, () => readSkillUse(me));
   const skills = React.useMemo(() => {
     const mine = personal?.skills ?? [];
     const mineIds = new Set(mine.map((x) => x.id));
     // A skill I shared appears once: as mine.
     const shared = (state?.skills ?? []).filter((x) => !(x.sharedFrom && mineIds.has(x.sharedFrom.skillId)));
-    return skillChoices([...mine, ...shared]);
-  }, [state?.skills, personal?.skills]);
+    const at = Date.now();
+    return skillChoices([...mine, ...shared], (x) => isSeldomUsed(x, skillUse[x.id], at), { course: Boolean(props.course) });
+  }, [state?.skills, personal?.skills, skillUse, props.course]);
+  // S5 (D1, D2): how the AI answers in a course.
+  const teacher = props.role === 'owner';
+  const myStyle = React.useSyncExternalStore(subscribeAnswerStyle, () => (props.course ? myAnswerStyle(me, container.id) : null));
+  const answerStyle = answerStyleFor(state?.courseSetting ?? null, myStyle, teacher || !props.role);
   /** What the AI may rely on: the project's memory, and mine unless I turned it off. */
   const activeMemories = React.useMemo(
     () => [...(state?.memories ?? []), ...(personal?.memoryOn ? personal.memories : [])].filter((m) => m.status === 'active'),
@@ -206,21 +223,51 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     [state?.memories, personal?.memories],
   );
   const skillById = React.useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills]);
-  const memoryChip = (id: string): React.ReactElement => {
+  /** Memory P1: how memories were used on this device (ranking only; never synced). */
+  const memoryUse = React.useSyncExternalStore(subscribeMemoryUse, () => readMemoryUse(me));
+  const [notRelevant, setNotRelevant] = React.useState<ReadonlySet<string>>(new Set());
+  const memoryChip = (id: string, key?: string): React.ReactElement => {
     const memory = memoryById.get(id);
     const label = memory ? readText(memory.content) : t('conversation.memory.gone');
     const short = label.length > 40 ? `${label.slice(0, 40)}…` : label;
+    const organized = memory ? standingOf(memory) === 'organized' : false;
+    const marked = notRelevant.has(key ?? id);
     return props.onOpenMemory && memory ? (
-      <button
-        key={id}
-        type="button"
-        className="conversation-chip conversation-chip--memory"
-        title={label}
-        onClick={() => props.onOpenMemory?.(id)}
-        data-testid="conversation-memory-ref"
-      >
-        {short}
-      </button>
+      <span key={key ?? id} className="conversation-memory">
+        <button
+          type="button"
+          className="conversation-chip conversation-chip--memory"
+          title={label}
+          onClick={() => props.onOpenMemory?.(id)}
+          data-testid="conversation-memory-ref"
+        >
+          {organized && <span className="conversation-chip__tag">{t('conversation.memory.organized')}</span>}
+          {short}
+        </button>
+        {marked ? (
+          <span className="conversation-memory__noted" role="status">
+            {t('conversation.memory.notedNotRelevant')}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="conversation-link conversation-memory__not"
+            onClick={() => {
+              markNotRelevant(me, id);
+              setNotRelevant((prev) => new Set(prev).add(key ?? id));
+              // Memory P2: on a memory the tidy-up made lately, this takes its change back.
+              const mine = memory.layer === 'personal';
+              const where = mine ? props.personal?.container : container;
+              const may = mine || props.role == null || roleCan(props.role, 'memory.team.confirm');
+              if (organized && where && may) void notRelevantFeedback(deps, where, id).catch(() => false);
+            }}
+            title={t('conversation.memory.notRelevantHint')}
+            data-testid="conversation-memory-not-relevant"
+          >
+            {t('conversation.memory.notRelevant')}
+          </button>
+        )}
+      </span>
     ) : (
       <span key={id} className="conversation-chip conversation-chip--memory is-gone">
         {short}
@@ -228,7 +275,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     );
   };
   /** What the AI would be shown now: in a group, not my personal memories (D6). */
-  const memoriesForAsk = React.useMemo(() => memoriesShown({ memories: activeMemories, group: !props.solo }), [activeMemories, props.solo]);
+  const memoriesForAsk = React.useMemo(() => memoriesShown({ memories: activeMemories, group: !props.solo, memoryUse }), [activeMemories, props.solo, memoryUse]);
 
   const shown = React.useMemo(() => {
     if (!filter) return messages;
@@ -302,6 +349,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
   );
 
   const nameOf = (message: ConversationMessage): string => {
+    if (message.ai?.agent) return t('conversation.author.agent', { agent: message.ai.agent });
     if (message.createdBy.kind === 'ai') return t('conversation.author.ai');
     if (message.createdBy.userId === me) return t('conversation.author.you');
     return names[message.createdBy.userId] ?? t('conversation.author.member');
@@ -351,12 +399,20 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     const fromBoard = refs.length === 0 && !tidy;
     const cards = contextCards(fromBoard ? (boardTarget(key)?.visible() ?? []).slice(0, 12) : refs);
     const history = messages.filter((m) => m.createdAt <= question.createdAt && m.id !== question.id);
+    // Memory P3: a skill with an addition being tried uses it every other time.
+    const chosenId = chosen?.id;
+    const stored = chosenId ? personal?.skills.find((x) => x.id === chosenId) ?? null : null;
+    let arm: SkillArm = 'current';
+    if (stored?.challenger && stored.challenger.fromVersion === stored.version && mayImproveByItself(stored)) {
+      arm = nextArm(readSkillUse(me)[stored.id] ?? [], stored.challenger.startedAt);
+      if (arm === 'trying') chosen = { ...chosen!, instructions: readText(stored.challenger.instructions) };
+    }
     setThinking(true);
     setRound(0);
     const stop = new AbortController();
     stopRef.current = stop;
     try {
-      await runAiTask(
+      const answer = await runAiTask(
         { conversation: deps, board: deps, history: boardHistory, router: props.router, describe: props.describe, research: props.research ?? null },
         container,
         {
@@ -369,11 +425,25 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         memories: activeMemories,
         group: !props.solo,
         withoutMemory: skipMemory,
+        memoryUse,
+        ...(props.course ? { course: true, answerStyle: answerStyle.style } : {}),
+        ...(container.kind === 'project' ? { projectId: container.id } : {}),
         names,
         ...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {}),
         },
         { signal: stop.signal, onRound: setRound },
       );
+      if (answer.ai) recordMemoryUse(me, answer.ai.memoryIds, answer.ai.citedMemoryIds ?? []);
+      if (chosen && !chosen.id.startsWith('builtin:') && answer.ai?.status === 'complete') {
+        recordSkillUse(me, chosen.id, {
+          at: Date.now(),
+          arm,
+          conversation: container.id,
+          words: readText(question.body),
+          messageId: question.id,
+          ...(container.kind === 'project' ? { projectId: container.id } : {}),
+        });
+      }
     } finally {
       stopRef.current = null;
       setThinking(false);
@@ -622,7 +692,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
               >
                 <div className="conversation-message__meta">
                   <span className="conversation-message__author">
-                    {isAi && !solo ? t('conversation.author.aiFor', { name: personName(message.createdBy.userId) }) : nameOf(message)}
+                    {message.ai?.agent
+                      ? solo
+                        ? t('conversation.author.agent', { agent: message.ai.agent })
+                        : t('conversation.author.agentFor', { agent: message.ai.agent, name: personName(message.createdBy.userId) })
+                      : isAi && !solo
+                        ? t('conversation.author.aiFor', { name: personName(message.createdBy.userId) })
+                        : nameOf(message)}
                   </span>
                   <time dateTime={message.createdAt} title={format.dateTime(message.createdAt)}>
                     {format.relative(message.createdAt)}
@@ -638,7 +714,7 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                     {t('conversation.about', { card: cardLabel(message.about) })}
                   </button>
                 )}
-                {isAi && message.ai && (
+                {isAi && message.ai && !message.ai.agent && (
                   <div className="conversation-message__context" data-testid="conversation-context">
                     {t('conversation.context', {
                       items: [
@@ -663,13 +739,13 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
                           {cited.length > 0 && (
                             <span className="conversation-message__memories" data-testid="conversation-used-memory">
                               {t('conversation.usedMemory', { count: cited.length })}
-                              {cited.map(memoryChip)}
+                              {cited.map((id) => memoryChip(id, `${message.id}:${id}`))}
                             </span>
                           )}
                           {alsoShown.length > 0 && (
                             <details className="conversation-message__memories conversation-message__memories--shown" data-testid="conversation-shown-memory">
                               <summary>{t('conversation.shownMemory', { count: alsoShown.length })}</summary>
-                              {alsoShown.map(memoryChip)}
+                              {alsoShown.map((id) => memoryChip(id, `${message.id}:${id}`))}
                             </details>
                           )}
                         </>
@@ -945,6 +1021,23 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         {props.ai === 'off' && asking && <p className="conversation__notice">{t('conversation.aiOff')}</p>}
         {props.ai === 'available' && asking && props.router && !props.router.supportsTools?.() && (
           <p className="conversation__notice" data-testid="conversation-no-tools">{t('conversation.ai.noTools')}</p>
+        )}
+        {props.course && props.ai !== 'off' && (
+          <AnswerStyleChoice
+            style={answerStyle.style}
+            fixed={answerStyle.fixed}
+            onChange={(next) => setMyAnswerStyle(me, container.id, next)}
+            {...(teacher
+              ? {
+                  course: {
+                    setting: state?.courseSetting ?? null,
+                    onSave: async (input) => {
+                      await setCourseAnswerStyle(deps, container, input);
+                    },
+                  },
+                }
+              : {})}
+          />
         )}
         <div className="conversation__send">
           {memoriesForAsk.length > 0 && props.ai !== 'off' && (

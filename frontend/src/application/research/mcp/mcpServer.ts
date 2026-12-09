@@ -10,6 +10,7 @@
  */
 
 import { AGENT_TOOLS, AgentToolError, type AgentContext } from './agentTools';
+import { BOARD_AGENT_TOOLS, READ_CONVERSATION_TOOL, callBoardTool, newBoardToolSession, readConversation, type BoardAgentDeps, type BoardToolSession } from './boardAgentTools';
 import type { ResearchRepository } from '../researchRepository';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
@@ -17,7 +18,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11
 export const SERVER_INSTRUCTIONS = [
   'StudyKit is the researcher’s record of what they read, what they checked, and what they argue.',
   'Excerpts marked checked were verified by the researcher at the source page; treat anything else as unconfirmed.',
-  'You cannot change the project directly. propose_excerpt and propose_point create proposals the researcher reviews; nothing counts until they accept it.',
+  'You cannot change the argument directly. propose_excerpt and propose_point create proposals the researcher reviews; nothing counts until they accept it.',
+  'On the project board you act for the researcher, with the same rules as StudyKit’s own AI: you may make cards, rewrite cards an AI made, move and arrange any card, group, draw lines and place the project’s sources, excerpts and points. People’s cards keep their words. Removing cards and relating an excerpt to a point are only suggested; a person confirms them.',
+  'Each board call that changes something is one undo step, and a note from you appears in the board’s conversation. Call read_board first: cards have tags like c1 that last for your session.',
   'Quote sources word for word and give page numbers. Do not invent sources.',
 ].join(' ');
 
@@ -34,6 +37,8 @@ export interface McpHostDeps {
   readonly userId: () => string;
   readonly now?: () => string;
   readonly newSessionId?: () => string;
+  /** v0.6: the project boards and their conversations (absent: research tools only). */
+  readonly board?: BoardAgentDeps;
   /** Called after each tool call, for the user's activity list. */
   readonly onActivity?: (entry: McpActivity) => void;
 }
@@ -64,7 +69,7 @@ function cleanName(v: unknown): string {
 }
 
 export class McpHost {
-  private readonly sessions = new Map<string, { agent: string; createdAt: string }>();
+  private readonly sessions = new Map<string, { agent: string; createdAt: string; boards: Map<string, BoardToolSession> }>();
 
   constructor(private readonly deps: McpHostDeps) {}
 
@@ -94,7 +99,7 @@ export class McpHost {
       case 'tools/list':
         return {
           body: result(id, {
-            tools: AGENT_TOOLS.map((t) => ({
+            tools: [...AGENT_TOOLS, ...(this.deps.board ? [...BOARD_AGENT_TOOLS, READ_CONVERSATION_TOOL] : [])].map((t) => ({
               name: t.name,
               description: t.description,
               inputSchema: t.inputSchema,
@@ -103,7 +108,7 @@ export class McpHost {
           }),
         };
       case 'tools/call':
-        return { body: result(id, await this.callTool(session.agent, msg.params ?? {})) };
+        return { body: result(id, await this.callTool(session, msg.params ?? {})) };
       case 'resources/list':
         return { body: result(id, { resources: [] }) };
       case 'prompts/list':
@@ -122,7 +127,7 @@ export class McpHost {
       const oldest = this.sessions.keys().next().value;
       if (oldest !== undefined) this.sessions.delete(oldest);
     }
-    this.sessions.set(sessionId, { agent, createdAt: this.now() });
+    this.sessions.set(sessionId, { agent, createdAt: this.now(), boards: new Map() });
     return {
       sessionId,
       body: result(id ?? null, {
@@ -134,14 +139,17 @@ export class McpHost {
     };
   }
 
-  private async callTool(agent: string, params: Record<string, unknown>): Promise<unknown> {
+  private async callTool(session: { agent: string; boards: Map<string, BoardToolSession> }, params: Record<string, unknown>): Promise<unknown> {
+    const agent = session.agent;
     const name = typeof params.name === 'string' ? params.name : '';
     const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>;
-    const tool = AGENT_TOOLS.find((t) => t.name === name);
+    const board = this.deps.board;
+    const onBoard = board && (name === READ_CONVERSATION_TOOL.name || BOARD_AGENT_TOOLS.some((t) => t.name === name));
+    const tool = onBoard ? null : AGENT_TOOLS.find((t) => t.name === name);
     const projectId = typeof args.projectId === 'string' ? args.projectId : undefined;
     const log = (ok: boolean, detail?: string): void =>
       this.deps.onActivity?.({ at: this.now(), agent, tool: name || '(none)', ...(projectId ? { projectId } : {}), ok, ...(detail ? { detail } : {}) });
-    if (!tool) {
+    if (!tool && !onBoard) {
       log(false, 'unknown tool');
       return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
     }
@@ -152,7 +160,20 @@ export class McpHost {
       userId: this.deps.userId(),
     };
     try {
-      const out = await tool.run(ctx, args);
+      let out: unknown;
+      if (tool) out = await tool.run(ctx, args);
+      else {
+        if (!projectId || !ctx.sharedProjectIds.has(projectId) || !(await ctx.repository.getProject(projectId))) {
+          throw new AgentToolError('Unknown project, or the researcher has not shared it with AI agents. Call list_projects.');
+        }
+        const common = { research: ctx.repository, board: board!, projectId, agent, userId: ctx.userId };
+        if (name === READ_CONVERSATION_TOOL.name) out = await readConversation(common, args);
+        else {
+          let s = session.boards.get(projectId);
+          if (!s) session.boards.set(projectId, (s = newBoardToolSession()));
+          out = await callBoardTool({ ...common, session: s }, name, args);
+        }
+      }
       log(true);
       return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], structuredContent: out };
     } catch (e) {

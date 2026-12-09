@@ -27,6 +27,9 @@ import { sendTyping, useProjectRoom } from './realtime';
 import { hideUnrevealed } from '../../application/board/aloneZones';
 import { raiseFromClash } from '../../application/board/disagreementCards';
 import type { Clash } from '../../features/conversation/status';
+import { roleCan } from '../../application/sync/registry';
+import { useMemoryTidy, useSkillEvolution } from './memoryTidy';
+import { useCardDescribe } from './cardDescribe';
 
 export interface ConversationAsideProps {
   readonly projectId: string;
@@ -43,6 +46,8 @@ export interface ConversationAsideProps {
   readonly onSaveSkill?: (from: { readonly question: string; readonly messageIds: readonly string[] }) => void;
   /** W7: a message to open once loaded. */
   readonly focusMessageId?: string | null;
+  /** v0.6 S5: the project is a course. */
+  readonly course?: boolean;
 }
 
 function useAiAvailability(): { router: ReturnType<typeof useResearchDeps>['providerRouter']; ai: AiAvailability } {
@@ -99,6 +104,16 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
     () => [...(content.disagreementsById?.values() ?? [])].map((d) => ({ id: d.id, question: d.question, status: d.status, ...(d.fromMessages ? { fromMessages: d.fromMessages } : {}) })),
     [content.disagreementsById],
   );
+  // Memory P2: keep the project's memory and mine tidy while the conversation is open.
+  const tidyDeps = React.useMemo(
+    () => (router && ai === 'available' ? { ...props.deps, router, ...(props.names ? { names: props.names } : {}), ...(props.course ? { course: true } : {}) } : null),
+    [router, ai, props.deps, props.names, props.course],
+  );
+  const mayTidyProject = props.role == null || roleCan(props.role, 'memory.team.confirm');
+  useMemoryTidy(tidyDeps, props.container, mayTidyProject);
+  useMemoryTidy(tidyDeps, shelf.container, true);
+  // Memory P3: my skills, from what I keep asking here.
+  useSkillEvolution(tidyDeps, shelf.container, state);
   const researchForAi = React.useMemo(() => ({ repository: research, projectId: props.projectId }), [research, props.projectId]);
   const names = props.names;
   const projectIdForRaise = props.projectId;
@@ -119,53 +134,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
   const projectId = props.projectId;
   const onTyping = React.useCallback(() => sendTyping(projectId, { conversationId }), [projectId, conversationId]);
 
-  const describe = React.useCallback(
-    (ref: CanvasObjectRef): CardDescription | null => {
-      if (ref.kind === 'free') {
-        const card = state?.freeCards.find((c) => c.id === ref.id);
-        if (!card) return null;
-        const text = readText(card.text);
-        return { label: text.split('\n')[0]?.slice(0, 80) || t('conversation.card.free'), text: `Card: ${text}` };
-      }
-      if (ref.kind === 'disagreement') {
-        const d = content.disagreementsById?.get(ref.id);
-        if (!d) return null;
-        const views = d.positions.map((p) => `- ${p.holder ? `${p.holder}: ` : ''}${p.stance}`).join('\n');
-        return { label: d.question.slice(0, 80), text: `Disagreement (${d.status}): ${d.question}${views ? `\n${views}` : ''}${d.outcome ? `\nOutcome: ${d.outcome.summary}` : ''}` };
-      }
-      if (ref.kind === 'decision') {
-        const decision = state?.decisions.find((d) => d.id === ref.id);
-        if (!decision) return null;
-        const text = readText(decision.statement);
-        return { label: text.slice(0, 80), text: `Decision (${decision.status}): ${text}` };
-      }
-      switch (ref.objectKind) {
-        case 'claim': {
-          const point = content.pointsById.get(ref.id);
-          return point ? { label: point.title, text: `Point: ${point.title}${point.body ? `\n${point.body}` : ''}` } : null;
-        }
-        case 'evidence': {
-          const excerpt = content.excerptsById.get(ref.id);
-          if (!excerpt) return null;
-          const source = content.sourcesById.get(excerpt.workId);
-          const where = [source?.title, excerpt.page ? `p. ${excerpt.page}` : null].filter(Boolean).join(', ');
-          return {
-            label: excerpt.quote.slice(0, 80),
-            text: `Excerpt${where ? ` (${where})` : ''}: “${excerpt.quote}”${excerpt.note ? `\nReader's note: ${excerpt.note}` : ''}`,
-          };
-        }
-        case 'source': {
-          const source = content.sourcesById.get(ref.id);
-          return source
-            ? { label: source.title, text: `Source: ${source.title}${source.authors.length ? ` — ${source.authors.join(', ')}` : ''}${source.year ? ` (${source.year})` : ''}` }
-            : null;
-        }
-        default:
-          return null;
-      }
-    },
-    [state, content, t],
-  );
+  const describe = useCardDescribe(state, content);
 
   return (
     <ConversationPanel
@@ -183,6 +152,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
       typing={typing}
       onTyping={onTyping}
       role={props.role ?? null}
+      {...(props.course ? { course: true } : {})}
       disagreements={disagreements}
       onRaiseClash={onRaiseClash}
       {...(props.projectQuestion ? { projectQuestion: props.projectQuestion } : {})}

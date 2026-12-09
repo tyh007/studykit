@@ -36,11 +36,13 @@ export function skillSummary(t: Translate, choice: SkillChoice): string {
   return choice.summary ?? '';
 }
 
-const GROUP_LABEL: Record<SkillChoice['scope'], MessageKey> = {
+const GROUP_LABEL: Record<SkillChoice['scope'] | 'trial' | 'seldom', MessageKey> = {
   builtin: 'conversation.skill.group.builtin',
   personal: 'conversation.skill.group.personal',
   team: 'conversation.skill.group.team',
   class: 'conversation.skill.group.class',
+  trial: 'conversation.skill.group.trial',
+  seldom: 'conversation.skill.group.seldom',
 };
 
 export function matchSkills(t: Translate, skills: readonly SkillChoice[], query: string): SkillChoice[] {
@@ -91,7 +93,7 @@ export function SkillMenu(props: SkillMenuProps): React.ReactElement {
     return () => input.removeEventListener('keydown', onKey);
   }, [props.inputRef]);
 
-  let lastGroup: SkillChoice['scope'] | null = null;
+  let lastGroup: keyof typeof GROUP_LABEL | null = null;
   return (
     <div className="conversation-skills" data-testid="conversation-skill-menu">
       <p className="conversation-skills__title">{t('conversation.skill.menu')}</p>
@@ -102,8 +104,9 @@ export function SkillMenu(props: SkillMenuProps): React.ReactElement {
           </li>
         )}
         {matches.map((s, i) => {
-          const heading = s.scope !== lastGroup ? GROUP_LABEL[s.scope] : null;
-          lastGroup = s.scope;
+          const group = s.group ?? s.scope;
+          const heading = group !== lastGroup ? GROUP_LABEL[group] : null;
+          lastGroup = group;
           return (
             <React.Fragment key={s.id}>
               {heading && (
@@ -125,6 +128,7 @@ export function SkillMenu(props: SkillMenuProps): React.ReactElement {
               >
                 <span className="conversation-skills__name">
                   <kbd>/{s.command}</kbd> {skillName(t, s)}
+                  {s.group === 'trial' && <span className="conversation-skills__tag">{t('conversation.skill.trial')}</span>}
                 </span>
                 <span className="conversation-skills__summary">{skillSummary(t, s)}</span>
               </li>

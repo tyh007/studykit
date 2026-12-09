@@ -2086,3 +2086,133 @@
   color: var(--color-primary);
   text-transform: none;
 }
+
+/* v0.6: the board status, where the AI writes what it sees (AI agent plan §3). */
+.board-host {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.board-status {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, calc(100% - 24px));
+  max-height: 45%;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--surface-elevated, var(--color-surface));
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-text) 10%, transparent);
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.board-status.is-folded {
+  width: auto;
+}
+
+.board-status__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: grab;
+  user-select: none;
+}
+
+.board-status__title {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.board-status__body {
+  display: grid;
+  gap: 6px;
+  padding: 0 12px 10px;
+  overflow-y: auto;
+}
+
+.board-status__items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-status__item {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  line-height: 1.45;
+}
+
+button.board-status__item {
+  cursor: pointer;
+}
+
+button.board-status__item:hover,
+button.board-status__item:focus-visible {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.board-status__note,
+.board-status__meta,
+.board-status__row {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.board-status__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.board-status__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.board-status__rules {
+  display: grid;
+  gap: 6px;
+}
+
+.board-status__rules textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  resize: vertical;
+}

@@ -10,7 +10,19 @@
 
 import React from 'react';
 import { removeSkill, saveSkill, shareSkill, type ConversationDeps } from '../../application/conversation/conversationUseCases';
-import type { Skill, SourceLink } from '../../domain/conversation';
+import { mayImproveByItself, type Skill, type SourceLink } from '../../domain/conversation';
+import {
+  acceptAddition,
+  dropAddition,
+  isSeldomUsed,
+  keepTrial,
+  lookAlike,
+  putSkillAway,
+  putSkillBack,
+  restoreSkillVersion,
+  setAutoImprove,
+} from '../../application/memory/skillEvolution';
+import { readSkillUse, subscribeSkillUse } from '../../application/memory/skillUse';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { BUILTIN_SKILLS, skillAsText, type BuiltinSkill } from '../../domain/skills';
 import { readText } from '../../domain/text';
@@ -68,6 +80,12 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
     [t],
   );
   const mineIds = new Set(props.personalSkills.map((s) => s.id));
+  const skillUse = React.useSyncExternalStore(subscribeSkillUse, () => readSkillUse(props.deps.actor.userId));
+  const inUse = props.personalSkills.filter((s) => !s.putAway);
+  const away = props.personalSkills.filter((s) => s.putAway);
+  const nameById = new Map(props.personalSkills.map((s) => [s.id, s.name]));
+  const at = Date.now();
+  const mine = (fn: (deps: ConversationDeps, c: EntityContainer, id: string) => Promise<unknown>, id: string) => () => run(() => fn(props.deps, props.personal, id));
 
   return (
     <div className="memory-page" data-testid="skills-page">
@@ -131,15 +149,26 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
           <h3 id="skills-group-mine">{t('skills.mine.title')}</h3>
         </div>
         <p className="memory-group__hint">{t('skills.mine.hint')}</p>
-        {props.personalSkills.length === 0 ? (
+        {inUse.length === 0 ? (
           <p className="memory-group__empty">{t('skills.mine.empty')}</p>
         ) : (
           <ul className="memory-list">
-            {props.personalSkills.map((skill) => (
+            {inUse.map((skill) => (
               <SkillRow
                 key={skill.id}
                 skill={skill}
                 editable
+                evolving={{
+                  seldom: isSeldomUsed(skill, skillUse[skill.id], at),
+                  // Skills the tidy-up made are merged by it; hand-written ones only get a note.
+                  lookAlike: skill.origin === 'tidied' ? null : lookAlike(skill, inUse)?.name ?? null,
+                  onKeep: mine(keepTrial, skill.id),
+                  onPutAway: mine(putSkillAway, skill.id),
+                  onAccept: mine(acceptAddition, skill.id),
+                  onDrop: mine(dropAddition, skill.id),
+                  onAutoImprove: (on: boolean) => run(() => setAutoImprove(props.deps, props.personal, skill.id, on)),
+                  onRestore: (version: number) => run(() => restoreSkillVersion(props.deps, props.personal, skill.id, version)),
+                }}
                 onEdit={() => setEditing({ mode: 'edit', skill, container: props.personal })}
                 onRemove={() => run(() => removeSkill(props.deps, props.personal, skill.id))}
                 {...(props.canEditProject
@@ -157,6 +186,34 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
           </ul>
         )}
       </section>
+
+      {away.length > 0 && (
+        <details className="memory-group memory-unused" data-testid="skills-away">
+          <summary>{t('skills.away.title', { count: away.length })}</summary>
+          <ul className="memory-list">
+            {away.map((skill) => (
+              <li key={skill.id} className="memory-row" data-testid="skill-away-row">
+                <p className="memory-row__text">
+                  <strong>{skill.name}</strong>
+                  {skill.summary ? ` — ${skill.summary}` : ''}
+                </p>
+                <p className="memory-row__meta">
+                  <span>
+                    {skill.putAway?.reason === 'merged'
+                      ? t('skills.away.merged', { name: nameById.get(skill.putAway.into ?? '') ?? '' })
+                      : t('skills.away.unused')}
+                  </span>
+                </p>
+                <div className="memory-row__actions">
+                  <button type="button" className="memory-button" onClick={mine(putSkillBack, skill.id)} data-testid="skill-put-back">
+                    {t('skills.putBack')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <section className="memory-group" aria-labelledby="skills-group-project" data-testid="skills-group-project">
         <div className="memory-group__head">
@@ -283,14 +340,29 @@ function SkillRow(props: {
   readonly onEdit: () => void;
   readonly onRemove: () => void;
   readonly onShare?: () => void;
+  /** Memory P3, for my own skills: trial, additions, versions. */
+  readonly evolving?: {
+    readonly seldom: boolean;
+    readonly lookAlike: string | null;
+    readonly onKeep: () => void;
+    readonly onPutAway: () => void;
+    readonly onAccept: () => void;
+    readonly onDrop: () => void;
+    readonly onAutoImprove: (on: boolean) => void;
+    readonly onRestore: (version: number) => void;
+  };
 }): React.ReactElement {
-  const { t } = useI18n();
-  const { skill } = props;
+  const { t, format } = useI18n();
+  const { skill, evolving } = props;
+  const history = skill.history ?? [];
+  const challenger = skill.challenger ?? null;
+  const byItself = mayImproveByItself(skill);
   const [open, setOpen] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const instructions = readText(skill.instructions);
   const text = skillAsText({ ...skill, instructions });
-  const origin: MessageKey = skill.origin === 'shared' ? 'skills.origin.shared' : skill.origin === 'distilled' ? 'skills.origin.distilled' : 'skills.origin.own';
+  const origin: MessageKey =
+    skill.origin === 'shared' ? 'skills.origin.shared' : skill.origin === 'distilled' ? 'skills.origin.distilled' : skill.origin === 'tidied' ? 'skills.origin.tidied' : 'skills.origin.own';
   const sharedCurrent = props.shared ? props.shared.sharedFrom?.version === skill.version : false;
 
   return (
@@ -303,7 +375,55 @@ function SkillRow(props: {
         <span>{t('skills.version', { version: skill.version })}</span>
         <span>{t(origin, { name: props.by ?? '' })}</span>
         {props.shared && <span>{t(sharedCurrent ? 'skills.sharedCurrent' : 'skills.sharedOlder')}</span>}
+        {evolving && skill.standing === 'trial' && <span className="skill-row__trial">{t('conversation.skill.trial')}</span>}
+        {evolving && skill.improved && (
+          <span>
+            {t('skills.improved')} ·{' '}
+            <button type="button" className="memory-link" onClick={() => evolving.onRestore(skill.improved!.fromVersion)} data-testid="skill-improved-undo">
+              {t('skills.improved.undo')}
+            </button>
+          </span>
+        )}
+        {evolving?.seldom && <span>{t('skills.seldom')}</span>}
+        {evolving?.lookAlike && <span>{t('skills.lookAlike', { name: evolving.lookAlike })}</span>}
       </p>
+      {evolving && skill.standing === 'trial' && <p className="memory-group__hint">{t('skills.trial')}</p>}
+      {evolving && challenger && challenger.fromVersion === skill.version && (
+        <div className="skill-addition" data-testid="skill-addition">
+          <p>{t(byItself ? 'skills.addition.trying' : 'skills.addition.waiting', { added: challenger.added })}</p>
+          {challenger.why && <p className="memory-row__meta">{t('skills.addition.why', { why: challenger.why })}</p>}
+          <div className="memory-row__actions">
+            <button type="button" className="memory-button" onClick={evolving.onAccept} data-testid="skill-addition-accept">
+              {t('skills.addition.accept')}
+            </button>
+            <button type="button" className="memory-button" onClick={evolving.onDrop} data-testid="skill-addition-drop">
+              {t('skills.addition.drop')}
+            </button>
+          </div>
+        </div>
+      )}
+      {evolving && (skill.origin === 'own' || skill.autoImprove !== undefined) && (
+        <label className="skill-auto" title={t('skills.autoImprove.hint')}>
+          <input type="checkbox" checked={byItself} onChange={(e) => evolving.onAutoImprove(e.target.checked)} data-testid="skill-auto-improve" />
+          {t('skills.autoImprove')}
+        </label>
+      )}
+      {evolving && history.length > 0 && (
+        <details className="memory-row__history" data-testid="skill-history">
+          <summary>{t('skills.history', { count: history.length })}</summary>
+          <ul>
+            {[...history].reverse().map((v) => (
+              <li key={v.version}>
+                <span className="memory-row__meta">{t('skills.history.item', { version: v.version, date: format.date(v.at) })}</span>
+                <pre className="skill-row__text">{readText(v.instructions)}</pre>
+                <button type="button" className="memory-link" onClick={() => evolving.onRestore(v.version)} data-testid="skill-history-restore">
+                  {t('skills.history.restore')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {open && <pre className="skill-row__text" data-testid="skill-text">{text}</pre>}
       <div className="memory-row__actions">
         {confirming ? (
@@ -321,6 +441,16 @@ function SkillRow(props: {
             <button type="button" className="memory-button" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid="skill-show">
               {t(open ? 'skills.hide' : 'skills.show')}
             </button>
+            {evolving && skill.standing === 'trial' && (
+              <button type="button" className="memory-button" onClick={evolving.onKeep} data-testid="skill-keep">
+                {t('skills.keep')}
+              </button>
+            )}
+            {evolving && (
+              <button type="button" className="memory-button" onClick={evolving.onPutAway} data-testid="skill-put-away">
+                {t('skills.putAway')}
+              </button>
+            )}
             {props.editable && (
               <button type="button" className="memory-button" onClick={props.onEdit} data-testid="skill-edit">
                 {t('memory.edit')}
@@ -357,6 +487,7 @@ function BuiltinRow({ skill }: { readonly skill: BuiltinSkill }): React.ReactEle
       </p>
       <p className="memory-row__meta">
         <span>{t('skills.command', { command: skill.command })}</span>
+        {skill.courseOnly && <span>{t('skills.courseOnly')}</span>}
       </p>
       {open && <pre className="skill-row__text">{skill.instructions}</pre>}
       <div className="memory-row__actions">

@@ -14,6 +14,12 @@ import { MemoryPage } from '../../features/memory/MemoryPage';
 import { SkillsPage, type SkillDraft } from '../../features/memory/SkillsPage';
 import { useT } from '../../shared/i18n';
 import { usePersonalShelf, useUserBoardDeps } from './personalShelf';
+import { useResearchDeps } from '../../features/research/researchContext';
+import { setTidyOn, subscribeTidyOn, tidyOn } from '../../application/memory/feedbackGate';
+import { maybeTidy } from '../../application/memory/tidySchedule';
+import { deviceReviewStore, loadReview, oftenTurned } from '../../application/study/courseReview';
+import { confirmMemory, proposeMemory } from '../../application/conversation/conversationUseCases';
+import { readText } from '../../domain/text';
 
 const may = (role: string | null, capability: SyncCapability): boolean => role === null || roleCan(role, capability);
 
@@ -45,8 +51,54 @@ function MemoryWithDeps(props: Common & { deps: BoardDeps; focusId?: string | nu
   const project = React.useMemo(() => projectContainer(null, props.projectId), [props.projectId]);
   const load = useBoardState(props.deps, project);
   const shelf = usePersonalShelf(props.deps);
+  const personalLoad = useBoardState(props.deps, shelf.container);
+  const { providerRouter } = useResearchDeps();
+  const me = props.deps.actor.userId;
+  const on = React.useSyncExternalStore(subscribeTidyOn, () => tidyOn(me));
+  const canEdit = may(props.role, 'memory.team.confirm');
+  const deps = props.deps;
+  const names = props.names;
+  const container = shelf.container;
+  const tidyNow = React.useCallback(async () => {
+    if (!providerRouter) return;
+    const tidyDeps = { ...deps, router: providerRouter, names };
+    if (canEdit) await maybeTidy(tidyDeps, project, { byHand: true });
+    await maybeTidy(tidyDeps, container, { byHand: true });
+  }, [providerRouter, deps, names, canEdit, project, container]);
+  // S5: in a course, the questions I keep turning back to in review.
+  const freeCards = load.status === 'ready' ? load.state.freeCards : null;
+  const personalMemories = shelf.memories;
+  const projectId = props.projectId;
+  const comingBack = React.useMemo(() => {
+    if (!freeCards) return [];
+    const review = loadReview(deviceReviewStore, me, projectId);
+    return oftenTurned(freeCards, review).map(({ card }) => ({
+      cardId: card.id,
+      text: readText(card.text).split('\n')[0]!.slice(0, 300),
+      remembered: personalMemories.some((m) => m.status !== 'retired' && m.sources.some((s) => s.type === 'card' && s.id === card.id)),
+    }));
+  }, [freeCards, me, projectId, personalMemories]);
+  const rememberQuestion = React.useCallback(
+    async (cardId: string, text: string) => {
+      const memory = await proposeMemory(deps, container, {
+        content: text,
+        layer: 'personal',
+        sources: [{ type: 'card', id: cardId, projectId }],
+        wordedBy: 'person',
+      });
+      await confirmMemory(deps, container, memory.id);
+    },
+    [deps, container, projectId],
+  );
   return (
     <MemoryPage
+      comingBack={comingBack}
+      onRememberQuestion={rememberQuestion}
+      projectRuns={load.status === 'ready' ? load.state.tidyRuns : []}
+      personalRuns={personalLoad.status === 'ready' ? personalLoad.state.tidyRuns : []}
+      tidyOn={on}
+      onTidyOn={(next) => setTidyOn(me, next)}
+      {...(providerRouter ? { onTidyNow: tidyNow } : {})}
       deps={props.deps}
       project={project}
       projectMemories={load.status === 'ready' ? load.state.memories : []}

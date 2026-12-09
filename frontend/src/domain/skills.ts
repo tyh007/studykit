@@ -13,7 +13,7 @@
 import type { ShareScope, Skill, SkillOrigin, SkillParam } from './conversation';
 import { readText } from './text';
 
-export const BUILTIN_SKILL_KEYS = ['skeptic', 'methods', 'outsider', 'examiner', 'screening'] as const;
+export const BUILTIN_SKILL_KEYS = ['skeptic', 'methods', 'outsider', 'examiner', 'screening', 'quiz', 'simpler'] as const;
 export type BuiltinSkillKey = (typeof BUILTIN_SKILL_KEYS)[number];
 
 export interface BuiltinSkill {
@@ -25,9 +25,11 @@ export interface BuiltinSkill {
   readonly params: readonly SkillParam[];
   readonly origin: 'builtin';
   readonly version: number;
+  /** v0.6 S5: listed only in a course's conversation. */
+  readonly courseOnly?: boolean;
 }
 
-const builtin = (key: BuiltinSkillKey, command: string, instructions: string, params: readonly SkillParam[] = []): BuiltinSkill => ({
+const builtin = (key: BuiltinSkillKey, command: string, instructions: string, params: readonly SkillParam[] = [], courseOnly = false): BuiltinSkill => ({
   id: `builtin:${key}`,
   key,
   command,
@@ -35,6 +37,7 @@ const builtin = (key: BuiltinSkillKey, command: string, instructions: string, pa
   params,
   origin: 'builtin',
   version: 1,
+  ...(courseOnly ? { courseOnly: true } : {}),
 });
 
 export const BUILTIN_SKILLS: readonly BuiltinSkill[] = [
@@ -68,6 +71,21 @@ export const BUILTIN_SKILLS: readonly BuiltinSkill[] = [
     ].join(' '),
     [{ key: 'criteria', label: 'Inclusion criteria', required: false, defaultValue: null }],
   ),
+  // v0.6 S5: two for studying, only where someone asks for them.
+  builtin(
+    'quiz',
+    'quiz',
+    'Ask the person up to three short questions on what they point to (or the cards given), from that material only, then wait for their answers. Check an answer only if they ask you to.',
+    [],
+    true,
+  ),
+  builtin(
+    'simpler',
+    'simpler',
+    'Explain what the person points to again in simpler words, as to someone new to the subject: short sentences, one everyday example, no new terms.',
+    [],
+    true,
+  ),
 ];
 
 export function isBuiltinSkillId(id: string): id is BuiltinSkill['id'] {
@@ -89,6 +107,11 @@ export interface SkillChoice {
   readonly summary: string | null;
   readonly command: string;
   readonly instructions: string;
+  /**
+   * Memory P3: where it is listed under `/` — a trial skill the tidy-up
+   * made (D12), or one not used for a long time. Absent: by its scope.
+   */
+  readonly group?: 'trial' | 'seldom';
 }
 
 const commandFor = (name: string): string =>
@@ -98,11 +121,14 @@ const commandFor = (name: string): string =>
     .replace(/\s+/g, '-')
     .slice(0, 40);
 
-/** Built-in first, then mine, the team's or class's; stored ones as stored. */
-export function skillChoices(stored: readonly Skill[]): SkillChoice[] {
-  const order: Record<ShareScope, number> = { personal: 0, team: 1, class: 2 };
+/**
+ * Built-in first, then mine, my trial skills, the team's or class's, and
+ * last the ones seldom used. Skills put away are not listed.
+ */
+export function skillChoices(stored: readonly Skill[], seldom: (skill: Skill) => boolean = () => false, options: { readonly course?: boolean } = {}): SkillChoice[] {
+  const rank = (s: Skill): number => (seldom(s) ? 5 : s.standing === 'trial' ? 1 : { personal: 0, team: 2, class: 3 }[s.scope]);
   return [
-    ...BUILTIN_SKILLS.map(
+    ...BUILTIN_SKILLS.filter((s) => !s.courseOnly || options.course).map(
       (s): SkillChoice => ({
         id: s.id,
         origin: 'builtin',
@@ -115,7 +141,8 @@ export function skillChoices(stored: readonly Skill[]): SkillChoice[] {
       }),
     ),
     ...[...stored]
-      .sort((a, b) => order[a.scope] - order[b.scope] || a.name.localeCompare(b.name))
+      .filter((s) => !s.putAway)
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
       .map(
         (s): SkillChoice => ({
           id: s.id,
@@ -126,6 +153,7 @@ export function skillChoices(stored: readonly Skill[]): SkillChoice[] {
           summary: s.summary,
           command: commandFor(s.name),
           instructions: readText(s.instructions),
+          ...(seldom(s) ? { group: 'seldom' as const } : s.standing === 'trial' ? { group: 'trial' as const } : {}),
         }),
       ),
   ];

@@ -27,12 +27,17 @@ import {
   type DraftCard,
   type DraftOutcome,
   type MarkKind,
+  MEMORY_REVISIONS,
+  PINNED_LIMIT,
+  standingOf,
   type MemoryItem,
   type MemoryLayer,
   type MessageEmbed,
   type MessageMark,
+  SKILL_HISTORY,
   type Skill,
   type SkillParam,
+  type SkillVersion,
   type SourceLink,
   type StatusVerdict,
   type VerdictKind,
@@ -46,7 +51,7 @@ export type ConversationDeps = BoardDeps;
 
 export class ConversationError extends Error {
   constructor(
-    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours' | 'not-personal' | 'not-memory' | 'not-skill' | 'not-shared',
+    readonly problem: 'not-found' | 'not-a-person' | 'already-decided' | 'not-yours' | 'not-personal' | 'not-memory' | 'not-skill' | 'not-shared' | 'too-many-pinned',
     message?: string,
   ) {
     super(message ?? `Conversation: ${problem}`);
@@ -317,6 +322,45 @@ export async function postAnswer(deps: ConversationDeps, container: EntityContai
   });
 }
 
+/**
+ * v0.6 MCP: an outside AI agent's report in the board's conversation:
+ * what it did on the board (one undo step) and what it only suggested.
+ * Written as the AI acting for the person on this device, named after the
+ * agent, so every member sees it.
+ */
+export async function postAgentMessage(
+  deps: ConversationDeps,
+  container: EntityContainer,
+  input: { readonly agent: string; readonly note?: string; readonly actions?: AiActions; readonly suggestions?: readonly NewSuggestion[] },
+): Promise<ConversationMessage> {
+  requirePerson(deps.actor);
+  const agent = input.agent.trim().slice(0, 60) || 'AI agent';
+  return deps.repository.transact(container, (tx) => {
+    ensureConversationIn(tx, deps, container);
+    const ai: Actor = { kind: 'ai', userId: deps.actor.userId, provider: 'mcp', model: agent };
+    const suggestions: MessageEmbed[] = (input.suggestions ?? []).map((x) => ({ type: 'suggestion', suggestion: { ...x, suggestionId: newId(deps, 'sug') } as AiSuggestion }));
+    const message: ConversationMessage = {
+      ...newEntityMeta({ id: newId(deps, 'msg'), container, actor: ai, now: now(deps) }),
+      body: plainText((input.note ?? '').trim().slice(0, 2_000)),
+      replyTo: null,
+      about: null,
+      embeds: suggestions,
+      ai: {
+        answers: '',
+        agent,
+        context: [],
+        skillId: null,
+        memoryIds: [],
+        status: 'complete',
+        ...(input.actions ? { actions: input.actions } : {}),
+      },
+      skillId: null,
+    };
+    tx.save('message', message);
+    return message;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Conversation → board (§4.1)
 // ---------------------------------------------------------------------------
@@ -505,7 +549,7 @@ export async function placeDraft(
       placeIn(tx, deps, container, card, resolveSpot(tx, deps, container, input.at, stamp), stamp);
     } else if (draft.kind === 'memory') {
       const layer: MemoryLayer = container.kind === 'personal' ? 'personal' : 'team';
-      memory = memoryIn(tx, deps, container, { content: text, layer, sources: memorySources(message, draft) }, stamp);
+      memory = memoryIn(tx, deps, container, { content: text, layer, sources: memorySources(message, draft), wordedBy: input.text !== undefined && input.text.trim() !== draft.text.trim() ? 'person' : 'ai' }, stamp);
     } else {
       const mark = draft.kind === 'question' || draft.kind === 'todo' ? draft.kind : undefined;
       const at = resolveSpot(tx, deps, container, input.at, stamp);
@@ -712,7 +756,7 @@ function memoryIn(
   tx: BoardTransaction,
   deps: ConversationDeps,
   container: EntityContainer,
-  input: { content: string; layer: MemoryLayer; sources: readonly SourceLink[] },
+  input: { content: string; layer: MemoryLayer; sources: readonly SourceLink[]; wordedBy?: 'person' | 'ai' },
   stamp: string,
 ): MemoryItem {
   const memory: MemoryItem = {
@@ -723,6 +767,8 @@ function memoryIn(
     status: 'draft',
     confirmedBy: null,
     confirmedAt: null,
+    standing: 'anchor',
+    wordedBy: input.wordedBy ?? (deps.actor.kind === 'ai' ? 'ai' : 'person'),
   };
   tx.save('memory', memory);
   return memory;
@@ -737,18 +783,31 @@ function memoryIn(
 export async function proposeMemory(
   deps: ConversationDeps,
   container: EntityContainer,
-  input: { readonly content: string; readonly layer: MemoryLayer; readonly sources: readonly SourceLink[] },
+  input: { readonly content: string; readonly layer: MemoryLayer; readonly sources: readonly SourceLink[]; readonly wordedBy?: 'person' | 'ai' },
 ): Promise<MemoryItem> {
   return deps.repository.transact(container, (tx) => memoryIn(tx, deps, container, input, now(deps)));
+}
+
+function getMemory(tx: BoardTransaction, memoryId: string): MemoryItem {
+  const memory = tx.get('memory', memoryId);
+  if (!memory) throw new ConversationError('not-found', 'The memory does not exist.');
+  return memory;
+}
+
+/** Memory P1: the wording before a change is kept (the last few), newest first. */
+function withRevision(memory: MemoryItem): Pick<MemoryItem, 'revisions'> {
+  const earlier = { content: memory.content, at: memory.updatedAt, by: memory.updatedBy };
+  return { revisions: [earlier, ...(memory.revisions ?? [])].slice(0, MEMORY_REVISIONS) };
 }
 
 export async function confirmMemory(deps: ConversationDeps, container: EntityContainer, memoryId: string): Promise<MemoryItem> {
   requirePerson(deps.actor);
   return deps.repository.transact(container, (tx) => {
-    const memory = tx.get('memory', memoryId);
-    if (!memory) throw new ConversationError('not-found', 'The memory does not exist.');
+    const memory = getMemory(tx, memoryId);
     const stamp = now(deps);
-    const next: MemoryItem = { ...touchMeta(memory, deps.actor, stamp), status: 'active', confirmedBy: deps.actor, confirmedAt: stamp };
+    // A person confirming it makes it an anchor: from now on only people change its words.
+    const { retiredReason: _reason, ...rest } = memory;
+    const next: MemoryItem = { ...touchMeta(rest, deps.actor, stamp), status: 'active', confirmedBy: deps.actor, confirmedAt: stamp, standing: 'anchor' };
     tx.save('memory', next);
     return next;
   });
@@ -757,10 +816,65 @@ export async function confirmMemory(deps: ConversationDeps, container: EntityCon
 export async function editMemory(deps: ConversationDeps, container: EntityContainer, memoryId: string, content: string): Promise<void> {
   requirePerson(deps.actor);
   await deps.repository.transact(container, (tx) => {
-    const memory = tx.get('memory', memoryId);
-    if (!memory) throw new ConversationError('not-found', 'The memory does not exist.');
-    tx.save('memory', { ...touchMeta(memory, deps.actor, now(deps)), content: plainText(content.trim()) });
+    const memory = getMemory(tx, memoryId);
+    const text = content.trim();
+    if (text === readText(memory.content).trim()) return;
+    const stamp = now(deps);
+    // Words a person wrote: an anchor, theirs (an organised memory a person rewrites becomes one too).
+    const confirmed = memory.status === 'active' ? { confirmedBy: deps.actor, confirmedAt: stamp } : {};
+    tx.save('memory', {
+      ...touchMeta(memory, deps.actor, stamp),
+      ...withRevision(memory),
+      ...confirmed,
+      content: plainText(text),
+      standing: 'anchor',
+      wordedBy: 'person',
+    });
   });
+}
+
+/** Memory P1: put an earlier wording back (the current one is kept as a revision). */
+export async function restoreMemoryRevision(deps: ConversationDeps, container: EntityContainer, memoryId: string, index: number): Promise<void> {
+  requirePerson(deps.actor);
+  await deps.repository.transact(container, (tx) => {
+    const memory = getMemory(tx, memoryId);
+    const earlier = memory.revisions?.[index];
+    if (!earlier) throw new ConversationError('not-found', 'That wording is no longer kept.');
+    const stamp = now(deps);
+    const kept = withRevision(memory).revisions!.filter((r) => r !== earlier);
+    const confirmed = memory.status === 'active' ? { confirmedBy: deps.actor, confirmedAt: stamp } : {};
+    tx.save('memory', { ...touchMeta(memory, deps.actor, stamp), ...confirmed, content: earlier.content, revisions: kept, standing: 'anchor', wordedBy: 'person' });
+  });
+}
+
+/**
+ * Memory P1: a pinned memory is always given to the AI, whatever the
+ * question. At most PINNED_LIMIT per container (D7).
+ */
+export async function pinMemory(deps: ConversationDeps, container: EntityContainer, memoryId: string, pinned: boolean): Promise<void> {
+  requirePerson(deps.actor);
+  await deps.repository.transact(container, (tx) => {
+    const memory = getMemory(tx, memoryId);
+    if (pinned && !memory.pinned && tx.list('memory').filter((m) => m.pinned && m.status === 'active').length >= PINNED_LIMIT) {
+      throw new ConversationError('too-many-pinned', `At most ${PINNED_LIMIT} memories can be pinned here.`);
+    }
+    tx.save('memory', { ...touchMeta(memory, deps.actor, now(deps)), pinned });
+  });
+}
+
+/** Memory P1: a heading on the memory page; empty takes it away. */
+export async function setMemoryTopic(deps: ConversationDeps, container: EntityContainer, memoryId: string, topic: string): Promise<void> {
+  requirePerson(deps.actor);
+  await deps.repository.transact(container, (tx) => {
+    const { topic: _old, ...memory } = getMemory(tx, memoryId);
+    const next = topic.trim().slice(0, 80);
+    tx.save('memory', { ...touchMeta(memory, deps.actor, now(deps)), ...(next ? { topic: next } : {}) });
+  });
+}
+
+/** Whose words these are, for the page and the prompt. */
+export function memoryIsAnchor(memory: MemoryItem): boolean {
+  return standingOf(memory) === 'anchor';
 }
 
 export async function retireMemory(deps: ConversationDeps, container: EntityContainer, memoryId: string): Promise<void> {
@@ -768,7 +882,7 @@ export async function retireMemory(deps: ConversationDeps, container: EntityCont
   await deps.repository.transact(container, (tx) => {
     const memory = tx.get('memory', memoryId);
     if (!memory) return;
-    tx.save('memory', { ...touchMeta(memory, deps.actor, now(deps)), status: 'retired' });
+    tx.save('memory', { ...touchMeta(memory, deps.actor, now(deps)), status: 'retired', retiredReason: 'by-hand', pinned: false });
   });
 }
 
@@ -808,7 +922,7 @@ export async function rememberDraftForMe(
   });
   return deps.repository.transact(personal, (tx) => {
     const stamp = now(deps);
-    const memory = memoryIn(tx, deps, personal, { content: text, layer: 'personal', sources }, stamp);
+    const memory = memoryIn(tx, deps, personal, { content: text, layer: 'personal', sources, wordedBy: input.text !== undefined ? 'person' : 'ai' }, stamp);
     const active: MemoryItem = { ...memory, status: 'active', confirmedBy: deps.actor, confirmedAt: stamp };
     tx.save('memory', active);
     return active;
@@ -873,7 +987,13 @@ export async function saveSkill(deps: ConversationDeps, container: EntityContain
     const base = before
       ? touchMeta(before, deps.actor, stamp)
       : newEntityMeta({ id: input.id ?? newId(deps, 'skill'), container, actor: deps.actor, now: stamp });
+    // Memory P3: the earlier wording is kept as it was. A person's edit
+    // takes a trial skill into use, and drops an addition being tried on
+    // words that no longer exist.
+    const { standing: _standing, challenger: _challenger, ...kept } = (before ?? {}) as Partial<Skill>;
+    const history = before ? [...(before.history ?? []), versionOf(before)].slice(-SKILL_HISTORY) : undefined;
     const skill: Skill = {
+      ...(before ? kept : {}),
       ...base,
       name: input.name.trim(),
       summary: input.summary.trim(),
@@ -884,7 +1004,8 @@ export async function saveSkill(deps: ConversationDeps, container: EntityContain
       version: before ? before.version + 1 : 1,
       sharedFrom: input.sharedFrom ?? null,
       sources: [...(input.sources ?? [])],
-    };
+      ...(history ? { history } : {}),
+    } as Skill;
     tx.save('skill', skill);
     return skill;
   });
@@ -949,6 +1070,11 @@ export async function shareSkill(deps: ConversationDeps, container: EntityContai
     sources: skill.sources,
     sharedFrom: { skillId: skill.id, version: skill.version },
   });
+}
+
+/** One version of a skill as it stands, for its history. */
+export function versionOf(skill: Skill): SkillVersion {
+  return { version: skill.version, name: skill.name, summary: skill.summary, instructions: skill.instructions, at: skill.updatedAt, by: skill.updatedBy };
 }
 
 export async function removeSkill(deps: ConversationDeps, container: EntityContainer, skillId: string): Promise<void> {

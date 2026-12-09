@@ -13,7 +13,8 @@
     "evidence.verify",
     "contribution.read",
     "lock.text",
-    "output.create"
+    "output.create",
+    "course.settings"
   ],
   "roles": {
     "owner": [
@@ -29,7 +30,8 @@
       "evidence.verify",
       "contribution.read",
       "lock.text",
-      "output.create"
+      "output.create",
+      "course.settings"
     ],
     "editor": [
       "board.contribute",
@@ -310,6 +312,44 @@
       ],
       "monotonic": [],
       "maxPayloadBytes": 65536
+    },
+    "board/course_setting": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "course.settings",
+        "updateOwn": "course.settings",
+        "updateOthers": "course.settings",
+        "removeOwn": "course.settings",
+        "removeOthers": "course.settings"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 4096
+    },
+    "board/tidy_run": {
+      "conflict": "lww",
+      "scope": "container",
+      "write": {
+        "create": "memory.team.confirm",
+        "updateOwn": "memory.team.confirm",
+        "updateOthers": "memory.team.confirm",
+        "removeOwn": "memory.team.confirm",
+        "removeOthers": "memory.team.confirm"
+      },
+      "immutable": [
+        "id",
+        "container",
+        "createdBy",
+        "createdAt"
+      ],
+      "monotonic": [],
+      "maxPayloadBytes": 262144
     },
     "research/claim": {
       "conflict": "lww",

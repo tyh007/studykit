@@ -265,7 +265,7 @@ describe('memory and skills', () => {
     expect(v2).toMatchObject({ version: 2, id: v1.id });
     expect(skillAsText({ name: v2.name, summary: v2.summary, instructions: readText(v2.instructions), version: v2.version })).toContain('Ask about n and power.');
     const choices = skillChoices((await s.repository.load(P)).skills);
-    expect(choices.map((c) => c.id)).toEqual([...BUILTIN_SKILLS.map((b) => b.id), v1.id]);
+    expect(choices.map((c) => c.id)).toEqual([...BUILTIN_SKILLS.filter((b) => !b.courseOnly).map((b) => b.id), v1.id]);
     expect(choices.at(-1)).toMatchObject({ command: 'sample-check', scope: 'team' });
   });
 

@@ -44,6 +44,8 @@ const NotesBeside = React.lazy(() => import('../../features/study/NotesBeside').
 const migrated = new Set<string>();
 
 const BoardView = React.lazy(() => import('../../features/board/BoardView').then((m) => ({ default: m.BoardView })));
+// v0.6: the box where the AI writes what it sees on the board (AI agent plan §3).
+const BoardStatusWiring = React.lazy(() => import('./BoardStatusWiring'));
 // pdf.js comes with the reader, on the first card opened for reading.
 const CardReader = React.lazy(() => import('../../features/research/reader/CardReader'));
 // The writer (and the export, the report) comes with the first writing card opened.
@@ -297,7 +299,12 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         </p>
       }
     >
-      <BoardView deps={deps} container={container} content={content} actions={actions} />
+      <div className="board-host">
+        <BoardView deps={deps} container={container} content={content} actions={actions} />
+        <React.Suspense fallback={null}>
+          <BoardStatusWiring deps={deps} container={container} projectId={projectId} />
+        </React.Suspense>
+      </div>
     </React.Suspense>
   );
 }

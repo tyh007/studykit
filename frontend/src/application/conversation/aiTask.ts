@@ -35,7 +35,7 @@ import type { BoardHistory, BoardRun } from '../board/boardHistory';
 import { runBoardCommand } from '../board/boardCommands';
 import { DEFAULT_CARD_SIZE, type BoardDeps } from '../board/boardUseCases';
 import type { ResearchRepository } from '../research/researchRepository';
-import { askAi, buildAskMessages, citedMemories, HISTORY_LIMIT, memoriesShown, memoryTags, parseAnswer, type AskAiInput } from './askAi';
+import { askAi, buildAskMessages, citedMemories, HISTORY_LIMIT, memoryTags, parseAnswer, type AskAiInput } from './askAi';
 import { postAnswer, type ConversationDeps } from './conversationUseCases';
 
 export const MAX_ROUNDS = 8;
@@ -197,7 +197,7 @@ type Target =
   | { readonly t: 'object'; readonly ref: CanvasObjectRef; readonly label: string }
   | { readonly t: 'group'; readonly groupId: string };
 
-class Tags {
+export class Tags {
   private readonly byTag = new Map<string, Target>();
   private readonly byKey = new Map<string, string>();
   /** A few words for each tag, to put back where the model wrote a tag anyway. */
@@ -597,13 +597,12 @@ export async function runAiTask(
   const tags = new Tags();
   const state = hideUnrevealed(await deps.board.repository.load(container), me).state;
   const board = describeBoard(state, tags, deps.describe, me);
-  const { messages: base, tags: messageTags } = buildAskMessages(input);
+  const { messages: base, tags: messageTags, shown } = buildAskMessages(input);
   const messages: ProviderChatMessage[] = [
     { role: 'system', content: `${base[0]!.content}\n\n${AGENT_SYSTEM}\n\nThe board now:\n${board}` },
     ...base.slice(1),
   ];
 
-  const shown = memoriesShown(input);
   const context: AnswerContextItem[] = [
     // "The whole board" (not the cards in view).
     { kind: 'board', id: WHOLE_BOARD, label: String(state.items.length) },
@@ -710,6 +709,58 @@ export async function runAiTask(
     model,
     ...(failure ? { status: 'failed' as const } : stopped ? { status: 'cancelled' as const } : {}),
   });
+}
+
+/**
+ * v0.6 MCP: an outside agent calls the same board tools, under the same
+ * two-tier rules. Its tags (c1, g1 …) last for its session on this
+ * board; each call that changes the board is one undo step, written as
+ * the AI acting for the person, with the agent's name as the model.
+ */
+export interface BoardToolSession {
+  readonly tags: Tags;
+  column: { x: number; y: number } | null;
+}
+
+export function newBoardToolSession(): BoardToolSession {
+  return { tags: new Tags(), column: null };
+}
+
+export async function runBoardToolCall(
+  deps: Omit<AiTaskDeps, 'router' | 'conversation'>,
+  container: EntityContainer,
+  session: BoardToolSession,
+  agent: string,
+  call: { readonly name: string; readonly arguments: Record<string, unknown> },
+): Promise<{ text: string; ok: boolean; actions: AiActions | null; suggestions: NewSuggestion[] }> {
+  const me = deps.board.actor.userId;
+  let opened: BoardRun | null = null;
+  const ctx: TaskContext = {
+    deps: deps as AiTaskDeps,
+    container,
+    me,
+    tags: session.tags,
+    tally: { made: 0, edited: 0, moved: 0, grouped: 0, linked: 0, placed: 0, refs: [] },
+    suggestions: [],
+    run: () => {
+      if (!opened) opened = deps.history.begin({ ...deps.board, actor: { kind: 'ai', userId: me, provider: 'mcp', model: agent } }, container, 'ai');
+      return opened;
+    },
+    column: session.column,
+  };
+  if (!AI_TOOLS.some((t) => t.name === call.name)) return { text: `There is no tool called ${call.name}.`, ok: false, actions: null, suggestions: [] };
+  let text: string;
+  let ok = true;
+  try {
+    text = await runTool(ctx, { id: call.name, name: call.name, arguments: call.arguments });
+  } catch (error) {
+    ok = false;
+    text = error instanceof ToolError ? `Not done: ${error.message}` : `Failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  session.column = ctx.column;
+  const stepId = (opened as BoardRun | null)?.end() ?? null;
+  const actions: AiActions | null = stepId ? { stepId, ...ctx.tally, refs: [...ctx.tally.refs], rounds: 1 } : null;
+  return { text, ok, actions, suggestions: ctx.suggestions };
 }
 
 /** For tests: the tags class, to read a board the way the model does. */

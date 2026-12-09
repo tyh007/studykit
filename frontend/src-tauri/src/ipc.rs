@@ -359,6 +359,8 @@ fn validate_domain_pair(
                 | "decision"
                 | "skill"
                 | "memory"
+                | "tidy_run"
+                | "course_setting"
         ),
         "legacy" => matches!(
             entity_type,
@@ -805,6 +807,8 @@ mod tests {
             "decision",
             "skill",
             "memory",
+            "tidy_run",
+            "course_setting",
         ] {
             assert!(
                 validate_domain_pair("board", entity_type).is_ok(),

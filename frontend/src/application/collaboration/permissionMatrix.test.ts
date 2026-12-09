@@ -84,6 +84,7 @@ const EXPECTED: Readonly<Record<typeof COLLABORATOR_ROLES[number], ReadonlySet<s
     'skill.share',
     'contribution.read',
     'lock.text',
+    'course.settings',
   ]),
   editor: new Set([
     'project.read',

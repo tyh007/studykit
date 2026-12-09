@@ -419,6 +419,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                 onOpenMemory={openMemory}
                 onSaveSkill={saveSkillFrom}
                 focusMessageId={focusMessage}
+                {...(course ? { course: true } : {})}
               />
             </React.Suspense>
           </aside>

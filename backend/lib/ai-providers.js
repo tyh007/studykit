@@ -179,6 +179,7 @@ async function generateOpenAI(profile, apiKey, request) {
     headers: authHeaders(config, apiKey),
     body: JSON.stringify(body),
   });
+  request.onUsage?.({ input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 });
   return data.choices?.[0]?.message?.content || '';
 }
 
@@ -219,6 +220,7 @@ async function generateAnthropic(profile, apiKey, request) {
       max_tokens: request.maxTokens || 4096,
     }),
   });
+  request.onUsage?.({ input: data.usage?.input_tokens ?? 0, output: data.usage?.output_tokens ?? 0 });
   return (data.content || []).filter(item => item.type === 'text').map(item => item.text).join('\n');
 }
 
@@ -252,6 +254,7 @@ async function generateGemini(profile, apiKey, request) {
       },
     }),
   });
+  request.onUsage?.({ input: data.usageMetadata?.promptTokenCount ?? 0, output: data.usageMetadata?.candidatesTokenCount ?? 0 });
   return (data.candidates?.[0]?.content?.parts || []).map(item => item.text || '').join('');
 }
 

@@ -126,7 +126,7 @@ function passes(assert: (e: never) => void): (e: unknown) => boolean {
   };
 }
 /** Seeding order: what others point at first. */
-const BOARD_SEED_ORDER: readonly BoardEntityType[] = ['conversation', 'message', 'mark', 'draft_outcome', 'verdict', 'decision', 'skill', 'memory', 'free_card', 'item', 'group', 'link', 'snapshot'];
+const BOARD_SEED_ORDER: readonly BoardEntityType[] = ['conversation', 'message', 'mark', 'draft_outcome', 'verdict', 'decision', 'skill', 'memory', 'tidy_run', 'course_setting', 'free_card', 'item', 'group', 'link', 'snapshot'];
 const MAX_DEFERRED = 500;
 
 
@@ -620,6 +620,8 @@ export class EntitySync {
         decision: state.decisions,
         skill: state.skills,
         memory: state.memories,
+        tidy_run: state.tidyRuns,
+        course_setting: state.courseSetting ? [state.courseSetting] : [],
         free_card: state.freeCards,
         item: state.items,
         group: state.groups,

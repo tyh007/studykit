@@ -1000,7 +1000,9 @@ export type Capability =
   | 'memory.team.confirm'
   | 'skill.share'
   | 'contribution.read'
-  | 'lock.text';
+  | 'lock.text'
+  // v0.6 S5: a course's answer style default (owner only).
+  | 'course.settings';
 
 export const CAPABILITIES: readonly Capability[] = [
   'project.read',
@@ -1052,6 +1054,7 @@ export const CAPABILITIES: readonly Capability[] = [
   'skill.share',
   'contribution.read',
   'lock.text',
+  'course.settings',
 ] as const;
 
 export function isCapability(value: unknown): value is Capability {

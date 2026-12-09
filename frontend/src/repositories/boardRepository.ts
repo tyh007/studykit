@@ -75,6 +75,8 @@ function emptyTables(): Tables {
     decision: new Map(),
     skill: new Map(),
     memory: new Map(),
+    tidy_run: new Map(),
+    course_setting: new Map(),
   };
 }
 
@@ -115,6 +117,8 @@ function toState(loaded: LoadedBoard): BoardState {
     decisions: [...tables.decision.values()].sort(byCreated),
     skills: [...tables.skill.values()].sort(byCreated),
     memories: [...tables.memory.values()].sort(byCreated),
+    tidyRuns: [...tables.tidy_run.values()].sort(byCreated),
+    courseSetting: tables.course_setting.values().next().value ?? null,
     revision: loaded.revision,
   };
 }

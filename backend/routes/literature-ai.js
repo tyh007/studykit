@@ -481,7 +481,10 @@ router.post('/chat', async (req, res) => {
         profile: serializeProfile(profile),
       });
     }
+    // v0.6: what the call cost, so the app can show it (memory P2's record, AI tasks).
+    let usage;
     const content = await generate(profile, getCredential(profile), {
+      onUsage: (u) => { usage = u; },
       messages: [
         { role: 'system', content: chatSystemPrompt(req.body, paperContext.context) },
         ...req.body.messages.filter(message => message.role !== 'system').map(message => ({
@@ -494,6 +497,7 @@ router.post('/chat', async (req, res) => {
     });
     res.json({
       message: { role: 'assistant', content },
+      ...(usage ? { usage } : {}),
       sources: paperContext.titles,
       profile: serializeProfile(profile),
     });
