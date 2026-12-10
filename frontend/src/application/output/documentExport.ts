@@ -17,7 +17,7 @@ import { citeKeyForWork, workToCslJson, type CslJsonItem } from '../../domain/ci
 import type { OutputDocument, OutputSection, OutputStatement, StatementSupport } from '../../domain/output';
 import type { Evidence, Work } from '../../domain/research';
 import { zip } from '../../lib/zip';
-import { formatDocumentCitations, type CitationLanguage, type CitationStyle, type CitedPlace, type FormattedReference } from './citationFormatting';
+import { formatDocumentCitations, type CitationLanguage, type CitationStyle, type CitedPlace, type CiteRun, type FormattedReference } from './citationFormatting';
 import { documentOutline } from './writingUseCases';
 
 export interface ExportInput {
@@ -38,6 +38,8 @@ export interface ExportParagraph {
   readonly text: string;
   /** The formatted in-text citation, '' when it cites nothing. */
   readonly cite: string;
+  /** The same in parts, where some are superscript (GB/T 7714 pages); absent: `cite` as one part. */
+  readonly citeRuns?: readonly CiteRun[];
 }
 
 export interface ExportReference extends FormattedReference {
@@ -134,7 +136,11 @@ export async function buildExport(input: ExportInput): Promise<ExportedDocument>
     title: input.output.title,
     sections: outline.map(({ section, paragraphs }) => ({
       title: section.title,
-      paragraphs: paragraphs.map((p) => ({ text: p.body, cite: formatted.inText[i++] ?? '' })),
+      paragraphs: paragraphs.map((p) => {
+        const at = i++;
+        const runs = formatted.inTextRuns[at] ?? [];
+        return { text: p.body, cite: formatted.inText[at] ?? '', ...(runs.some((r) => r.superscript) && !formatted.superscript ? { citeRuns: runs } : {}) };
+      }),
     })),
     referencesHeading: input.referencesHeading,
     references: formatted.references.map((r) => (doiOf.has(r.id) ? { ...r, doi: doiOf.get(r.id)! } : r)),
@@ -212,7 +218,9 @@ export function toDocx(doc: ExportedDocument): Uint8Array {
           null,
           doc.citeSuperscript && p.cite
             ? paragraphXml(p.text) + run(p.cite, '<w:vertAlign w:val="superscript"/>')
-            : paragraphXml(withCite(p, false)),
+            : p.citeRuns
+              ? paragraphXml(`${p.text} `) + p.citeRuns.map((r) => run(r.text, r.superscript ? '<w:vertAlign w:val="superscript"/>' : '')).join('')
+              : paragraphXml(withCite(p, false)),
         ),
       );
     }
@@ -270,7 +278,13 @@ export function toHtml(doc: ExportedDocument): string {
   for (const section of doc.sections) {
     out.push(`<h2>${html(section.title)}</h2>`);
     for (const p of section.paragraphs) {
-      out.push(`<p>${doc.citeSuperscript && p.cite ? `${html(p.text)}<sup>${html(p.cite)}</sup>` : html(withCite(p, false))}</p>`);
+      const cited =
+        doc.citeSuperscript && p.cite
+          ? `${html(p.text)}<sup>${html(p.cite)}</sup>`
+          : p.citeRuns
+            ? `${html(p.text)} ${p.citeRuns.map((r) => (r.superscript ? `<sup>${html(r.text)}</sup>` : html(r.text))).join('')}`
+            : html(withCite(p, false));
+      out.push(`<p>${cited}</p>`);
     }
   }
   if (doc.references.length > 0) {

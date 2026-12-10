@@ -22,8 +22,8 @@
  *
  * Kept aside: a text save made from an old version comes back as a
  * conflict with the version that stays. The device shows that version
- * and keeps its own text: a board card as a new card next to it; a
- * paragraph in `keptAside`, until the writer chooses (W4). Nothing is lost.
+ * and keeps its own text in `keptAside` (a board card or a paragraph)
+ * until the person chooses (W4). Nothing is lost.
  */
 
 import { roleCan, syncRule, type SyncRule } from './registry';
@@ -39,9 +39,9 @@ import {
   type ResearchRepositoryTransaction,
 } from '../research/researchRepository';
 import { isStatementCitation } from '../../domain/citation';
-import { checkBoardEntity, isBoardEntityType, itemIdFor, type BoardEntities, type BoardEntityType, type BoardItem, type FreeCard } from '../../domain/board';
-import { freeRef } from '../../domain/canvas';
-import { isEntityContainer, newEntityMeta, userActor, type Actor, type EntityContainer, type EntityMeta } from '../../domain/entityMeta';
+import { checkBoardEntity, isBoardEntityType, type BoardEntities, type BoardEntityType, type FreeCard } from '../../domain/board';
+import { readText } from '../../domain/text';
+import { isEntityContainer, userActor, type Actor, type EntityContainer, type EntityMeta } from '../../domain/entityMeta';
 import { isClaim, isClaimEvidenceLink, isEvidence, isWork, type Work } from '../../domain/research';
 import type { EntitySnapshot } from '../../lib/collab-api';
 import { projectContainer } from '../../domain/workspace';
@@ -498,37 +498,20 @@ export class EntitySync {
       }
       const current = c.current as unknown as FreeCard;
       if (checkBoardEntity('free_card', current).length > 0) continue;
-      const container = current.container;
-      const actor = userActor(this.localUserId ?? myCard?.updatedBy.userId ?? 'local');
       // Show the version that stays...
-      await this.targets.board.transact(container, (tx) => tx.save('free_card', current), { origin: 'remote' });
-      if (!myCard) continue;
-      // ...and keep this device's text as a card of its own beside it.
-      await this.targets.board.transact(container, (tx) => {
-        const at = new Date().toISOString();
-        const copyId = `fc_kept_${c.id.replace(/[^A-Za-z0-9_-]/g, '')}`;
-        if (tx.get('free_card', copyId)) return;
-        const original = tx.get('item', itemIdFor(container, freeRef(current.id)));
-        const card: FreeCard = {
-          ...newEntityMeta({ id: copyId, container, actor, now: at }),
-          text: myCard!.text,
-          hintRole: myCard!.hintRole,
-          ...(myCard!.fromMessages ? { fromMessages: myCard!.fromMessages } : {}),
-        };
-        const ref = freeRef(copyId);
-        const item: BoardItem = {
-          ...newEntityMeta({ id: itemIdFor(container, ref), container, actor, now: at }),
-          ref,
-          x: (original?.x ?? 0) + 32,
-          y: (original?.y ?? 0) + 32,
-          w: original?.w ?? 240,
-          h: original?.h ?? 120,
-          z: tx.list('item').reduce((m, i) => Math.max(m, i.z), 0) + 1,
-          collapsed: false,
-          excerptsDocked: true,
-        };
-        tx.save('free_card', card);
-        tx.save('item', item);
+      await this.targets.board.transact(current.container, (tx) => tx.save('free_card', current), { origin: 'remote' });
+      // ...and keep this device's text aside until the person chooses (the same words: nothing to choose).
+      if (!myCard || readText(myCard.text) === readText(current.text)) continue;
+      this.kept.add({
+        id: c.id,
+        projectId,
+        type: c.type,
+        entityId: c.entityId,
+        mine: myCard as unknown as Record<string, unknown>,
+        theirs: c.current,
+        theirsBy: c.lastActorUserId ?? current.updatedBy?.userId ?? null,
+        rev: c.rev,
+        at: new Date().toISOString(),
       });
     }
   }

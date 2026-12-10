@@ -210,10 +210,10 @@ describe('ArgumentEditor', () => {
   it('raises a disagreement on a point and shows the open ones', async () => {
     const onRaiseDisagreement = vi.fn();
     const onOpenDisagreement = vi.fn();
-    const onStartBrainstorm = vi.fn();
-    const { repo } = await mount({ onRaiseDisagreement, onOpenDisagreement, onStartBrainstorm });
-    fireEvent.click(await screen.findByTestId('argument-brainstorm'));
-    expect(onStartBrainstorm).toHaveBeenCalled();
+    const onOpenBoard = vi.fn();
+    const { repo } = await mount({ onRaiseDisagreement, onOpenDisagreement, onOpenBoard });
+    fireEvent.click(await screen.findByTestId('argument-open-board'));
+    expect(onOpenBoard).toHaveBeenCalled();
 
     const claim = await act(() => addPoint(repo, { projectId: P, title: 'Sleep helps memory' }));
     const point = await screen.findByTestId('argument-point');

@@ -46,8 +46,8 @@ export interface ArgumentEditorProps {
   }) => void;
   readonly onOpenOutput: (outputId: string) => void;
   readonly onOpenSources: () => void;
-  /** P5: start a brainstorm (diverge before structuring). */
-  readonly onStartBrainstorm?: () => void;
+  /** Open the board, for ideas not yet ready to be points. */
+  readonly onOpenBoard?: () => void;
   /** P5: record that someone disagrees with a point, then open it. */
   readonly onRaiseDisagreement?: (claimId: string, question: string) => void;
   readonly onOpenDisagreement?: (disagreementId: string) => void;
@@ -237,17 +237,17 @@ export function ArgumentEditor(props: ArgumentEditorProps): React.ReactElement {
           {data.loaded && view.points.length === 0 ? (
             <p className="argument-empty" data-testid="argument-empty">
               {t("arg.empty")}
-              {props.onStartBrainstorm ? (
+              {props.onOpenBoard ? (
                 <>
                   {" "}
                   {t("arg.notSure")}{" "}
                   <button
                     type="button"
                     className="argument-link"
-                    onClick={props.onStartBrainstorm}
-                    data-testid="argument-brainstorm"
+                    onClick={props.onOpenBoard}
+                    data-testid="argument-open-board"
                   >
-                    {t('arg.brainstorm')}
+                    {t('arg.openBoard')}
                   </button>
                 </>
               ) : null}

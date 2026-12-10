@@ -30,6 +30,34 @@ export function numericCitation(numbers: readonly number[]): string {
   return parts.length > 0 ? `[${parts.join(',')}]` : '';
 }
 
+/** Each work once, in the order first cited, with the pages cited from it (in order, without repeats). */
+function pagesById(places: readonly CitedPlace[]): { id: string; pages: number[] }[] {
+  const out = new Map<string, number[]>();
+  for (const p of places) {
+    const pages = out.get(p.id) ?? [];
+    if (p.page && !pages.includes(p.page)) pages.push(p.page);
+    out.set(p.id, pages);
+  }
+  return [...out.entries()].map(([id, pages]) => ({ id, pages }));
+}
+
+/**
+ * GB/T 7714 numeric with pages: works cited without a page keep the
+ * combined form ("[1,2]"); a work cited at a page gets its own brackets
+ * with the page right after ("[3]25", the whole set as a superscript).
+ */
+export function numericCitationWithPages(cited: readonly { readonly n: number; readonly page?: number }[]): string {
+  const pages = new Map<number, number[]>();
+  for (const c of cited) {
+    const list = pages.get(c.n) ?? [];
+    if (c.page && !list.includes(c.page)) list.push(c.page);
+    pages.set(c.n, list);
+  }
+  const plain = [...pages.entries()].filter(([, p]) => p.length === 0).map(([n]) => n);
+  const paged = [...pages.entries()].filter(([, p]) => p.length > 0).sort((a, b) => a[0] - b[0]);
+  return numericCitation(plain) + paged.map(([n, p]) => `[${n}]${p.join(',')}`).join('');
+}
+
 /** The items in the order they are first cited (`order`, ids); any not in it keep their place after. */
 function inCitedOrder(items: readonly CslJsonItem[], order: readonly string[]): CslJsonItem[] {
   const rank = new Map<string, number>();
@@ -201,9 +229,17 @@ export interface CitedPlace {
   readonly page?: number;
 }
 
+/** Part of an in-text citation; GB/T 7714 sets pages as a superscript after the brackets ("[1]²⁵", "(张三, 2010)²⁵"). */
+export interface CiteRun {
+  readonly text: string;
+  readonly superscript: boolean;
+}
+
 export interface FormattedDocumentCitations {
   /** In-text citation per paragraph group, '' when the group cites nothing. */
   readonly inText: readonly string[];
+  /** The same, in parts, for formats that can set superscripts. */
+  readonly inTextRuns: readonly (readonly CiteRun[])[];
   /** Numeric styles set the in-text citation as a superscript, right after the text. */
   readonly superscript: boolean;
   /** Reference list entries, in the style's order, as plain text. */
@@ -228,30 +264,40 @@ export async function formatDocumentCitations(
   language: CitationLanguage = DEFAULT_CITATION_LANGUAGE,
 ): Promise<FormattedDocumentCitations> {
   const superscript = isNumericStyle(style);
-  if (items.length === 0) return { inText: paragraphs.map(() => ''), references: [], superscript };
+  if (items.length === 0) return { inText: paragraphs.map(() => ''), inTextRuns: paragraphs.map(() => []), references: [], superscript };
   const { Cite } = await loadCitationModules();
   const template = processorStyle(style);
   if (superscript) {
     // Numbered in the order first cited; the processor numbers only within one citation, so the text's numbers are ours.
     const ordered = inCitedOrder(items, paragraphs.flatMap((places) => places.map((p) => p.id)));
     const number = new Map(ordered.map((item, i) => [item.id, i + 1]));
-    const inText = paragraphs.map((places) => numericCitation(places.flatMap((p) => (number.has(p.id) ? [number.get(p.id)!] : []))));
-    return { inText, references: referencesFrom(new Cite(ordered).format('bibliography', { format: 'html', template, lang: language })), superscript };
+    const inText = paragraphs.map((places) => numericCitationWithPages(places.flatMap((p) => (number.has(p.id) ? [{ n: number.get(p.id)!, page: p.page }] : []))));
+    return {
+      inText,
+      inTextRuns: inText.map((text) => (text ? [{ text, superscript: true }] : [])),
+      references: referencesFrom(new Cite(ordered).format('bibliography', { format: 'html', template, lang: language })),
+      superscript,
+    };
   }
   const cite = new Cite(items);
-  const inText = paragraphs.map((places) =>
-    places.length === 0
-      ? ''
-      : cite
-          .format('citation', {
-            format: 'text',
-            template,
-            lang: language,
-            entry: places.map((p) => (p.page ? { id: p.id, locator: String(p.page), label: 'page' } : { id: p.id })),
-          })
-          .trim(),
-  );
-  return { inText, references: referencesFrom(cite.format('bibliography', { format: 'html', template, lang: language })), superscript };
+  const citation = (entry: readonly object[]): string => cite.format('citation', { format: 'text', template, lang: language, entry }).trim();
+  const inTextRuns = paragraphs.map((places): CiteRun[] => {
+    if (places.length === 0) return [];
+    if (isChineseStyle(style) && places.some((p) => p.page)) {
+      // GB/T 7714 author-date: each work in its own parentheses, its pages as a superscript after them.
+      return pagesById(places).flatMap(({ id, pages }) => [
+        { text: citation([{ id }]), superscript: false },
+        ...(pages.length > 0 ? [{ text: pages.join(','), superscript: true }] : []),
+      ]);
+    }
+    return [{ text: citation(places.map((p) => (p.page ? { id: p.id, locator: String(p.page), label: 'page' } : { id: p.id }))), superscript: false }];
+  });
+  return {
+    inText: inTextRuns.map((runs) => runs.map((r) => r.text).join('')),
+    inTextRuns,
+    references: referencesFrom(cite.format('bibliography', { format: 'html', template, lang: language })),
+    superscript,
+  };
 }
 
 /** The reference list from the processor's HTML; a numbered entry ("[1]" in its own column) becomes "[1] …". */

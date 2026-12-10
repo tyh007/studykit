@@ -2249,3 +2249,95 @@ button.board-status__item:focus-visible {
   pointer-events: none;
   z-index: 5;
 }
+
+/* v0.6: someone else changed this card at the same time; this device's text waits to be chosen. */
+.board-card__kept-badge {
+  position: absolute;
+  top: -10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 1px solid var(--color-warning, var(--color-border));
+  border-radius: 999px;
+  background: var(--surface-elevated, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.board-card__kept-badge:hover,
+.board-card__kept-badge:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.board-card__kept {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max(100%, 280px);
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: linear-gradient(var(--color-surface), var(--color-surface)), var(--bg-solid);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--color-text) 12%, transparent);
+  cursor: default;
+  user-select: text;
+}
+
+.board-card__kept p {
+  margin: 0;
+}
+
+.board-card__kept-title {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+.board-card__kept-label {
+  margin-top: 8px !important;
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+}
+
+.board-card__kept-mine {
+  max-height: 8em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.board-card__kept-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px !important;
+}
+
+.board-card__kept-actions button {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.board-card__kept-actions button.is-primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary, #fff);
+}
+
+.board-card__kept-actions button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}

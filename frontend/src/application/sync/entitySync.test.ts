@@ -11,6 +11,7 @@ import { withAuthorStamps } from '../research/authorStamps';
 import { MemoryResearchRepository } from '../research/researchRepository';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import { addFreeCard, editFreeCardText, openBoard, removeItems } from '../board/boardUseCases';
+import type { FreeCard } from '../../domain/board';
 import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
 import { readText } from '../../domain/text';
@@ -233,9 +234,11 @@ describe('application/sync/entitySync', () => {
     expect((await b.research.getWork('w1'))?.projectIds).toEqual(['b-other']);
   });
 
-  it('card text changed by someone else meanwhile: both versions stay', async () => {
+  it('card text changed by someone else meanwhile: the card shows theirs, mine waits to be chosen', async () => {
     const server = new FakeServer();
-    const a = device('u-a', server);
+    const kept = new KeptAsideStore('test.kept.card');
+    kept.reset();
+    const a = device('u-a', server, 'editor', kept);
     const b = device('u-b', server);
     const { card } = await addFreeCard(a.deps, C, { x: 100, y: 100, text: 'start' });
     await a.push();
@@ -247,14 +250,33 @@ describe('application/sync/entitySync', () => {
     const result = await a.push();
     expect(result.conflicts).toHaveLength(1);
     const state = await a.board.load(C);
-    expect(state.freeCards.map((c) => readText(c.text)).sort()).toEqual(['A version', 'B version']);
-    const kept = state.items.find((i) => i.ref.id !== card.id)!;
-    expect([kept.x, kept.y]).toEqual([132, 132]);
-    // The kept copy is a card of A's own, sent like any other.
-    expect(a.outbox.map((o) => o.payload.type)).toEqual(['board/free_card', 'board/item']);
+    // No second card: the one card shows B's text.
+    expect(state.freeCards.map((c) => readText(c.text))).toEqual(['B version']);
+    expect(state.items).toHaveLength(1);
+    const entry = kept.forEntity(P, 'board/free_card', card.id)!;
+    expect(readText((entry.mine as unknown as FreeCard).text)).toBe('A version');
+    expect(entry.theirsBy).toBe('u-b');
+    expect(a.outbox).toEqual([]);
+
+    // A chooses theirs: nothing changes, the kept text goes.
+    kept.resolve(P, 'board/free_card', card.id);
+    expect(kept.list(P)).toEqual([]);
+  });
+
+  it('card saved with the same words as theirs: nothing to choose', async () => {
+    const server = new FakeServer();
+    const kept = new KeptAsideStore('test.kept.same');
+    kept.reset();
+    const a = device('u-a', server, 'editor', kept);
+    const b = device('u-b', server);
+    const { card } = await addFreeCard(a.deps, C, { x: 0, y: 0, text: 'start' });
     await a.push();
     await b.pull();
-    expect((await b.board.load(C)).freeCards.map((c) => readText(c.text)).sort()).toEqual(['A version', 'B version']);
+    await editFreeCardText(b.deps, C, card.id, 'same');
+    await editFreeCardText(a.deps, C, card.id, 'same');
+    await b.push();
+    await a.push();
+    expect(kept.list(P)).toEqual([]);
   });
 
   it('writing syncs; a paragraph changed by someone else meanwhile shows theirs and keeps mine aside (W4)', async () => {

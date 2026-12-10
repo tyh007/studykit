@@ -1,14 +1,13 @@
 /**
- * v0.6 W4 (plan §7.6): a paragraph this device changed from an old
+ * v0.6 W4 (plan §7.6): a paragraph or a board card's text this device changed from an old
  * version while someone else changed it too. The server keeps the
  * version that reached it first; this device's text waits here until
  * the writer chooses (theirs, mine, or a mix of the two). Nothing is
  * overwritten without that choice, and nothing is lost on a reload:
  * the list is kept on this device.
  *
- * Board cards keep their W3 behaviour (the other text becomes a card of
- * its own beside the original): on a board two cards side by side are
- * natural, in a piece of writing two copies of a paragraph are not.
+ * Board cards did this differently until 2026-12: the other text became
+ * a card of its own beside the original. Now both let the person choose.
  */
 
 export interface KeptAside {

@@ -6,6 +6,7 @@ import {
   britishLocale,
   formatCitationsWithCsl,
   numericCitation,
+  numericCitationWithPages,
 } from './citationFormatting';
 
 const item: CslJsonItem = {
@@ -118,5 +119,11 @@ describe('citation formatting', () => {
     expect(result.citations).toEqual({ wang2019: '[1]', doe2025sleep: '[2]' });
     expect(result.bibliography.split('\n')[0]).toBe('[1] 王小明. 睡眠与记忆[M]. 北京: 科学出版社, 2019.');
     expect(result.bibliography.split('\n')[1]).toMatch(/^\[2\] DOE J\. Sleep and Memory/);
+  });
+
+  it('GB/T 7714 numeric with pages: each paged work in its own brackets, pages after; the rest combined', () => {
+    expect(numericCitationWithPages([{ n: 1 }, { n: 2 }, { n: 3 }])).toBe('[1–3]');
+    expect(numericCitationWithPages([{ n: 3, page: 25 }])).toBe('[3]25');
+    expect(numericCitationWithPages([{ n: 1 }, { n: 2 }, { n: 4, page: 12 }, { n: 4, page: 30 }, { n: 4, page: 12 }])).toBe('[1,2][4]12,30');
   });
 });

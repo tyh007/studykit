@@ -104,6 +104,13 @@ describe('export', () => {
     const doc = await buildExport({ ...input, style: 'gb-t-7714-author-date', language: 'zh-CN', referencesHeading: '参考文献' });
     expect(doc.referencesHeading).toBe('参考文献');
     expect(doc.references[0]!.text).toMatch(/DOE J/);
+    // The page as a superscript after the parentheses (GB/T 7714—2015 §10.2.4).
+    const cited = doc.sections[0]!.paragraphs[0]!;
+    expect(cited.citeRuns).toEqual([{ text: '(Doe等, 2020)', superscript: false }, { text: '5', superscript: true }]);
+    expect(doc.sections[0]!.paragraphs[1]!.citeRuns).toBeUndefined();
+    const word = new TextDecoder().decode(unzipStored(toDocx(doc)).get('word/document.xml'));
+    expect(word).toContain('<w:t xml:space="preserve">(Doe等, 2020)</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">5</w:t>');
+    expect(toHtml(doc)).toContain('<p>Sleep helps recall. (Doe等, 2020)<sup>5</sup></p>');
   });
 
   it('GB/T 7714 numeric: numbers in the order first cited, as a superscript right after the text', async () => {
@@ -118,7 +125,8 @@ describe('export', () => {
     };
     const doc = await buildExport(numeric);
     expect(doc.citeSuperscript).toBe(true);
-    expect(doc.sections.flatMap((s) => s.paragraphs.map((p) => p.cite))).toEqual(['[1]', '[2]', '']);
+    // Doe is cited through an excerpt on page 5: the page right after its number (GB/T 7714—2015 §10.1.3).
+    expect(doc.sections.flatMap((s) => s.paragraphs.map((p) => p.cite))).toEqual(['[1]', '[2]5', '']);
     expect(doc.references.map((r) => r.text.slice(0, 7))).toEqual(['[1] ROE', '[2] DOE']);
     const word = new TextDecoder().decode(unzipStored(toDocx(doc)).get('word/document.xml'));
     expect(word).toContain('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">[1]</w:t></w:r>');

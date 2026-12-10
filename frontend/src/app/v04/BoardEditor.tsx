@@ -14,7 +14,9 @@ import { useT } from '../../shared/i18n';
 import { useBoardRepository } from './boardWiring';
 import { chooseSourceFile, importFilesAsSources, pickPdfFiles } from '../../application/research/importFiles';
 import { useBoardResearchContent } from './boardResearchContent';
-import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps } from '../../features/board/content';
+import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps, KeptCardText } from '../../features/board/content';
+import { keptAside } from '../../application/sync/keptAside';
+import { isTextValue, readText } from '../../domain/text';
 import { openCapsule } from '../../features/ai/ui/openCapsule';
 import { useResearchDeps } from '../../features/research/researchContext';
 import { movePoint } from '../../application/research/argument';
@@ -66,6 +68,26 @@ export interface BoardEditorProps {
   readonly space?: 'research' | 'course';
 }
 
+const FREE_CARD = 'board/free_card';
+
+/** Card text kept aside by sync on this device, by card id. */
+function useKeptCards(projectId: string): ReadonlyMap<string, KeptCardText> {
+  const version = React.useSyncExternalStore(
+    (fn) => keptAside.subscribe(fn),
+    () => keptAside.snapshotVersion(),
+    () => keptAside.snapshotVersion(),
+  );
+  return React.useMemo(() => {
+    const map = new Map<string, KeptCardText>();
+    for (const k of keptAside.list(projectId)) {
+      if (k.type !== FREE_CARD) continue;
+      const mine = isTextValue(k.mine.text) ? readText(k.mine.text) : null;
+      if (mine !== null) map.set(k.entityId, { mine, theirsBy: k.theirsBy });
+    }
+    return map;
+  }, [projectId, version]);
+}
+
 export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places, space }: BoardEditorProps): React.ReactElement {
   const course = space === 'course';
   const t = useT();
@@ -85,6 +107,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   const hasOpen = Boolean(onOpenSource);
   const hasAdd = Boolean(onAddSources);
   const hasArgument = Boolean(onOpenArgument);
+  const keptCards = useKeptCards(projectId);
   const actions = React.useMemo<BoardActions>(
     () => ({
       ...(hasOpen ? { openSource: (workId: string, page?: number) => latest.current.onOpenSource?.(workId, page) } : {}),
@@ -262,8 +285,9 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         </React.Suspense>
       ),
       ...(course ? { readingSize: COURSE_READING_SIZE } : {}),
+      ...(keptCards.size > 0 ? { keptCards, resolveKeptCard: (cardId: string) => keptAside.resolve(projectId, FREE_CARD, cardId) } : {}),
     }),
-    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course],
+    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course, keptCards],
   );
   const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
   // A shared project stays current while its board is open (W3).

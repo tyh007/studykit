@@ -64,7 +64,7 @@ import type { BoardState } from '../../repositories/board';
 import { useT, errorDetail } from '../../shared/i18n';
 import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
 import { Icon } from '../../components/ui/Icons';
-import { BoardCard } from './BoardCard';
+import { BoardCard, type KeptChoice } from './BoardCard';
 import { BoardGroupFrame } from './BoardGroupFrame';
 import { SourcesDrawer } from './SourcesDrawer';
 import { authorLine, objectLabel, type ObjectView } from './ObjectCardBody';
@@ -94,6 +94,7 @@ import {
   type BoardRelateProblem,
   type BoardRelation,
   type BoardRelationKind,
+  type KeptCardText,
 } from './content';
 import { pairKey, relationIdOfLine, relationLineId, relationPair, relationsByPair, type RelationPair } from './relations';
 import { RELATION_LABEL, RelationChooser, RelationNotice } from './RelationChooser';
@@ -781,6 +782,27 @@ function BoardSurface({
     });
     return true;
   }, [itemsById, renderWriter, select]);
+
+  // Card text someone else changed at the same time (kept aside by sync): the person chooses.
+  const keptCards = actions?.keptCards;
+  const resolveKeptCard = actions?.resolveKeptCard;
+  const keptView = (k: KeptCardText) => ({ mine: k.mine, who: (k.theirsBy && actions?.names?.[k.theirsBy]) || null });
+  const chooseKept = React.useCallback((itemId: string, cardId: string, choice: KeptChoice) => {
+    const kept = keptCards?.get(cardId);
+    if (!kept) return;
+    if (choice === 'theirs') {
+      resolveKeptCard?.(cardId);
+    } else if (choice === 'mine') {
+      void run(editFreeCardText(deps, container, cardId, kept.mine)).then(() => resolveKeptCard?.(cardId));
+    } else {
+      // Both texts in the card's editor, to make one of them.
+      const card = freeById.get(cardId);
+      pendingText.current.set(cardId, `${card ? readText(card.text) : ''}\n\n${kept.mine}`);
+      select([itemId], false);
+      setEditingId(itemId);
+      resolveKeptCard?.(cardId);
+    }
+  }, [keptCards, resolveKeptCard, run, deps, container, freeById, select]);
 
   /** Open a disagreement in its card (W5), at 100%, its top in view. */
   const startDispute = React.useCallback((itemId: string) => {
@@ -2340,6 +2362,7 @@ function BoardSurface({
                 {...(item.ref.kind === 'free' && freeById.get(item.ref.id)?.mark === 'agenda' ? { onMeetingDone: meetingDone } : {})}
                 {...(item.ref.kind === 'free' && openZones.has(freeById.get(item.ref.id)?.aloneIn ?? '') ? { alone: true } : {})}
                 {...(flash?.ids.has(item.id) ? { flashed: true } : {})}
+                {...(item.ref.kind === 'free' && keptCards?.has(item.ref.id) ? { kept: keptView(keptCards.get(item.ref.id)!), onKept: chooseKept } : {})}
                 reader={
                   reading?.itemId === item.id && disputeOpen && item.ref.kind === 'disagreement'
                     ? (

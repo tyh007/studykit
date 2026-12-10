@@ -583,7 +583,7 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
           onOpenOutput={(outputId) => open({ kind: 'output', id: outputId })}
           onOpenSources={library}
           // Ideas are cards on the board now (plan §8).
-          onStartBrainstorm={backToBoard}
+          onOpenBoard={backToBoard}
           onRaiseDisagreement={props.createDisagreement}
           onOpenDisagreement={(id) => props.bring(disagreementRef(id))}
         />

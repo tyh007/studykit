@@ -141,9 +141,6 @@ export const enGB = {
 
   // Board (v0.6, plan §3, §7.5)
   'board.label': 'Board',
-  'brainstormOnBoard.loading': 'Opening…',
-  'brainstormOnBoard.body': 'This brainstorm is on the board now: its ideas are cards in a group named after it. Add new ideas there.',
-  'brainstormOnBoard.open': 'Open the board',
   'board.help':
     'Double-click to write a card. Drag across the background to select; hold Space and drag, or scroll, to move around; hold Ctrl or ⌘ and scroll to zoom. Arrow keys move selected cards, Enter edits, Delete removes, Tab moves between cards, L links two selected cards, G draws a group around them. On a source or excerpt card, Enter or double-click opens it in the reader. Ctrl or ⌘ + K finds any card, source or excerpt, and lists the board’s commands.',
   'board.loading': 'Opening the board…',
@@ -1583,7 +1580,7 @@ export const enGB = {
   'arg.write': 'Write it up',
   'arg.empty': 'Start with the first point you want to make. You’ll back it with excerpts next.',
   'arg.notSure': 'Not sure yet?',
-  'arg.brainstorm': 'Brainstorm first',
+  'arg.openBoard': 'Go to the board',
   'arg.peekLabel': 'Source: {title}',
   'arg.page': ', p. {page}',
   'arg.openTab': 'Open in a tab',
@@ -2152,6 +2149,10 @@ export const enGB = {
   'board.dispute.aboutQuestion': 'Does “{point}” hold?',
   'board.dispute.holds': '{name}’s view',
   'board.dispute.holdsYours': 'Your view',
+  'board.kept.badge': 'Two versions',
+  'board.kept.title': '{name} changed this card at the same time. The card shows their version.',
+  'board.kept.titleSomeone': 'Someone else changed this card at the same time. The card shows their version.',
+  'board.kept.useTheirsSomeone': 'Keep theirs',
   'board.dispute.someone': 'someone',
   'board.dispute.prevailed': 'Prevailed',
   'board.dispute.noEvidence': 'No checked excerpt behind this view yet.',

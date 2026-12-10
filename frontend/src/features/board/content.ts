@@ -361,6 +361,20 @@ export interface BoardActions {
   readonly group?: boolean;
   /** W5: disagreement cards: open, add views, back them, settle. Absent: cards are read only. */
   readonly disagreements?: DisagreementOps;
+  /**
+   * Card text this device saved while someone else changed the same card
+   * (kept aside by sync, by card id). The card shows theirs; the person chooses.
+   */
+  readonly keptCards?: ReadonlyMap<string, KeptCardText>;
+  /** Chosen: forget the kept-aside text of this card. */
+  readonly resolveKeptCard?: (cardId: string) => void;
+}
+
+/** This device's text for a card someone else changed at the same time. */
+export interface KeptCardText {
+  readonly mine: string;
+  /** Who wrote the version shown, when known. */
+  readonly theirsBy: string | null;
 }
 
 /** W5: what the board may do with disagreements (kept in the research store, plan §4.3). */

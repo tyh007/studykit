@@ -58,7 +58,13 @@ export interface BoardCardProps {
   readonly alone?: boolean;
   /** Just changed by the AI: lit for a moment. */
   readonly flashed?: boolean;
+  /** Someone else changed this card while this device did: this device's text and their name. */
+  readonly kept?: { readonly mine: string; readonly who: string | null };
+  /** The person chose which text the card keeps (or to combine them). */
+  readonly onKept?: (itemId: string, cardId: string, choice: KeptChoice) => void;
 }
+
+export type KeptChoice = 'theirs' | 'mine' | 'merge';
 
 const FREE_MARK_LABEL: Record<NonNullable<FreeCard['mark']>, MessageKey> = {
   question: 'board.card.mark.question',
@@ -145,6 +151,9 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
                 {freeCard.at?.page !== undefined ? t('board.card.atPage', { page: freeCard.at.page }) : t('board.card.openSlides')}
               </button>
             )}
+            {props.kept && props.onKept && (
+              <KeptCard kept={props.kept} onChoose={(choice) => props.onKept!(item.id, freeCard.id, choice)} />
+            )}
             {freeCard.mark === 'agenda' && props.onMeetingDone && detail === 'full' && (
               <button
                 type="button"
@@ -204,6 +213,60 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
 }
 
 export const BoardCard = React.memo(BoardCardImpl);
+
+/**
+ * Both texts of a card changed at once: the card shows theirs; this
+ * device's waits here until the person picks (like a paragraph, plan §7.6).
+ */
+function KeptCard(props: { kept: { mine: string; who: string | null }; onChoose: (choice: KeptChoice) => void }): React.ReactElement {
+  const t = useT();
+  const [open, setOpen] = React.useState(false);
+  const { mine, who } = props.kept;
+  const title = who ? t('board.kept.title', { name: who }) : t('board.kept.titleSomeone');
+  return (
+    <>
+      <button
+        type="button"
+        className="board-card__kept-badge"
+        aria-expanded={open}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="board-card-kept"
+      >
+        <Icon name="warning" size="sm" />
+        {t('board.kept.badge')}
+      </button>
+      {open && (
+        <div
+          className="board-card__kept"
+          role="group"
+          aria-label={title}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Escape') setOpen(false);
+          }}
+          data-testid="board-card-kept-panel"
+        >
+          <p className="board-card__kept-title">{title}</p>
+          <p className="board-card__kept-label">{t('writing.kept.mine')}</p>
+          <p className="board-card__kept-mine" data-testid="board-card-kept-mine">{mine}</p>
+          <p className="board-card__kept-actions">
+            <button type="button" onClick={() => props.onChoose('theirs')} data-testid="board-card-kept-theirs">
+              {who ? t('writing.kept.useTheirs', { name: who }) : t('board.kept.useTheirsSomeone')}
+            </button>
+            <button type="button" className="is-primary" onClick={() => props.onChoose('mine')} data-testid="board-card-kept-use-mine">
+              {t('writing.kept.useMine')}
+            </button>
+            <button type="button" onClick={() => props.onChoose('merge')} data-testid="board-card-kept-merge">
+              {t('writing.kept.merge')}
+            </button>
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
 
 function CardEditor(props: {
   cardId: string;
