@@ -13,7 +13,8 @@
   height: 100%;
   overflow: auto;
   padding: 1.25rem;
-  background: var(--color-surface, var(--color-bg));
+  /* The glass surface over the solid page colour: nothing behind shows through. */
+  background: linear-gradient(var(--color-surface), var(--color-surface)), var(--bg-solid, var(--color-bg));
   color: var(--color-text);
   border-left: 1px solid var(--color-border);
   box-shadow: var(--depth-3);

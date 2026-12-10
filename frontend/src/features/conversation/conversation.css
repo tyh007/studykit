@@ -1030,7 +1030,8 @@ button.conversation-chip:hover {
   padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
-  background: var(--surface-elevated, var(--color-surface));
+  /* Over the solid page colour: text behind does not show through. */
+  background: linear-gradient(var(--surface-elevated, var(--color-surface)), var(--surface-elevated, var(--color-surface))), var(--bg-solid, var(--color-bg));
   box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);
   font-size: 13px;
 }

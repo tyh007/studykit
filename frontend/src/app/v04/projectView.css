@@ -206,7 +206,8 @@
   padding: 0.35rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md, 0.75rem);
-  background: var(--color-surface, var(--color-bg));
+  /* Over the solid page colour: text behind does not show through. */
+  background: linear-gradient(var(--color-surface), var(--color-surface)), var(--bg-solid, var(--color-bg));
   box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 18%));
 }
 
