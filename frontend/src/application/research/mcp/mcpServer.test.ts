@@ -10,7 +10,7 @@ import { McpHost, type McpActivity } from './mcpServer';
 import { MAX_PENDING, pendingProposals } from './agentTools';
 import { AGENT_DRAFT_PREFIX } from './agentIds';
 import { addPoint, citeInSlot } from '../argument';
-import { decideDraft } from '../aiPartner';
+import { decideDraft } from './agentProposals';
 import { loadProvenanceReport } from '../provenanceReport';
 import { verifyEvidence } from '../researchUseCases';
 import { createOutput } from '../../output/outputUseCases';

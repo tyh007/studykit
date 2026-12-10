@@ -300,3 +300,45 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Points an outside agent proposed: add or drop each one here. */
+.agents-proposals {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents-proposal {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.agents-proposal p {
+  margin: 0;
+}
+
+.agents-proposal__title {
+  font-weight: 600;
+}
+
+.agents-proposal__why {
+  margin-top: 4px !important;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+}
+
+.agents-proposal__from {
+  margin-top: 4px !important;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+
+.agents-proposal__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}

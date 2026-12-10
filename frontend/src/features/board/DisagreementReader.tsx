@@ -30,6 +30,9 @@ export interface DisagreementReaderProps {
   readonly onShowDecision?: (decisionId: string) => void;
 }
 
+/** What sync and the use cases store for a source with no title. */
+const UNTITLED_SOURCE = 'Untitled source';
+
 export function DisagreementReader(props: DisagreementReaderProps): React.ReactElement {
   const t = useT();
   const { disagreement: d, ops } = props;
@@ -94,7 +97,9 @@ export function DisagreementReader(props: DisagreementReaderProps): React.ReactE
                       const excerpt = props.content.excerptsById.get(e.evidenceId);
                       const source = excerpt ? props.content.sourcesById.get(excerpt.workId) : undefined;
                       const quote = excerpt?.quote || e.quote;
-                      const where = source ? authorLine(t, source) || source.title : e.source;
+                      // Records keep the source's name; one without a name was stored as "Untitled source".
+                      const kept = e.source && e.source !== UNTITLED_SOURCE ? e.source : '';
+                      const where = (source ? authorLine(t, source) || source.title : kept) || t('board.source.untitled');
                       const page = excerpt?.page ?? e.page;
                       return (
                         <li key={e.evidenceId} data-testid="dispute-evidence">

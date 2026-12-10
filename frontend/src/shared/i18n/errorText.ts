@@ -62,7 +62,6 @@ const KNOWN: readonly Known[] = [
   [/only pdf files are allowed|^not-pdf$/i, 'error.pdfOnly'],
   [/^Enter a DOI or URL\.?$/, 'error.enterDoiOrUrl'],
   [/^Enter a complete https:\/\/ URL or DOI/, 'error.badDoiOrUrl'],
-  [/write (\d+) ideas of your own first/i, 'error.ownIdeasFirst', (m) => ({ count: Number(m[1]) })],
   [/cannot be empty|body is empty|needs a title|needs its sentence|must have a non-empty|^\S+ is required\.?$|^empty$/i, 'error.empty'],
   [/^A group needs cards/, 'error.groupNeedsCards'],
   [/^A line needs two different cards/, 'error.lineNeedsTwo'],

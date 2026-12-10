@@ -101,6 +101,17 @@
   color: var(--color-danger);
 }
 
+/* Plan §4.1: a quiet line under the talk, not a message in it. */
+.conversation__nudge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 4px 12px;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
 .conversation-message {
   position: relative;
   margin: 0 0 10px;

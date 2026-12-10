@@ -124,6 +124,17 @@
   font-size: 0.8rem;
 }
 
+.course-review__retention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.course-review__retention select {
+  font: inherit;
+}
+
 .course-review__recall {
   display: flex;
   gap: 8px;

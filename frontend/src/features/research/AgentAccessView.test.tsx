@@ -42,10 +42,9 @@ describe('AgentAccessView', () => {
       tx.putWork(makeWork({ id: 'w-1', projectIds: [P] }));
     });
     const client = fakeClient();
-    const onOpenAi = vi.fn();
     render(
       <ResearchProvider value={{ repository: repo, openAlex: new OpenAlexSearchProvider({ fetchImpl: async () => new Response('{}') }) }}>
-        <AgentAccessView projectId={P} client={client} onOpenAi={onOpenAi} onOpenExcerpts={() => undefined} />
+        <AgentAccessView projectId={P} client={client} onOpenExcerpts={() => undefined} />
       </ResearchProvider>,
     );
     await waitFor(() => expect(screen.getByTestId('agents-status')).toHaveTextContent('Off. Nothing is listening.'));
@@ -67,8 +66,14 @@ describe('AgentAccessView', () => {
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'propose_point', arguments: { projectId: P, title: 'T', why: 'W' } } }),
       init.sessionId!,
     );
-    fireEvent.click(await screen.findByText('Review 1 point in the AI panel'));
-    expect(onOpenAi).toHaveBeenCalled();
+    const proposal = await screen.findByTestId('agents-proposal');
+    expect(proposal).toHaveTextContent('T');
+    expect(proposal).toHaveTextContent('W');
+    expect(proposal).toHaveTextContent('Proposed by Claude Desktop');
     expect(screen.getByTestId('agents-activity')).toHaveTextContent('Claude Desktop: propose point');
+    // Added here: it becomes a point, and nothing waits any more.
+    fireEvent.click(screen.getByTestId('agents-proposal-add'));
+    await waitFor(() => expect(screen.getByTestId('agents-pending')).toHaveTextContent('Nothing proposed yet.'));
+    expect((await repo.listClaims({ projectId: P })).map((c) => c.title)).toEqual(['T']);
   });
 });

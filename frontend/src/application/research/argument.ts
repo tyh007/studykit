@@ -122,7 +122,7 @@ export function buildArgument(input: BuildArgumentInput): ArgumentView {
             linkId: l.id,
             evidenceId: e.id,
             workId: e.workId,
-            workTitle: titles.get(e.workId) ?? 'Untitled source',
+            workTitle: titles.get(e.workId) ?? '',
             ...(e.locator.pageNumber !== undefined ? { pageNumber: e.locator.pageNumber } : {}),
             quote: e.exactQuote,
             note: ownNote(l, e),

@@ -1,7 +1,8 @@
 /**
  * The conversation's settings, behind the button at its top: whether to
  * point out talk that seems to leave the focus (for everyone in the
- * project), and whether the AI may judge what seems settled (this device).
+ * project), whether the AI may judge what seems settled, and whether a
+ * long, quiet stretch of talk offers "tidy onto the board" (this device).
  * They used to sit under the to-dos, where they were easy to miss.
  */
 
@@ -11,6 +12,7 @@ import type { EntityContainer } from '../../domain/entityMeta';
 import { Icon } from '../../components/ui/Icons';
 import { errorDetail, useT } from '../../shared/i18n';
 import { useJudgeSwitch } from './useStatusJudgement';
+import { readTidyNudgeSwitch, subscribeTidyNudgeSwitch, writeTidyNudgeSwitch } from './tidyNudge';
 
 export interface ConversationSettingsProps {
   readonly deps: ConversationDeps;
@@ -26,6 +28,8 @@ export function ConversationSettings(props: ConversationSettingsProps): React.Re
   const t = useT();
   const [open, setOpen] = React.useState(false);
   const [judgeOn, setJudgeOn] = useJudgeSwitch();
+  const [tidyOn, setTidyOn] = React.useState(readTidyNudgeSwitch);
+  React.useEffect(() => subscribeTidyNudgeSwitch(() => setTidyOn(readTidyNudgeSwitch())), []);
   const [problem, setProblem] = React.useState<string | null>(null);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -92,6 +96,15 @@ export function ConversationSettings(props: ConversationSettingsProps): React.Re
                 {t('status.aiJudge')}
               </label>
               <p className="conversation-settings__hint">{t('status.aiJudge.note')}</p>
+            </div>
+          )}
+          {props.canJudge && (
+            <div className="conversation-settings__item">
+              <label>
+                <input type="checkbox" checked={tidyOn} onChange={(e) => writeTidyNudgeSwitch(e.target.checked)} data-testid="conversation-tidy-switch" />
+                {t('conversation.tidyNudge.switch')}
+              </label>
+              <p className="conversation-settings__hint">{t('conversation.tidyNudge.note')}</p>
             </div>
           )}
           {problem && (

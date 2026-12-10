@@ -234,6 +234,14 @@
 /* The conversation floats over the board's right side: keep the board's
    toolbar in the part still showing, so search, the drawer and zoom stay
    reachable. */
+/* A page opened over the board stops where the floating conversation starts
+   (where there is room for both; on narrow screens the conversation covers it). */
+@media (min-width: 720px) {
+  .project-view--float.project-view--conversation .project-view__opened {
+    right: min(92vw, var(--project-conversation-width, 340px));
+  }
+}
+
 .project-view--float .board__toolbar {
   right: calc(min(92vw, var(--project-conversation-width, 340px)) + 16px);
   max-width: calc(100% - min(92vw, var(--project-conversation-width, 340px)) - 32px);

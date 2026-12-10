@@ -12,6 +12,9 @@ import './provenance.css';
 import { useResearchDeps } from './researchContext';
 import { isProjectShared, recentActivity, setProjectShared, subscribeAgentAccess } from '../../application/research/mcp/agentAccess';
 import { pendingProposals } from '../../application/research/mcp/agentTools';
+import { decideDraft, listPointProposals, type PointProposal } from '../../application/research/mcp/agentProposals';
+import { useCurrentUserId } from '../../lib/auth';
+import { errorText } from '../../shared/i18n/errorText';
 import type { McpStatus } from '../../platforms/desktop/mcpClient';
 import { Button } from '../../shared/ui/Button';
 import { useT } from '../../shared/i18n';
@@ -23,7 +26,6 @@ export interface AgentAccessClient {
 
 export interface AgentAccessViewProps {
   readonly projectId: string;
-  readonly onOpenAi: () => void;
   readonly onOpenExcerpts: () => void;
   /** Injected in tests; the desktop client otherwise. */
   readonly client?: AgentAccessClient;
@@ -50,7 +52,11 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
   const { repository } = useResearchDeps();
   const [status, setStatus] = React.useState<McpStatus | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const userId = useCurrentUserId();
   const [pending, setPending] = React.useState({ excerpts: 0, points: 0 });
+  const [points, setPoints] = React.useState<readonly PointProposal[]>([]);
+  const [deciding, setDeciding] = React.useState<string | null>(null);
+  const [decideError, setDecideError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<string | null>(null);
   useAccessVersion();
   const shared = isProjectShared(props.projectId);
@@ -64,6 +70,7 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
     let cancelled = false;
     const refresh = (): void => {
       void pendingProposals(repository, props.projectId).then((p) => !cancelled && setPending(p));
+      void listPointProposals(repository, props.projectId).then((p) => !cancelled && setPoints(p));
     };
     refresh();
     const off = repository.subscribe(refresh);
@@ -72,6 +79,14 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
       off();
     };
   }, [repository, props.projectId]);
+
+  const decide = (proposal: PointProposal, decision: 'applied' | 'rejected'): void => {
+    setDeciding(proposal.draft.draftId);
+    setDecideError(null);
+    void decideDraft(repository, { message: proposal.message, draftId: proposal.draft.draftId, decision }, { userId })
+      .catch((err: unknown) => setDecideError(errorText(err, t('agents.decideFailed'))))
+      .finally(() => setDeciding(null));
+  };
 
   const toggle = (enabled: boolean): void => {
     setBusy(true);
@@ -159,11 +174,26 @@ export function AgentAccessView(props: AgentAccessViewProps): React.ReactElement
           <p className="provenance-muted" data-testid="agents-pending">{t('agents.none')}</p>
         ) : (
           <div className="agents-pending" data-testid="agents-pending">
-            {pending.points > 0 ? (
-              <Button variant="secondary" size="sm" onClick={props.onOpenAi}>
-                {t('agents.reviewPoints', { count: pending.points })}
-              </Button>
+            {points.length > 0 ? (
+              <ul className="agents-proposals" data-testid="agents-proposals">
+                {points.map((p) => (
+                  <li key={p.draft.draftId} className="agents-proposal" data-testid="agents-proposal">
+                    <p className="agents-proposal__title">{p.draft.args.title ?? p.draft.summary}</p>
+                    {p.message.body ? <p className="agents-proposal__why">{p.message.body}</p> : null}
+                    <p className="agents-proposal__from">{t('agents.proposedBy', { name: p.from.replace(/^From /, '') })}</p>
+                    <div className="agents-proposal__actions">
+                      <Button size="sm" disabled={deciding !== null} onClick={() => decide(p, 'applied')} data-testid="agents-proposal-add">
+                        {t('agents.addPoint')}
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={deciding !== null} onClick={() => decide(p, 'rejected')} data-testid="agents-proposal-drop">
+                        {t('agents.dropPoint')}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             ) : null}
+            {decideError ? <p role="alert" className="provenance-muted">{decideError}</p> : null}
             {pending.excerpts > 0 ? (
               <Button variant="secondary" size="sm" onClick={props.onOpenExcerpts}>
                 {t('agents.checkExcerpts', { count: pending.excerpts })}

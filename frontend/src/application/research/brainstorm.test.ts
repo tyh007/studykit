@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryResearchRepository } from './researchRepository';
 import {
   addGroup,
@@ -16,13 +16,11 @@ import {
   setBrainstormMode,
   settleDisagreement,
   startBrainstorm,
-  suggestDirections,
   unpickedIdeas,
   updatePrompt,
   visibleIdeas,
 } from './brainstorm';
 import { addPoint, orderPoints } from './argument';
-import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import { makeEvidence, makeResearchLocator, makeResearchProject } from '../../domain/__fixtures__/domain-fixtures';
 
 const P = 'p-001';
@@ -84,31 +82,6 @@ describe('brainstorm', () => {
     expect((await repo.listIdeas({ brainstormId: b.id }))[0]?.groupId).toBeNull();
     await editIdea(repo, i.id, '   ', b.id);
     expect(await repo.listIdeas({ brainstormId: b.id })).toHaveLength(0);
-  });
-
-  it('suggests directions only after three own ideas, unless asked early (recorded)', async () => {
-    const chat = vi.fn(async () => ({ content: '1. Circadian timing\n- Emotional memories\n\nAge differences\nExtra line', provider: 'cloud' as const }));
-    const router: ProviderRouter = { probe: async () => ({ aiAvailable: true, providerName: 'cloud' }), chat };
-    const b = await startBrainstorm(repo, { projectId: P, prompt: 'Why?' }, deps);
-    await addIdea(repo, { brainstormId: b.id, text: 'Replay' }, deps);
-    await expect(suggestDirections(repo, router, { brainstormId: b.id, early: false })).rejects.toThrow(/write 3 ideas/);
-    expect(chat).not.toHaveBeenCalled();
-
-    expect(await suggestDirections(repo, router, { brainstormId: b.id, early: true })).toEqual([
-      'Circadian timing',
-      'Emotional memories',
-      'Age differences',
-    ]);
-    expect((await repo.getBrainstorm(b.id))?.askedAiEarly).toBe(true);
-
-    await addIdea(repo, { brainstormId: b.id, text: 'Interference' }, deps);
-    await addIdea(repo, { brainstormId: b.id, text: 'Naps' }, deps);
-    await suggestDirections(repo, router, { brainstormId: b.id, early: false });
-    const sent = (chat.mock.calls[1] as unknown as [{ messages: { content: string }[] }])[0].messages[1]!.content;
-    expect(sent).toContain('- Naps');
-    // An accepted suggestion is marked as the AI's.
-    const ai = await addIdea(repo, { brainstormId: b.id, text: 'Circadian timing', fromAi: true }, deps);
-    expect(ai.authorType).toBe('ai');
   });
 });
 
@@ -172,19 +145,13 @@ describe('brainwriting (group brainstorm)', () => {
     expect(unpickedIdeas(await repo.listIdeas({ brainstormId: b.id }), 'u-1')).toEqual({ total: 1, fromOthers: 1 });
   });
 
-  it('lets members change only their own ideas, and the AI sees only theirs before the reveal', async () => {
+  it('lets members change only their own ideas', async () => {
     const b = await startBrainstorm(repo, { projectId: P, prompt: 'Why?' }, host);
     await setBrainstormMode(repo, b.id, 'group', host);
     const theirs = await addIdea(repo, { brainstormId: b.id, text: 'Host idea' }, host);
     const hostRowBefore = (await repo.getBrainstorm(b.id))!.updatedAt;
     await expect(editIdea(repo, theirs.id, 'Changed', b.id, member)).rejects.toThrow(/only change your own ideas/);
     for (const t of ['One', 'Two', 'Three']) await addIdea(repo, { brainstormId: b.id, text: t }, member);
-    const chat = vi.fn(async () => ({ content: 'Circadian timing', provider: 'cloud' as const }));
-    const router: ProviderRouter = { probe: async () => ({ aiAvailable: true, providerName: 'cloud' }), chat };
-    await suggestDirections(repo, router, { brainstormId: b.id, early: false, userId: 'u-2' });
-    const sent = JSON.stringify((chat.mock.calls[0] as unknown[])[0]);
-    expect(sent).toContain('Three');
-    expect(sent).not.toContain('Host idea');
     // Members adding ideas never rewrite the host's brainstorm row.
     expect((await repo.getBrainstorm(b.id))?.updatedAt).toBe(hostRowBefore);
   });

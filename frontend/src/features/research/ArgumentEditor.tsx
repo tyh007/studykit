@@ -422,7 +422,7 @@ function PointCard(props: PointCardProps): React.ReactElement {
                     ”
                   </span>
                   <span className="argument-cite-where">
-                    {c.workTitle}
+                    {c.workTitle || t("arg.untitledSource")}
                     {c.pageNumber ? t("arg.page", { page: c.pageNumber }) : ""}
                   </span>
                 </button>

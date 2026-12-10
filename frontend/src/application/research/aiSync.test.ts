@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryResearchRepository } from './researchRepository';
-import { askPartner, createThread, decideDraft, renameThread, shareThread } from './aiPartner';
-import { aiApplyTarget, canPostShared, listUnsentSharedThreads, settleEarlierThreads, type AiSyncOp, type AiSyncPort } from './aiSync';
+import { decideDraft } from './mcp/agentProposals';
+import { aiApplyTarget, canPostShared, listUnsentSharedThreads, publishThread, settleEarlierThreads, type AiSyncOp, type AiSyncPort } from './aiSync';
+import type { AiMessage, AiThread } from '../../domain/aiThread';
 import { pullAndApply, __setClientIdForTests, __resetCursorsForTests } from '../collaboration/syncService';
 import type { CollabGateway, CollabOp } from '../../lib/collab-api';
-import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import { makeResearchProject } from '../../domain/__fixtures__/domain-fixtures';
 
 const P = 'p-001';
@@ -16,11 +16,6 @@ function port(hasMembers = true): AiSyncPort & { ops: AiSyncOp[] } {
   return { hasMembers, ops, record: (op) => void ops.push(op) };
 }
 
-const router = (content = 'Small step?\n```suggestions\n{"points": ["P"]}\n```'): ProviderRouter => ({
-  probe: async () => ({ aiAvailable: true, providerName: 'cloud' }),
-  chat: async () => ({ content, provider: 'cloud', model: 'm' }),
-});
-
 const deps = (sync?: AiSyncPort) => ({ userId: 'u-a', idFactory: (p: string) => `${p}-${++n}`, ...(sync ? { sync } : {}) });
 const kinds = (ops: readonly AiSyncOp[]): string[] => ops.map((o) => o.kind);
 
@@ -30,41 +25,53 @@ beforeEach(async () => {
   await repo.transact(async (tx) => tx.putProject(makeResearchProject({ id: P })));
 });
 
+/** A thread with a question and a reply carrying one proposed point, as an agent or old data leaves it. */
+async function seedThread(r: MemoryResearchRepository, input: { userId: string; visibility?: AiThread['visibility']; prompt?: string }) {
+  const now = new Date().toISOString();
+  const thread: AiThread = { id: `thr-${++n}`, projectId: P, title: input.prompt ?? 'Hi', visibility: input.visibility ?? 'shared', createdBy: input.userId, createdAt: now, updatedAt: now, archivedAt: null };
+  const message = (role: AiMessage['role'], body: string, drafts: AiMessage['drafts'] = []): AiMessage => ({
+    id: `msg-${++n}`, threadId: thread.id, projectId: P, role, authorId: input.userId, body, context: [], drafts, provider: role === 'assistant' ? { id: 'cloud', model: 'm' } : null, status: 'complete', createdAt: now,
+  });
+  const question = message('user', input.prompt ?? 'Hi');
+  const reply = message('assistant', 'Small step?', [{ draftId: `draft-${++n}`, actionId: 'add-point', target: { kind: 'argument', id: P }, summary: 'P', args: { title: 'P' } }]);
+  await r.transact(async (tx) => {
+    tx.putAiThread(thread);
+    tx.appendAiMessage(question);
+    tx.appendAiMessage(reply);
+  });
+  return { thread, reply };
+}
+
 describe('sending shared threads', () => {
-  it('sends nothing while the user is alone in the project', async () => {
-    const sync = port(false);
-    const { thread } = await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'Hi', context: [] }, deps(sync));
-    expect(sync.ops).toEqual([]);
-    expect(thread.publishedAt).toBeUndefined();
+  it('sends the whole history the first time; nothing while alone, nothing private', async () => {
+    const { thread } = await seedThread(repo, { userId: 'u-a' });
+    const alone = port(false);
+    expect((await publishThread(repo, alone, thread.id)).publishedAt).toBeUndefined();
+    expect(alone.ops).toEqual([]);
+
+    const sync = port();
+    expect((await publishThread(repo, sync, thread.id)).publishedAt).toBeDefined();
+    expect(kinds(sync.ops)).toEqual(['ai-thread-created', 'ai-message-appended', 'ai-message-appended']);
+    // Sent once only.
+    await publishThread(repo, sync, thread.id);
+    expect(sync.ops).toHaveLength(3);
+
+    const priv = await seedThread(repo, { userId: 'u-a', visibility: 'private' });
+    await expect(publishThread(repo, sync, priv.thread.id)).rejects.toThrow(/only shared/);
   });
 
-  it('sends a new shared thread and both turns when the project has members; never a private one', async () => {
+  it('a decision on a sent thread is sent too', async () => {
+    const { thread, reply } = await seedThread(repo, { userId: 'u-a' });
     const sync = port();
-    const { thread, reply } = await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'Hi', context: [] }, deps(sync));
-    expect(kinds(sync.ops)).toEqual(['ai-thread-created', 'ai-message-appended', 'ai-message-appended']);
-    expect(thread.publishedAt).toBeDefined();
-
+    await publishThread(repo, sync, thread.id);
     await decideDraft(repo, { message: reply, draftId: reply.drafts[0]!.draftId, decision: 'rejected' }, deps(sync));
-    await renameThread(repo, thread.id, 'Renamed', deps(sync));
-    expect(kinds(sync.ops).slice(3)).toEqual(['ai-draft-decided', 'ai-thread-updated']);
-
-    const priv = port();
-    await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'Mine', visibility: 'private', context: [] }, deps(priv));
-    expect(priv.ops).toEqual([]);
-  });
-
-  it('sends the whole history when a private thread is shared', async () => {
-    const { thread } = await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'x', visibility: 'private', context: [] }, deps());
-    const sync = port();
-    const shared = await shareThread(repo, thread.id, deps(sync));
-    expect(shared.publishedAt).toBeDefined();
-    expect(kinds(sync.ops)).toEqual(['ai-thread-created', 'ai-message-appended', 'ai-message-appended']);
+    expect(kinds(sync.ops).at(-1)).toBe('ai-draft-decided');
   });
 
   it('asks before sending earlier conversations: chosen ones go out, the rest turn private', async () => {
-    const a = await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'Keep', context: [] }, deps());
-    const b = await askPartner(repo, router(), { projectId: P, move: 'ask', prompt: 'Hide', context: [] }, deps());
-    await createThread(repo, { projectId: P, visibility: 'private' }, deps());
+    const a = await seedThread(repo, { userId: 'u-a', prompt: 'Keep' });
+    const b = await seedThread(repo, { userId: 'u-a', prompt: 'Hide' });
+    await seedThread(repo, { userId: 'u-a', visibility: 'private' });
     expect((await listUnsentSharedThreads(repo, P, 'u-a')).map((t) => t.id).sort()).toEqual([a.thread.id, b.thread.id].sort());
     // Someone else's thread is never ours to publish.
     expect(await listUnsentSharedThreads(repo, P, 'u-other')).toEqual([]);
@@ -89,7 +96,8 @@ describe('receiving shared threads', () => {
     const other = new MemoryResearchRepository();
     await other.transact(async (tx) => tx.putProject(makeResearchProject({ id: P })));
     const sync = port();
-    const { thread, reply } = await askPartner(other, router(), { projectId: P, move: 'ask', prompt: 'From B', context: [] }, { userId: 'u-b', sync });
+    const { thread, reply } = await seedThread(other, { userId: 'u-b', prompt: 'From B' });
+    await publishThread(other, sync, thread.id);
     await decideDraft(other, { message: reply, draftId: reply.drafts[0]!.draftId, decision: 'applied' }, { userId: 'u-b', sync });
 
     let i = 0;

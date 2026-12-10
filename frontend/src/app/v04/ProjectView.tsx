@@ -592,8 +592,6 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
       return (
         <AgentAccessView
           projectId={projectId}
-          // A plain Ask opens the conversation (the capsule override above).
-          onOpenAi={() => openCapsule({ surface: 'workspace' })}
           onOpenExcerpts={evidence}
         />
       );

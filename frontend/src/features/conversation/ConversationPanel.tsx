@@ -72,6 +72,7 @@ import {
 } from '../board/boardBridge';
 import { DiscussionStatus } from './DiscussionStatus';
 import { ConversationSettings } from './ConversationSettings';
+import { readTidyMarker, readTidyNudgeSwitch, subscribeTidyNudgeSwitch, tidyNudge, tidyRequestTest, writeTidyMarker } from './tidyNudge';
 import type { Clash, OpenDisagreement } from './status';
 import { SkillMenu, skillName, TIDY_CHOICE, type SkillMenuChoice } from './SkillMenu';
 import { markRead, useNotices } from './unread';
@@ -482,6 +483,36 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
         });
       }
       await settleSuggestion(deps, container, { messageId: message.id, suggestionId: s.suggestionId, outcome: 'placed' });
+    });
+  };
+
+  // Plan §4.1: a long stretch of talk that has gone quiet offers "tidy onto the board", once.
+  const tidyName = t('conversation.skill.tidy.name');
+  const [tidyOn, setTidyOn] = React.useState(readTidyNudgeSwitch);
+  React.useEffect(() => subscribeTidyNudgeSwitch(() => setTidyOn(readTidyNudgeSwitch())), []);
+  const [tidyMarker, setTidyMarker] = React.useState(() => readTidyMarker(container));
+  React.useEffect(() => setTidyMarker(readTidyMarker(container)), [container]);
+  const canTidy = tidyOn && props.ai === 'available' && Boolean(props.router);
+  const nudge = React.useMemo(
+    () => (canTidy ? tidyNudge(messages, tidyMarker, tidyRequestTest(tidyName)) : null),
+    [canTidy, messages, tidyMarker, tidyName],
+  );
+  const [clock, setClock] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    if (!nudge || nudge.at <= clock) return undefined;
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.min(nudge.at - clock + 50, 2 ** 31 - 1));
+    return () => window.clearTimeout(timer);
+  }, [nudge, clock]);
+  const showNudge = nudge !== null && nudge.at <= clock && !thinking && !sending;
+  const settleNudge = (upTo: string): void => {
+    writeTidyMarker(container, upTo);
+    setTidyMarker(upTo);
+  };
+  const tidyNow = (upTo: string): void => {
+    settleNudge(upTo);
+    void run(async () => {
+      const message = await postMessage(deps, container, { body: tidyName, replyTo: null, about: null, embeds: [], skillId: null });
+      await ask(message, null, true, []);
     });
   };
 
@@ -962,6 +993,24 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
             </li>
           )}
         </ol>
+      )}
+
+      {showNudge && nudge && (
+        <p className="conversation__nudge" data-testid="conversation-tidy-nudge">
+          <button type="button" className="conversation-link" onClick={() => tidyNow(nudge.upTo)} data-testid="conversation-tidy-now">
+            {t('conversation.tidyNudge.tidy')}
+          </button>
+          <button
+            type="button"
+            className="conversation__icon"
+            onClick={() => settleNudge(nudge.upTo)}
+            aria-label={t('conversation.tidyNudge.dismiss')}
+            title={t('conversation.tidyNudge.dismiss')}
+            data-testid="conversation-tidy-dismiss"
+          >
+            <CloseIcon size="sm" />
+          </button>
+        </p>
       )}
 
       {error && (

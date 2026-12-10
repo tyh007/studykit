@@ -3,8 +3,8 @@
  *
  * Brainstorm: write one idea per card; gather cards into named groups;
  * “Turn into argument” makes each group a point, in order, in one step.
- * The AI suggests only after the user has written a few ideas of their
- * own (think first, then look); asking earlier is allowed and recorded.
+ * (The v0.5 "AI suggests directions" was removed with its editor; ideas
+ * are cards on the board now. This layer stays for sync and old data.)
  *
  * Disagreement: about a point (or free-standing). Positions state a view
  * and hang checked excerpts on it. Settling needs a written outcome, and
@@ -23,7 +23,6 @@ import {
   type IdeaGroup,
   type PositionCitation,
 } from '../../domain/brainstorm';
-import type { ProviderRouter } from '../../features/ai/kernel/providerRouter';
 import type { ResearchRepository } from './researchRepository';
 import { orderPoints } from './argument';
 
@@ -35,9 +34,6 @@ export interface P5Deps {
 function id(deps: P5Deps, prefix: string): string {
   return deps.idFactory?.(prefix) ?? `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
-
-/** Own ideas needed before the AI offers directions. */
-export const OWN_IDEAS_BEFORE_AI = 3;
 
 async function requireBrainstorm(repository: ResearchRepository, brainstormId: string): Promise<Brainstorm> {
   const b = await repository.getBrainstorm(brainstormId);
@@ -329,47 +325,6 @@ export async function convertToArgument(
     tx.putBrainstorm(next);
   });
   return claims;
-}
-
-// ---------------------------------------------------------------------------
-// AI: directions you haven't covered
-// ---------------------------------------------------------------------------
-
-export async function suggestDirections(
-  repository: ResearchRepository,
-  router: ProviderRouter,
-  input: { brainstormId: string; early: boolean; userId?: string },
-): Promise<string[]> {
-  const b = await requireBrainstorm(repository, input.brainstormId);
-  // Before a reveal the AI sees only this member's ideas, like they do.
-  const ideas = (await repository.listIdeas({ brainstormId: b.id })).filter(
-    (i) => i.authorType === 'user' && (!isHiddenUntilReveal(b) || i.authorId === input.userId),
-  );
-  if (!input.early && ideas.length < OWN_IDEAS_BEFORE_AI) {
-    throw new Error(`suggestDirections: write ${OWN_IDEAS_BEFORE_AI} ideas of your own first.`);
-  }
-  if (input.early && !b.askedAiEarly && b.mode !== 'group') await putBrainstorm(repository, { ...b, askedAiEarly: true, updatedAt: nowIso() });
-  const response = await router.chat({
-    messages: [
-      {
-        role: 'system',
-        content: [
-          'You help a researcher brainstorm. Do not repeat, merge or polish their ideas.',
-          'Name at most three directions they have not covered, one per line, each under 15 words.',
-          'No numbering, no preamble, no conclusion.',
-        ].join('\n'),
-      },
-      {
-        role: 'user',
-        content: `Topic: ${b.prompt || '(not stated)'}\nMy ideas so far:\n${ideas.map((i) => `- ${i.text}`).join('\n') || '(none yet)'}`,
-      },
-    ],
-  });
-  return response.content
-    .split('\n')
-    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
-    .filter((l) => l.length > 0 && l.length <= 300)
-    .slice(0, 3);
 }
 
 // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import { buildArgument } from '../argument';
 import { createEvidenceDraft } from '../researchUseCases';
 import type { ResearchRepository } from '../researchRepository';
 import { AGENT_DRAFT_PREFIX, AGENT_PROVIDER_ID } from './agentIds';
+import { listPointProposals } from './agentProposals';
 
 export const MAX_PENDING = 20;
 export const MAX_QUOTE_CHARS = 2000;
@@ -105,7 +106,7 @@ export async function getProject(ctx: AgentContext, args: Record<string, unknown
   const cite = (c: { evidenceId: string; workTitle: string; pageNumber?: number; quote: string }) => ({
     excerptId: c.evidenceId,
     quote: c.quote,
-    source: c.workTitle,
+    source: c.workTitle || 'Untitled source',
     ...(c.pageNumber ? { page: c.pageNumber } : {}),
   });
   return {
@@ -192,15 +193,9 @@ async function agentThread(ctx: AgentContext, projectId: string): Promise<AiThre
 
 /** Proposals from any agent still waiting for the user in this project. */
 export async function pendingProposals(repository: ResearchRepository, projectId: string): Promise<{ excerpts: number; points: number }> {
-  const [evidence, threads] = await Promise.all([repository.listEvidence({ projectId }), repository.listAiThreads({ projectId })]);
+  const [evidence, points] = await Promise.all([repository.listEvidence({ projectId }), listPointProposals(repository, projectId)]);
   const excerpts = evidence.filter((e) => e.status === 'candidate' && e.draftId?.startsWith(AGENT_DRAFT_PREFIX)).length;
-  let points = 0;
-  for (const t of threads) {
-    const [messages, decisions] = await Promise.all([repository.listAiMessages({ threadId: t.id }), repository.listAiDraftDecisions({ threadId: t.id })]);
-    const decided = new Set(decisions.map((d) => d.draftId));
-    for (const m of messages) if (m.provider?.id === AGENT_PROVIDER_ID) points += m.drafts.filter((d) => !decided.has(d.draftId)).length;
-  }
-  return { excerpts, points };
+  return { excerpts, points: points.length };
 }
 
 async function requireRoom(ctx: AgentContext, projectId: string): Promise<void> {
@@ -304,7 +299,7 @@ export async function proposePoint(ctx: AgentContext, args: Record<string, unkno
     ],
   });
   return {
-    message: `Proposed. The researcher sees it in the project AI panel under “From ${ctx.agentName}” and decides whether to add it.`,
+    message: `Proposed. The researcher sees it on the project's agent access page and decides whether to add it.`,
   };
 }
 

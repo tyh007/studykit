@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FreeCard } from '../../domain/board';
 import { rate, retrievability } from './fsrs';
-import { EMPTY_REVIEW, loadReview, reviewOrder, saveReview, withRecall, withSeeAgain, withSpaced, type ReviewStore } from './courseReview';
+import { EMPTY_REVIEW, loadReview, reviewOrder, saveReview, withRecall, withRetention, withSeeAgain, withSpaced, type ReviewStore } from './courseReview';
 
 const DAY = 86_400_000;
 const at = (days: number) => new Date(Date.UTC(2026, 11, 1) + days * DAY).toISOString();
@@ -63,5 +63,23 @@ describe('按遗忘曲线排序 in review', () => {
     const back = loadReview(store, 'u1', 'course-1');
     expect(back.spaced).toBe(true);
     expect(back.memory?.a).toEqual(s.memory?.a);
+  });
+
+  it('the person’s own target: a higher one counts a card as due sooner; 90% is the default and not stored', () => {
+    // Rated "recalled" 5 days ago: S ≈ 3.7 days, so recall is now about 0.87.
+    let s = withRecall(withSpaced(EMPTY_REVIEW, true), 'a', 3, at(-5));
+    s = withRecall(s, 'b', 3, at(-1)); // about 0.97
+    const order = (st: typeof s) => reviewOrder([card('b', 0), card('a', 1), card('c', 2)], st, at(0)).map((c) => c.id);
+    // 90%: a is due (before the never-rated c); b is not.
+    expect(order(s)).toEqual(['a', 'c', 'b']);
+    // 80%: nothing is due yet; the never-rated card comes first.
+    expect(order(withRetention(s, 0.8))).toEqual(['c', 'a', 'b']);
+    expect(withRetention(s, 0.9).retention).toBeUndefined();
+    expect(withRetention(s, 0.42).retention).toBeUndefined();
+
+    const map = new Map<string, string>();
+    const store: ReviewStore = { get: (k) => map.get(k) ?? null, set: (k, v) => void map.set(k, v) };
+    saveReview(store, 'u1', 'course-1', withRetention(s, 0.95));
+    expect(loadReview(store, 'u1', 'course-1').retention).toBe(0.95);
   });
 });

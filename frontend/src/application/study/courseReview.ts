@@ -38,7 +38,16 @@ export interface ReviewState {
   readonly spaced?: boolean;
   /** S5 (D3): card id → its memory, from the person's own "recalled / hard / did not". */
   readonly memory?: Readonly<Record<string, CardMemory>>;
+  /**
+   * The chance of recalling a card below which it counts as due, chosen
+   * by the person (one of `RETENTION_CHOICES`); absent: 90%. Higher brings
+   * cards back sooner.
+   */
+  readonly retention?: number;
 }
+
+/** What the person may pick for `retention`. */
+export const RETENTION_CHOICES = [0.8, 0.85, 0.9, 0.95] as const;
 
 export const EMPTY_REVIEW: ReviewState = { seeAgain: [], flipped: {} };
 
@@ -82,6 +91,7 @@ export function loadReview(store: ReviewStore, userId: string, courseId: string)
       ...(v.turns && typeof v.turns === 'object' ? { turns: v.turns as Record<string, number> } : {}),
       ...(v.spaced === true ? { spaced: true } : {}),
       ...(v.memory && typeof v.memory === 'object' ? { memory: validMemory(v.memory) } : {}),
+      ...(isRetentionChoice(v.retention) && v.retention !== TARGET_RETENTION ? { retention: v.retention } : {}),
     };
   } catch {
     return EMPTY_REVIEW;
@@ -115,6 +125,17 @@ export function withSpaced(state: ReviewState, on: boolean): ReviewState {
   const { spaced: _drop, ...rest } = state;
   void _drop;
   return on ? { ...rest, spaced: true } : rest;
+}
+
+function isRetentionChoice(v: unknown): v is number {
+  return typeof v === 'number' && (RETENTION_CHOICES as readonly number[]).includes(v);
+}
+
+/** The person's own target: how sure they want to be of recalling a card. 90% is the default and is not stored. */
+export function withRetention(state: ReviewState, retention: number): ReviewState {
+  const { retention: _drop, ...rest } = state;
+  void _drop;
+  return isRetentionChoice(retention) && retention !== TARGET_RETENTION ? { ...rest, retention } : rest;
 }
 
 /** S5 (D3): the person says how it went with this card. */
@@ -170,7 +191,8 @@ export function reviewOrder(cards: readonly FreeCard[], state: ReviewState, at: 
 
 /**
  * S5 (D3), with "按遗忘曲线排序" on: "see again" first; then cards whose
- * chance of being recalled has fallen below 90%, lowest first; then cards
+ * chance of being recalled has fallen below the person's target (90%
+ * unless they chose another), lowest first; then cards
  * never rated, in the board's order; then the rest, lowest chance first.
  * With an exam date, the chance is taken at the exam date.
  */
@@ -182,7 +204,7 @@ function spacedOrder(byAge: readonly FreeCard[], state: ReviewState, at: string)
     const m = state.memory?.[c.id];
     if (!m) return [2, i];
     const r = retrievability(m, when);
-    return [r < TARGET_RETENTION ? 1 : 3, r];
+    return [r < (state.retention ?? TARGET_RETENTION) ? 1 : 3, r];
   };
   return byAge
     .map((c, i) => ({ c, k: rank(c, i), i }))

@@ -23,11 +23,14 @@ import {
   withFlipped,
   withRecall,
   withSeeAgain,
+  withRetention,
   withSpaced,
   writeAnswer,
+  RETENTION_CHOICES,
   type ReviewState,
   type ReviewStore,
 } from '../../application/study/courseReview';
+import { TARGET_RETENTION } from '../../application/study/fsrs';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
 import { useT } from '../../shared/i18n';
@@ -163,7 +166,21 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
 
       {review.spaced && (
         <p className="course-review__note" data-testid="course-review-spaced-note">
-          {t('courseReview.spacedNote')}
+          {t('courseReview.spacedNote')}{' '}
+          <label className="course-review__retention">
+            {t('courseReview.retention')}
+            <select
+              value={String(review.retention ?? TARGET_RETENTION)}
+              onChange={(e) => update(withRetention(review, Number(e.target.value)))}
+              data-testid="course-review-retention"
+            >
+              {RETENTION_CHOICES.map((r) => (
+                <option key={r} value={String(r)}>
+                  {t(r === TARGET_RETENTION ? 'courseReview.retention.default' : 'courseReview.retention.choice', { percent: Math.round(r * 100) })}
+                </option>
+              ))}
+            </select>
+          </label>
         </p>
       )}
       {cards.length === 0 ? (

@@ -489,12 +489,32 @@ function BuiltinRow({ skill }: { readonly skill: BuiltinSkill }): React.ReactEle
         <span>{t('skills.command', { command: skill.command })}</span>
         {skill.courseOnly && <span>{t('skills.courseOnly')}</span>}
       </p>
-      {open && <pre className="skill-row__text">{skill.instructions}</pre>}
+      {open && <BuiltinInstructions skill={skill} />}
       <div className="memory-row__actions">
         <button type="button" className="memory-button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {t(open ? 'skills.hide' : 'skills.show')}
         </button>
       </div>
     </li>
+  );
+}
+
+/**
+ * A built-in skill's instructions in the interface language. The model
+ * is sent the English original, so where they differ it is shown too.
+ */
+function BuiltinInstructions({ skill }: { readonly skill: BuiltinSkill }): React.ReactElement {
+  const { t } = useI18n();
+  const shown = t(`conversation.skill.${skill.key}.instructions` as MessageKey);
+  return (
+    <>
+      <pre className="skill-row__text" data-testid="skill-builtin-instructions">{shown}</pre>
+      {shown !== skill.instructions && (
+        <>
+          <p className="memory-row__meta">{t('skills.builtin.original')}</p>
+          <pre className="skill-row__text" lang="en" data-testid="skill-builtin-original">{skill.instructions}</pre>
+        </>
+      )}
+    </>
   );
 }
