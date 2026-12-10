@@ -32,7 +32,7 @@ import { Button } from '../../shared/ui/Button';
 import { Input } from '../../shared/ui/Input';
 import { Pill } from '../../shared/ui/Pill';
 import { Surface } from '../../shared/ui/Surface';
-import { useT, type MessageKey, errorText } from '../../shared/i18n';
+import { useT, type MessageKey, errorText, errorKnown } from '../../shared/i18n';
 import { useResearchDeps } from './researchContext';
 import {
   runSearch,
@@ -249,7 +249,7 @@ export function Discovery(props: DiscoveryProps): React.ReactElement {
           }}
         >
           {t('disc.unreachable')}
-          {probe.reason ? ` ${t('disc.reason', { reason: probe.reason })}` : ''}
+          {probe.reason && errorKnown(probe.reason) ? ` ${t('disc.reason', { reason: errorKnown(probe.reason)! })}` : ''}
         </p>
       ) : null}
 

@@ -44,7 +44,18 @@ export interface ReviewState {
    * cards back sooner.
    */
   readonly retention?: number;
+  /**
+   * Every rating, oldest first, kept on this device: `[cardId, at (ISO),
+   * 1 | 2 | 3]`. Not used yet; it is what fitting FSRS to the person's own
+   * reviews will need (plan S5). Capped at `MAX_REVIEW_LOG`, oldest dropped.
+   */
+  readonly log?: readonly ReviewLogEntry[];
 }
+
+export type ReviewLogEntry = readonly [cardId: string, at: string, recall: Recall];
+
+/** Ratings kept per course (a few years of daily review). */
+export const MAX_REVIEW_LOG = 5000;
 
 /** What the person may pick for `retention`. */
 export const RETENTION_CHOICES = [0.8, 0.85, 0.9, 0.95] as const;
@@ -92,6 +103,7 @@ export function loadReview(store: ReviewStore, userId: string, courseId: string)
       ...(v.spaced === true ? { spaced: true } : {}),
       ...(v.memory && typeof v.memory === 'object' ? { memory: validMemory(v.memory) } : {}),
       ...(isRetentionChoice(v.retention) && v.retention !== TARGET_RETENTION ? { retention: v.retention } : {}),
+      ...(Array.isArray(v.log) ? { log: v.log.filter(isLogEntry) } : {}),
     };
   } catch {
     return EMPTY_REVIEW;
@@ -127,6 +139,10 @@ export function withSpaced(state: ReviewState, on: boolean): ReviewState {
   return on ? { ...rest, spaced: true } : rest;
 }
 
+function isLogEntry(e: unknown): e is ReviewLogEntry {
+  return Array.isArray(e) && e.length === 3 && typeof e[0] === 'string' && typeof e[1] === 'string' && (e[2] === 1 || e[2] === 2 || e[2] === 3);
+}
+
 function isRetentionChoice(v: unknown): v is number {
   return typeof v === 'number' && (RETENTION_CHOICES as readonly number[]).includes(v);
 }
@@ -140,7 +156,12 @@ export function withRetention(state: ReviewState, retention: number): ReviewStat
 
 /** S5 (D3): the person says how it went with this card. */
 export function withRecall(state: ReviewState, cardId: string, recall: Recall, at: string): ReviewState {
-  return { ...state, memory: { ...state.memory, [cardId]: rate(state.memory?.[cardId], recall, at) } };
+  const entry: ReviewLogEntry = [cardId, at, recall];
+  return {
+    ...state,
+    memory: { ...state.memory, [cardId]: rate(state.memory?.[cardId], recall, at) },
+    log: [...(state.log ?? []), entry].slice(-MAX_REVIEW_LOG),
+  };
 }
 
 /** S5: turned over this often, a question counts as one I keep coming back to. */

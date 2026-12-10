@@ -103,6 +103,18 @@ export function errorText(error: unknown, fallback?: string): string {
   return (raw && knownText(raw)) || fallback || activeT()('error.generic');
 }
 
+/**
+ * An optional reason in the interface language, or null when there is
+ * none worth showing: in English the message itself; elsewhere only a
+ * known translation (an unknown English sentence is left out).
+ */
+export function errorKnown(error: unknown): string | null {
+  const raw = rawMessage(error);
+  if (!raw) return null;
+  if (active === BASE_LOCALE) return raw;
+  return knownText(raw) ?? null;
+}
+
 /** The reason, to put inside a sentence that already says what failed. */
 export function errorDetail(error: unknown): string {
   const raw = rawMessage(error) || (error == null ? '' : String(error));

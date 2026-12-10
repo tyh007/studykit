@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { errorDetail, errorText, setActiveLocale } from './errorText';
+import { errorDetail, errorKnown, errorText, setActiveLocale } from './errorText';
 import { loadLocale } from './translate';
 
 beforeAll(() => loadLocale('zh-CN'));
@@ -26,5 +26,13 @@ describe('error text in the interface language', () => {
     // Inside a sentence: known reasons translated, others kept.
     expect(errorDetail(new Error('Request timed out'))).toBe('等太久没有回应，过一会儿再试。');
     expect(errorDetail(new Error('ENOSPC'))).toBe('ENOSPC');
+  });
+
+  it('an optional reason: shown in English, in Chinese only when known', () => {
+    expect(errorKnown(new Error('Network down'))).toBe('Network down');
+    setActiveLocale('zh-CN');
+    expect(errorKnown(new Error('Failed to fetch'))).toBe('连不上服务器，检查网络后再试。');
+    expect(errorKnown(new Error('Network down'))).toBeNull();
+    expect(errorKnown('')).toBeNull();
   });
 });

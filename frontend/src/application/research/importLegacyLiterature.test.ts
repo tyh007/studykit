@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryResearchRepository } from './researchRepository';
-import { importLegacyProject, legacyIds, listLegacyProjects, type LegacyLiteratureSource } from './importLegacyLiterature';
+import { ENGLISH_IMPORT_WORDS, importLegacyProject, legacyIds, listLegacyProjects, type LegacyLiteratureSource } from './importLegacyLiterature';
 import { buildLedger } from './ledger';
 import { loadProvenanceReport } from './provenanceReport';
 import type { LiteratureCanvasEdge, LiteratureCanvasNode, LiteraturePaper, LiteratureProject } from '../../types';
@@ -163,6 +163,30 @@ describe('legacy literature mapping (ADR-004)', () => {
     const report2 = await loadProvenanceReport(repo, legacyIds.notesOutput('L1'));
     expect(report2.bySource).toMatchObject({ imported: 2, own: 0 });
     expect(report2.aiStatement).toMatch(/^StudyKit did not see how this text was written\. 2 paragraphs were imported from elsewhere/);
+  });
+
+  it('writes names, headings and notes in the words it is given', async () => {
+    const zh = {
+      ...ENGLISH_IMPORT_WORDS,
+      relationsSection: '文献之间的关系',
+      relation: (a: string, kind: string, b: string) => `${a} ${kind === 'extends' ? '延伸了' : '与'} ${b}`,
+      fullStop: '。',
+      summaryField: { ...ENGLISH_IMPORT_WORDS.summaryField, methodology: '方法' },
+      summaryNote: '未核对。',
+      highlightNote: '旧高亮',
+      aiThreadTitle: '旧 AI 摘要',
+    };
+    await importLegacyProject(repo, fullSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T, words: zh });
+    const sections = await repo.listOutputSections({ outputId: legacyIds.notesOutput('L1') });
+    expect(sections.map((s) => s.title)).toContain('文献之间的关系');
+    const statements = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
+    expect(statements.map((s) => s.body)).toContain('naps-2010 延伸了 Sleep-dependent learning: naps instead of nights');
+    expect((await repo.listEvidence({ projectId: 'lp_L1' }))[0]!.note).toBe('旧高亮');
+    const [thread] = await repo.listAiThreads({ projectId: 'lp_L1' });
+    expect(thread!.title).toBe('旧 AI 摘要');
+    const [summary] = await repo.listAiMessages({ threadId: thread!.id });
+    expect(summary!.body).toContain('方法: Lab study');
+    expect(summary!.body).toContain('未核对。');
   });
 
   it('can run again: adds only what is new and never overwrites what the user changed', async () => {

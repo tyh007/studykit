@@ -30,9 +30,10 @@ describe('which stretch is offered', () => {
 
   it('only after enough messages; due once the last one is quiet long enough', () => {
     expect(tidyNudge(talk(TIDY_NUDGE_MESSAGES - 1), null, isTidy)).toBeNull();
-    const n = tidyNudge(talk(TIDY_NUDGE_MESSAGES), null, isTidy)!;
+    const stretch = talk(TIDY_NUDGE_MESSAGES);
+    const n = tidyNudge(stretch, null, isTidy)!;
     expect(n.upTo).toBe(`m${TIDY_NUDGE_MESSAGES - 1}`);
-    expect(n.at).toBe(new Date(talk(TIDY_NUDGE_MESSAGES).at(-1)!.createdAt).getTime() + TIDY_NUDGE_QUIET_MS);
+    expect(n.at).toBe(new Date(stretch.at(-1)!.createdAt).getTime() + TIDY_NUDGE_QUIET_MS);
   });
 
   it('a tidy request or a dismissal starts a new stretch', () => {

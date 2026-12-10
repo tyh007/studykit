@@ -74,13 +74,25 @@ export interface ReadingListImportReport {
   readonly skippedUntitled: number;
 }
 
+/** The words the import writes into the new records, in the person's language. */
+export interface ReadingListImportWords {
+  readonly readingList: string;
+  readonly notesTitle: string;
+}
+
+export const ENGLISH_READING_LIST_WORDS: ReadingListImportWords = {
+  readingList: 'Reading list',
+  notesTitle: 'Notes from the reading list',
+};
+
 export async function listLegacyReadingLists(repository: ResearchRepository, source: LegacyReadingListSource): Promise<LegacyReadingListEntry[]> {
   const lists = await source.listReadingLists();
   const out: LegacyReadingListEntry[] = [];
   for (const l of lists) {
     if (l.deleted_at) continue;
     const id = readingListIds.project(l.id);
-    out.push({ listId: l.id, name: l.name?.trim() || 'Untitled reading list', projectId: (await repository.getProject(id)) ? id : null });
+    // No name: the screen shows its own "untitled".
+    out.push({ listId: l.id, name: l.name?.trim() ?? '', projectId: (await repository.getProject(id)) ? id : null });
   }
   return out;
 }
@@ -99,9 +111,15 @@ const iso = (value: string | undefined, fallback: string): string =>
 export async function importLegacyReadingList(
   repository: ResearchRepository,
   source: LegacyReadingListSource,
-  input: { readonly readingListId: string; readonly now?: string },
+  input: {
+    readonly readingListId: string;
+    readonly now?: string;
+    /** What the new records are called, in the person's language. */
+    readonly words?: ReadingListImportWords;
+  },
 ): Promise<ReadingListImportReport> {
   const now = input.now ?? nowIso();
+  const words = input.words ?? ENGLISH_READING_LIST_WORDS;
   const list = await source.getReadingList(input.readingListId);
   const projectId = readingListIds.project(list.id);
   const existingProject = await repository.getProject(projectId);
@@ -110,7 +128,7 @@ export async function importLegacyReadingList(
     : {
         id: projectId,
         container: { workspaceId: null, mode: 'research', kind: 'project', id: projectId },
-        name: list.name?.trim() || 'Reading list',
+        name: list.name?.trim() || words.readingList,
         livingBrief: list.description?.trim() ?? '',
         kind: 'review',
         createdAt: iso(list.created_at, now),
@@ -193,11 +211,11 @@ export async function importLegacyReadingList(
   });
   const outputRow: OutputDocument | null =
     !existingOutput && statements.length > 0
-      ? { id: outputId, projectId, title: 'Notes from the reading list', status: 'draft', authorType: 'imported', createdAt: now, updatedAt: now }
+      ? { id: outputId, projectId, title: words.notesTitle, status: 'draft', authorType: 'imported', createdAt: now, updatedAt: now }
       : null;
   const sectionRow: OutputSection | null =
     !hasSection && statements.length > 0
-      ? { id: sectionId, projectId, outputId, title: list.name?.trim() || 'Reading list', order: 0, createdAt: now, updatedAt: now }
+      ? { id: sectionId, projectId, outputId, title: list.name?.trim() || words.readingList, order: 0, createdAt: now, updatedAt: now }
       : null;
 
   await repository.transact(async (tx) => {

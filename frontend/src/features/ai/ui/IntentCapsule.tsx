@@ -170,12 +170,13 @@ function draftTitle(t: Translate, draft: DraftRecord): string {
   if (draft.body.kind === 'explanation') return t('capsule.draftTitle.explanation');
   if (draft.body.kind === 'task-suggestions') return t('capsule.draftTitle.tasks');
   if (draft.body.kind === 'search-results') return t('capsule.draftTitle.search');
-  return draft.title;
+  // A note saved with no title of its own is stored as "Untitled".
+  return draft.title && draft.title !== 'Untitled' ? draft.title : t('publish.untitled');
 }
 
 function draftError(t: Translate, message: string): string {
   const m = /^AI offline — ([\s\S]*)$/.exec(message);
-  return m ? t('capsule.offline', { error: m[1]! }) : message;
+  return m ? t('capsule.offline', { error: m[1]! }) : errorText(new Error(message));
 }
 
 // ---------------------------------------------------------------------------

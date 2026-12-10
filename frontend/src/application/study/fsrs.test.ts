@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FreeCard } from '../../domain/board';
 import { rate, retrievability } from './fsrs';
-import { EMPTY_REVIEW, loadReview, reviewOrder, saveReview, withRecall, withRetention, withSeeAgain, withSpaced, type ReviewStore } from './courseReview';
+import { EMPTY_REVIEW, MAX_REVIEW_LOG, loadReview, reviewOrder, saveReview, withRecall, withRetention, withSeeAgain, withSpaced, type ReviewStore } from './courseReview';
 
 const DAY = 86_400_000;
 const at = (days: number) => new Date(Date.UTC(2026, 11, 1) + days * DAY).toISOString();
@@ -81,5 +81,20 @@ describe('按遗忘曲线排序 in review', () => {
     const store: ReviewStore = { get: (k) => map.get(k) ?? null, set: (k, v) => void map.set(k, v) };
     saveReview(store, 'u1', 'course-1', withRetention(s, 0.95));
     expect(loadReview(store, 'u1', 'course-1').retention).toBe(0.95);
+  });
+
+  it('every rating is logged on this device, oldest first and capped; nothing else changes', () => {
+    let s = withRecall(withSpaced(EMPTY_REVIEW, true), 'a', 3, at(0));
+    s = withRecall(s, 'b', 1, at(1));
+    s = withRecall(s, 'a', 2, at(2));
+    expect(s.log).toEqual([['a', at(0), 3], ['b', at(1), 1], ['a', at(2), 2]]);
+    const map = new Map<string, string>();
+    const store: ReviewStore = { get: (k) => map.get(k) ?? null, set: (k, v) => void map.set(k, v) };
+    saveReview(store, 'u1', 'course-1', { ...s, log: [...s.log!, ['x', 'bad'] as never] });
+    expect(loadReview(store, 'u1', 'course-1').log).toEqual(s.log);
+    let big = s;
+    for (let i = 0; i < MAX_REVIEW_LOG; i += 1) big = withRecall(big, 'c', 3, at(3));
+    expect(big.log).toHaveLength(MAX_REVIEW_LOG);
+    expect(big.log![0]![0]).toBe('c');
   });
 });
