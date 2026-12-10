@@ -16,6 +16,8 @@ import { chooseSourceFile, importFilesAsSources, pickPdfFiles } from '../../appl
 import { useBoardResearchContent } from './boardResearchContent';
 import type { BoardActions, BoardPlace, CardReaderProps, CardWriterProps, KeptCardText } from '../../features/board/content';
 import { keptAside } from '../../application/sync/keptAside';
+import { moveLegacyAiSummaries } from '../../application/research/importLegacyLiterature';
+import { legacyImportWords } from '../../features/research/legacyImportWords';
 import { isTextValue, readText } from '../../domain/text';
 import { openCapsule } from '../../features/ai/ui/openCapsule';
 import { useResearchDeps } from '../../features/research/researchContext';
@@ -307,7 +309,11 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
       migrated.delete(projectId);
       console.warn('[board] could not bring old canvases onto the board', error);
     });
-  }, [deps, container, canvas, research.repository, projectId]);
+    // AI summaries from the old literature hub: out of a hidden conversation, into the notes.
+    moveLegacyAiSummaries(research.repository, projectId, legacyImportWords(t)).catch((error: unknown) => {
+      console.warn('[board] could not move old AI summaries into the notes', error);
+    });
+  }, [deps, container, canvas, research.repository, projectId, t]);
   if (!deps) {
     return (
       <p className="project-loading" role="status" data-testid="board-unavailable">

@@ -12,11 +12,11 @@ import {
   type LegacyImportReport,
   type LegacyLiteratureSource,
   type LegacyProjectEntry,
-  type LegacyImportWords,
 } from '../../application/research/importLegacyLiterature';
 import { Button } from '../../shared/ui/Button';
 import { Surface } from '../../shared/ui/Surface';
-import { getTranslator, useT, type MessageKey, type Translate, errorText } from '../../shared/i18n';
+import { getTranslator, useT, type Translate, errorText } from '../../shared/i18n';
+import { legacyImportWords } from './legacyImportWords';
 import type { CanvasRepository } from '../../repositories/canvas';
 import {
   importLegacyReadingList,
@@ -125,7 +125,7 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
         legacyProjectId: e.legacyId,
         userId: props.userId,
         canvas: props.canvasRepository ?? null,
-        words: importWords(t),
+        words: legacyImportWords(t),
       });
       const text = describeImport(report, t);
       return `${text.brought}${text.left ? ` ${text.left}` : ''}`;
@@ -199,38 +199,4 @@ export function LegacyLiteratureImport(props: LegacyLiteratureImportProps): Reac
       ) : null}
     </Surface>
   );
-}
-
-const RELATION_KEY: Readonly<Record<string, MessageKey>> = {
-  cites: 'legacy.w.rel.cites',
-  extends: 'legacy.w.rel.extends',
-  contradicts: 'legacy.w.rel.contradicts',
-  supports: 'legacy.w.rel.supports',
-  related: 'legacy.w.rel.related',
-  method: 'legacy.w.rel.method',
-  dataset: 'legacy.w.rel.dataset',
-};
-
-/** What the imported records are called, in the interface language. */
-function importWords(t: Translate): LegacyImportWords {
-  return {
-    importedProject: t('legacy.w.importedProject'),
-    notesTitle: t('legacy.w.notesTitle'),
-    relationsSection: t('legacy.w.relationsSection'),
-    relation: (a, kind, b) => t(RELATION_KEY[kind] ?? 'legacy.w.rel.related', { a, b }),
-    fullStop: t('legacy.w.fullStop'),
-    summaryType: t('legacy.w.type'),
-    summaryField: {
-      background: t('legacy.w.background'),
-      theory: t('legacy.w.theory'),
-      methodology: t('legacy.w.methodology'),
-      measures: t('legacy.w.measures'),
-      results: t('legacy.w.results'),
-      implications: t('legacy.w.implications'),
-      limitations: t('legacy.w.limitations'),
-    },
-    summaryNote: t('legacy.w.summaryNote'),
-    highlightNote: t('legacy.w.highlightNote'),
-    aiThreadTitle: t('legacy.w.aiThreadTitle'),
-  };
 }

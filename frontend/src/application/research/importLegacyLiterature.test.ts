@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryResearchRepository } from './researchRepository';
-import { ENGLISH_IMPORT_WORDS, importLegacyProject, legacyIds, listLegacyProjects, type LegacyLiteratureSource } from './importLegacyLiterature';
+import { ENGLISH_IMPORT_WORDS, importLegacyProject, legacyIds, moveLegacyAiSummaries, listLegacyProjects, type LegacyLiteratureSource } from './importLegacyLiterature';
 import { buildLedger } from './ledger';
 import { loadProvenanceReport } from './provenanceReport';
 import type { LiteratureCanvasEdge, LiteratureCanvasNode, LiteraturePaper, LiteratureProject } from '../../types';
@@ -143,26 +143,25 @@ describe('legacy literature mapping (ADR-004)', () => {
     expect(ledger.supportedCount).toBe(0);
 
     // Notes and relations → writing marked as imported
-    const statements = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
+    const all = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
+    const statements = all.filter((s) => s.sectionId !== legacyIds.aiSummariesSection('L1'));
     expect(statements.map((s) => s.body).sort()).toEqual(['Key paper for chapter 2.', 'naps-2010 extends Sleep-dependent learning: naps instead of nights'].sort());
     expect(statements.every((s) => s.origin?.kind === 'imported' && s.authorType === 'imported')).toBe(true);
     const sections = await repo.listOutputSections({ outputId: legacyIds.notesOutput('L1') });
-    expect(sections.map((s) => s.title).sort()).toEqual(['How the papers relate', 'Sleep-dependent learning']);
+    expect(sections.map((s) => s.title).sort()).toEqual(['AI summaries from the old literature hub (not checked)', 'How the papers relate', 'Sleep-dependent learning']);
 
-    // AI summaries → AI text in a private conversation, custom columns by name
-    const [thread] = await repo.listAiThreads({ projectId: 'lp_L1' });
-    expect(thread).toMatchObject({ title: 'AI summaries from the old literature hub', visibility: 'private' });
-    const [summary] = await repo.listAiMessages({ threadId: thread!.id });
-    expect(summary).toMatchObject({ role: 'assistant', provider: { id: 'legacy-hub' }, drafts: [] });
+    // AI summaries → a section of the notes, marked as the AI's words; custom columns by name; no conversation
+    expect(await repo.listAiThreads({ projectId: 'lp_L1' })).toEqual([]);
+    const [summary] = all.filter((s) => s.sectionId === legacyIds.aiSummariesSection('L1'));
+    expect(summary).toMatchObject({ authorType: 'imported', origin: { kind: 'ai', provider: 'legacy-hub' } });
     expect(summary!.body).toContain('Method: Lab study');
     expect(summary!.body).toContain('Sample: Young adults');
     expect(summary!.body).toContain('not checked');
     expect(summary!.body).not.toContain('Theory:');
 
-    // The provenance report counts them as imported, not as the author's own words
+    // The provenance report counts notes as imported and the summary as the AI's words, never as the author's own
     const report2 = await loadProvenanceReport(repo, legacyIds.notesOutput('L1'));
-    expect(report2.bySource).toMatchObject({ imported: 2, own: 0 });
-    expect(report2.aiStatement).toMatch(/^StudyKit did not see how this text was written\. 2 paragraphs were imported from elsewhere/);
+    expect(report2.bySource).toMatchObject({ imported: 2, 'ai-verbatim': 1, own: 0 });
   });
 
   it('writes names, headings and notes in the words it is given', async () => {
@@ -174,7 +173,7 @@ describe('legacy literature mapping (ADR-004)', () => {
       summaryField: { ...ENGLISH_IMPORT_WORDS.summaryField, methodology: '方法' },
       summaryNote: '未核对。',
       highlightNote: '旧高亮',
-      aiThreadTitle: '旧 AI 摘要',
+      aiSummariesSection: '旧 AI 摘要',
     };
     await importLegacyProject(repo, fullSource(), { legacyProjectId: 'L1', userId: 'u-1', now: T, words: zh });
     const sections = await repo.listOutputSections({ outputId: legacyIds.notesOutput('L1') });
@@ -182,11 +181,26 @@ describe('legacy literature mapping (ADR-004)', () => {
     const statements = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
     expect(statements.map((s) => s.body)).toContain('naps-2010 延伸了 Sleep-dependent learning: naps instead of nights');
     expect((await repo.listEvidence({ projectId: 'lp_L1' }))[0]!.note).toBe('旧高亮');
-    const [thread] = await repo.listAiThreads({ projectId: 'lp_L1' });
-    expect(thread!.title).toBe('旧 AI 摘要');
-    const [summary] = await repo.listAiMessages({ threadId: thread!.id });
+    expect(sections.map((s) => s.title)).toContain('旧 AI 摘要');
+    const summary = statements.find((s) => s.sectionId === legacyIds.aiSummariesSection('L1'));
     expect(summary!.body).toContain('方法: Lab study');
     expect(summary!.body).toContain('未核对。');
+  });
+
+  it('summaries brought in earlier (in a hidden conversation) move into the notes once; nothing is deleted', async () => {
+    const now = T;
+    const thread = { id: legacyIds.aiThread('L1'), projectId: 'lp_L1', title: 'AI summaries from the old literature hub', visibility: 'private' as const, createdBy: 'u-1', createdAt: now, updatedAt: now, archivedAt: null };
+    const message = { id: legacyIds.aiSummary('L1', 'P1'), threadId: thread.id, projectId: 'lp_L1', role: 'assistant' as const, authorId: 'u-1', body: 'Sleep-dependent learning\n\nMethod: Lab study', context: [], drafts: [], provider: { id: 'legacy-hub', model: 'old literature hub' }, status: 'complete' as const, createdAt: now };
+    await repo.transact(async (tx) => {
+      tx.putAiThread(thread);
+      tx.appendAiMessage(message);
+    });
+    expect(await moveLegacyAiSummaries(repo, 'lp_L1', ENGLISH_IMPORT_WORDS, now)).toBe(1);
+    const [moved] = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
+    expect(moved).toMatchObject({ id: message.id, body: message.body, authorType: 'imported', origin: { kind: 'ai' }, sectionId: legacyIds.aiSummariesSection('L1') });
+    expect((await repo.getAiThread(thread.id))?.archivedAt).toBe(now);
+    expect(await repo.listAiMessages({ threadId: thread.id })).toHaveLength(1);
+    expect(await moveLegacyAiSummaries(repo, 'lp_L1', ENGLISH_IMPORT_WORDS, now)).toBe(0);
   });
 
   it('can run again: adds only what is new and never overwrites what the user changed', async () => {
@@ -213,7 +227,9 @@ describe('legacy literature mapping (ADR-004)', () => {
     const local: LegacyLiteratureSource = { listProjects: fullSource().listProjects, listPapers: fullSource().listPapers };
     const report = await importLegacyProject(repo, local, { legacyProjectId: 'L1', userId: 'u-1', now: T });
     expect(report).toMatchObject({ works: { added: 2 }, excerpts: 0, notes: 0, aiSummaries: 1, unavailable: ['notes', 'highlights', 'relations', 'summary columns', 'canvases'] });
-    expect(await repo.getOutput(legacyIds.notesOutput('L1'))).toBeNull();
+    // Only the AI summaries came through: the notes hold just that section.
+    const left = await repo.listOutputStatements({ outputId: legacyIds.notesOutput('L1') });
+    expect(new Set(left.map((s) => s.sectionId))).toEqual(new Set([legacyIds.aiSummariesSection('L1')]));
   });
 
   describe('old canvases (P7b)', () => {
