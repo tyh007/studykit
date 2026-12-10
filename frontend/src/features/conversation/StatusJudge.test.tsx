@@ -16,6 +16,7 @@ import type { BoardRepository } from '../../repositories/board';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import type { ProviderRouter } from '../ai/kernel/providerRouter';
 import { DiscussionStatus } from './DiscussionStatus';
+import { ConversationSettings } from './ConversationSettings';
 import { discussionStatus } from './status';
 import { useStatusJudgement } from './useStatusJudgement';
 
@@ -89,9 +90,13 @@ describe('switching the AI judgement on', () => {
     const { router, chat } = routerAnswering('{}');
     const state = await repository.load(P);
     const common = { deps: as('u-a'), container: P, state, names: {}, projectQuestion: '', onShowMessage: vi.fn(), onShowCard: vi.fn(), group: true };
-    const view = render(<DiscussionStatus {...common} router={router} aiAvailable={false} />);
+    // The switch is in the conversation's settings; the status does the judging.
+    render(<DiscussionStatus {...common} router={router} aiAvailable />);
+    const settings = (canJudge: boolean) => <ConversationSettings deps={as('u-a')} container={P} group driftReminder={false} canJudge={canJudge} />;
+    const view = render(settings(false));
+    fireEvent.click(screen.getByTestId('conversation-settings'));
     expect(screen.queryByTestId('status-ai-judge')).toBeNull();
-    view.rerender(<DiscussionStatus {...common} router={router} aiAvailable />);
+    view.rerender(settings(true));
     expect((screen.getByTestId('status-ai-judge') as HTMLInputElement).checked).toBe(false);
     await new Promise((r) => setTimeout(r, 20));
     expect(chat).not.toHaveBeenCalled();

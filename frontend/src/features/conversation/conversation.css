@@ -1008,3 +1008,46 @@ button.conversation-chip:hover {
   align-items: center;
   gap: 4px;
 }
+
+/* The conversation's settings (drift reminder, AI judging), behind the button at its top. */
+.conversation-settings {
+  position: relative;
+}
+
+.conversation-settings > .conversation__icon[aria-expanded='true'] {
+  background: var(--color-surface-hover, color-mix(in srgb, var(--color-text) 8%, transparent));
+  color: var(--color-text);
+}
+
+.conversation-settings__panel {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 10px;
+  width: min(300px, 80vw);
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--surface-elevated, var(--color-surface));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);
+  font-size: 13px;
+}
+
+.conversation-settings__item label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.conversation-settings__item input {
+  margin-top: 2px;
+}
+
+.conversation-settings__hint {
+  margin: 4px 0 0 22px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

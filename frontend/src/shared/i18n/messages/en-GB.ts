@@ -277,6 +277,7 @@ export const enGB = {
   'board.palette.excerpts': 'Excerpts',
   'board.palette.points': 'Points',
   'board.palette.commands': 'Commands',
+  'board.palette.places': 'Go to',
   'board.palette.groups': 'Groups',
   'board.palette.noMatch': 'Nothing matches “{query}”.',
   'board.palette.count': { one: '{count} result', other: '{count} results' },
@@ -354,6 +355,7 @@ export const enGB = {
   'project.view.report': 'Source report: {title}',
   'project.view.argument': 'Argument',
   'project.view.task': 'Task',
+  'project.places': 'More pages',
   'project.place.details': 'Project details and members',
   'project.place.library': 'Sources',
   'project.place.search': 'Find papers',
@@ -1956,6 +1958,7 @@ export const enGB = {
   // The conversation beside the board (plan §4)
   'conversation.title': 'Conversation',
   'conversation.titleSolo': 'Me and AI',
+  'conversation.settings': 'Conversation settings',
   'conversation.close': 'Close the conversation',
   'conversation.people': 'Here now: {names}',
   'conversation.person.idle': '{name} (away)',

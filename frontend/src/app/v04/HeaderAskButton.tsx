@@ -35,6 +35,7 @@ import React from 'react';
 import { openCapsule, type OpenCapsuleInput } from '../../features/ai/ui/openCapsule';
 import { isFeatureEnabled } from '../feature-flags';
 import { useLocation } from './locationStore';
+import { isCourseBoardLocation, isWorkbenchLocation } from './workbenchRoutes';
 import { getSharedProviderRouter } from './aiKernelWiring';
 import type { ContainerRef } from '../../domain/workspace';
 import { SparkIcon } from '../../components/ui/Icons';
@@ -78,6 +79,7 @@ export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement
   const container = props.container ?? location.container ?? null;
   const label = props.label ?? t('ask.label');
   const id = props.id ?? 'v04-header-ask';
+  const onBoard = isWorkbenchLocation(location) || isCourseBoardLocation(location);
 
   const handleClick = (): void => {
     const input: OpenCapsuleInput = {
@@ -118,7 +120,8 @@ export function HeaderAskButton(props: HeaderAskButtonProps): React.ReactElement
     >
       <SparkIcon size="sm" className="v04-header-ask-spark" />
       <span>{label}</span>
-      <kbd className="v04-header-ask-shortcut" aria-hidden="true">{SHORTCUT_GLYPHS}</kbd>
+      {/* On a board, ⌘K finds things and lists commands (Ask AI among them), so it is not shown here. */}
+      {!onBoard && <kbd className="v04-header-ask-shortcut" aria-hidden="true">{SHORTCUT_GLYPHS}</kbd>}
     </button>
   );
 }

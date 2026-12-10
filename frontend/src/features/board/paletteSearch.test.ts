@@ -47,4 +47,13 @@ describe('palette search', () => {
     const out = searchPalette([...many, E('k', 'commands', 'Sleep settings')], 'sleep', 5);
     expect(ids(out)).toEqual(['s0', 's1', 's2', 's3', 's4', 'k']);
   });
+
+  it('with nothing typed, every page to go to is listed, after the commands, however many commands there are', () => {
+    const commands = Array.from({ length: 12 }, (_, i) => E(`c${i}`, 'commands', `Command ${i}`));
+    const places = Array.from({ length: 9 }, (_, i) => E(`p${i}`, 'places', `Page ${i}`));
+    const out = searchPalette([...places, ...commands], '');
+    expect(ids(out).filter((id) => id.startsWith('c'))).toHaveLength(8);
+    expect(ids(out).filter((id) => id.startsWith('p'))).toHaveLength(9);
+    expect(ids(out).indexOf('p0')).toBeGreaterThan(ids(out).indexOf('c7'));
+  });
 });

@@ -71,6 +71,7 @@ import {
   type MessageDragData,
 } from '../board/boardBridge';
 import { DiscussionStatus } from './DiscussionStatus';
+import { ConversationSettings } from './ConversationSettings';
 import type { Clash, OpenDisagreement } from './status';
 import { SkillMenu, skillName, TIDY_CHOICE, type SkillMenuChoice } from './SkillMenu';
 import { markRead, useNotices } from './unread';
@@ -627,6 +628,15 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
               </li>
             ))}
           </ul>
+        )}
+        {state && (
+          <ConversationSettings
+            deps={deps}
+            container={container}
+            group={!solo}
+            driftReminder={state.conversation?.driftReminder === true}
+            canJudge={props.ai === 'available' && Boolean(props.router)}
+          />
         )}
         {props.onClose && (
           <button type="button" className="conversation__icon" onClick={props.onClose} aria-label={t('conversation.close')} data-testid="conversation-close">

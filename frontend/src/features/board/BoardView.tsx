@@ -1854,7 +1854,7 @@ function BoardSurface({
     if (addSources) items.push(command('add-sources', 'upload', t('board.drawer.add'), addSources));
     if (actions.ask) items.push(command('ask', 'spark', t('board.palette.ask'), actions.ask));
     // W6: what used to be the workbench's explorer opens from here, over the board.
-    for (const place of actions.places ?? []) items.push(command(`place:${place.id}`, place.icon, place.label, place.run));
+    for (const place of actions.places ?? []) items.push({ ...command(`place:${place.id}`, place.icon, place.label, place.run), group: 'places' });
     if (actions.exportProject) {
       const save = actions.exportProject;
       items.push(command('export', 'export', t('board.palette.export'), () => void save().catch(() => setNotice({ text: t('board.palette.exportFailed') }))));
@@ -1869,7 +1869,7 @@ function BoardSurface({
     // Going to a card, placing one or a view command happens on the surface: leave the outline first.
     const stays = new Set(['lens-board', 'lens-outline', 'lens-gaps', 'drawer', 'add-sources', 'ask', 'export', ...(actions.places ?? []).map((p) => `place:${p.id}`)]);
     return items.map((item) =>
-      stays.has(item.id) && item.group === 'commands'
+      stays.has(item.id) && (item.group === 'commands' || item.group === 'places')
         ? item
         : {
             ...item,

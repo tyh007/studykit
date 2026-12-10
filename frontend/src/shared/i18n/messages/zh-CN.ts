@@ -252,6 +252,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'board.palette.excerpts': '摘录',
   'board.palette.points': '观点',
   'board.palette.commands': '命令',
+  'board.palette.places': '前往',
   'board.palette.groups': '分组',
   'board.palette.noMatch': '没有找到“{query}”。',
   'board.palette.count': { other: '{count} 个结果' },
@@ -329,6 +330,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   'project.view.report': '来源报告：{title}',
   'project.view.argument': '论证',
   'project.view.task': '任务',
+  'project.places': '更多页面',
   'project.place.details': '项目详情和成员',
   'project.place.library': '资料',
   'project.place.search': '找论文',
@@ -1931,6 +1933,7 @@ export const zhCN: Partial<Record<MessageKey, MessageValue>> = {
   // 白板旁的对话（方案 §4）
   'conversation.title': '对话',
   'conversation.titleSolo': '我和 AI',
+  'conversation.settings': '对话设置',
   'conversation.close': '收起对话',
   'conversation.people': '在这里：{names}',
   'conversation.person.idle': '{name}（暂时离开）',

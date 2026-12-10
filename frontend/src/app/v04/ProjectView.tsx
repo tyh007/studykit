@@ -44,6 +44,7 @@ import { openDisagreement } from '../../application/research/brainstorm';
 import { boardTarget } from '../../features/board/boardBridge';
 import type { BoardPlace } from '../../features/board/content';
 import { Icon } from '../../components/ui/Icons';
+import { PlacesMenu } from './PlacesMenu';
 import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
 import { useT, WordingProvider } from '../../shared/i18n';
 import { BoardEditor } from './BoardEditor';
@@ -341,6 +342,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
             <h1 className="project-view__name" data-testid="project-name">
               {index.name || t('project.newProject')}
             </h1>
+            {!view && <PlacesMenu places={places} />}
             {view && (
               <p className="project-view__open" data-testid="project-open-title">
                 {title}

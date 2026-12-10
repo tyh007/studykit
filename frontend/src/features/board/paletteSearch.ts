@@ -9,14 +9,19 @@
  * then the rest; ties keep their given order.
  */
 
-export type PaletteGroup = 'cards' | 'groups' | 'sources' | 'excerpts' | 'points' | 'writing' | 'commands';
+export type PaletteGroup = 'cards' | 'groups' | 'sources' | 'excerpts' | 'points' | 'writing' | 'commands' | 'places';
 
-/** Group order in the results. With no query, commands come first, then the board's groups to jump to. */
-export const RESULT_ORDER: readonly PaletteGroup[] = ['cards', 'groups', 'sources', 'excerpts', 'points', 'writing', 'commands'];
-export const EMPTY_QUERY_ORDER: readonly PaletteGroup[] = ['commands', 'groups', 'cards'];
+/**
+ * Group order in the results. With no query, commands come first, then
+ * the project's other pages ("Go to"), then the board's groups to jump to.
+ */
+export const RESULT_ORDER: readonly PaletteGroup[] = ['cards', 'groups', 'sources', 'excerpts', 'points', 'writing', 'commands', 'places'];
+export const EMPTY_QUERY_ORDER: readonly PaletteGroup[] = ['commands', 'places', 'groups', 'cards'];
 
 /** At most this many per group, so one long group never hides the others. */
 export const PER_GROUP_LIMIT = 8;
+/** The project's pages are always listed in full: this is where people find them. */
+const UNCAPPED: ReadonlySet<PaletteGroup> = new Set(['places']);
 
 export interface PaletteEntry {
   readonly id: string;
@@ -70,7 +75,7 @@ export function searchPalette<T extends PaletteEntry>(entries: readonly T[], que
     const list = byGroup.get(group);
     if (!list) continue;
     list.sort((a, b) => a.rank - b.rank || a.at - b.at);
-    for (const { entry } of list.slice(0, limit)) out.push(entry);
+    for (const { entry } of list.slice(0, UNCAPPED.has(group) ? Infinity : limit)) out.push(entry);
   }
   return out;
 }

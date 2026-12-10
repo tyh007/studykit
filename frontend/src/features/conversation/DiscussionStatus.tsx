@@ -14,7 +14,6 @@ import {
   dismissDraft,
   parkTopic,
   placeDraft,
-  setDriftReminder,
   setFocus,
   type ConversationDeps,
 } from '../../application/conversation/conversationUseCases';
@@ -24,7 +23,7 @@ import type { EntityContainer } from '../../domain/entityMeta';
 import type { BoardState } from '../../repositories/board';
 import { useT, errorDetail } from '../../shared/i18n';
 import type { ProviderRouter } from '../ai/kernel/providerRouter';
-import { readJudgeSwitch, useStatusJudgement, writeJudgeSwitch } from './useStatusJudgement';
+import { useJudgeSwitch, useStatusJudgement } from './useStatusJudgement';
 import { discussionStatus, type Clash, type OpenDisagreement, type SeemsSettled, type StatusRow, type TodoRow } from './status';
 
 export interface DiscussionStatusProps {
@@ -54,7 +53,7 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
   const t = useT();
   const { deps, container } = props;
   const canJudge = Boolean(props.aiAvailable && props.router);
-  const [judgeOn, setJudgeOn] = React.useState(readJudgeSwitch);
+  const [judgeOn] = useJudgeSwitch();
   const { judgement, failed: judgeFailed } = useStatusJudgement({
     on: canJudge && judgeOn,
     router: props.router ?? null,
@@ -339,37 +338,8 @@ export function DiscussionStatus(props: DiscussionStatusProps): React.ReactEleme
               </li>
             ))}
           </StatusGroup>
-          {props.group && (
-            <div className="status__judge">
-              <label className="status__judge-switch">
-                <input
-                  type="checkbox"
-                  checked={props.state.conversation?.driftReminder === true}
-                  onChange={(e) => run(() => setDriftReminder(deps, container, e.target.checked))}
-                  data-testid="status-drift-switch"
-                />
-                {t('status.drift.switch')}
-              </label>
-              <p className="status__hint">{t('status.drift.note')}</p>
-            </div>
-          )}
-          {canJudge && (
-            <div className="status__judge">
-              <label className="status__judge-switch">
-                <input
-                  type="checkbox"
-                  checked={judgeOn}
-                  onChange={(e) => {
-                    writeJudgeSwitch(e.target.checked);
-                    setJudgeOn(e.target.checked);
-                  }}
-                  data-testid="status-ai-judge"
-                />
-                {t('status.aiJudge')}
-              </label>
-              <p className="status__hint">{t(judgeFailed ? 'status.aiJudge.failed' : 'status.aiJudge.note')}</p>
-            </div>
-          )}
+          {/* The switches themselves are in the conversation's settings (the button at its top). */}
+          {canJudge && judgeOn && judgeFailed && <p className="status__hint">{t('status.aiJudge.failed')}</p>}
           {problem && (
             <p className="conversation__problem" role="alert">
               {problem}

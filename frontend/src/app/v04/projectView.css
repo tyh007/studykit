@@ -169,3 +169,71 @@
 .project-view__end {
   gap: 8px;
 }
+
+/* The "⋯" beside the name: the project's other pages (same as ⌘K "Go to"). */
+.project-view__places {
+  position: relative;
+  flex: none;
+}
+
+.project-view__places-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--radius-sm, 0.45rem);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.project-view__places-button:hover,
+.project-view__places-button:focus-visible,
+.project-view__places-button[aria-expanded='true'] {
+  background: var(--color-surface-hover, color-mix(in srgb, var(--color-text) 8%, transparent));
+  color: var(--color-text);
+}
+
+.project-view__places-menu {
+  position: absolute;
+  z-index: 40;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-start: 0;
+  display: grid;
+  min-width: 14rem;
+  padding: 0.35rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 0.75rem);
+  background: var(--color-surface, var(--color-bg));
+  box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 18%));
+}
+
+.project-view__places-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm, 0.45rem);
+  padding: 0.5rem 0.6rem;
+  background: transparent;
+  color: var(--color-text-primary, var(--color-text));
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.project-view__places-menu button:hover,
+.project-view__places-menu button:focus-visible {
+  background: var(--color-surface-hover, color-mix(in srgb, var(--color-text) 8%, transparent));
+}
+
+/* The conversation floats over the board's right side: keep the board's
+   toolbar in the part still showing, so search, the drawer and zoom stay
+   reachable. */
+.project-view--float .board__toolbar {
+  right: calc(min(92vw, var(--project-conversation-width, 340px)) + 16px);
+  max-width: calc(100% - min(92vw, var(--project-conversation-width, 340px)) - 32px);
+}

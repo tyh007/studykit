@@ -151,6 +151,7 @@ describe('the conversation in a group', () => {
     await say(repository, 'u-li', 'Booking a table for seven people');
     render(<Harness deps={as(repository, 'u-me')} />);
     // Off until someone in the group turns it on.
+    fireEvent.click(await screen.findByTestId('conversation-settings'));
     fireEvent.click(await screen.findByTestId('status-drift-switch'));
     const reminder = await screen.findByTestId('status-off-topic');
     expect(reminder).toHaveTextContent('Sleep and memory consolidation');

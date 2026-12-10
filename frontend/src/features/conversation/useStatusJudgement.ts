@@ -23,12 +23,28 @@ export function readJudgeSwitch(): boolean {
   }
 }
 
+const switchListeners = new Set<() => void>();
+
 export function writeJudgeSwitch(on: boolean): void {
   try {
     localStorage.setItem(SWITCH_KEY, on ? '1' : '0');
   } catch {
     // Not remembered: off again next time.
   }
+  for (const listener of switchListeners) listener();
+}
+
+/** The switch, shared by the status (which runs the judging) and the conversation's settings (where it is turned on). */
+export function useJudgeSwitch(): readonly [boolean, (on: boolean) => void] {
+  const [on, setOn] = React.useState(readJudgeSwitch);
+  React.useEffect(() => {
+    const listener = () => setOn(readJudgeSwitch());
+    switchListeners.add(listener);
+    return () => {
+      switchListeners.delete(listener);
+    };
+  }, []);
+  return [on, writeJudgeSwitch] as const;
 }
 
 /** The last judgement kept on this device for a conversation, if any. */

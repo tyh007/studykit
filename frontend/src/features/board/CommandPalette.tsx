@@ -28,7 +28,7 @@ export interface CommandPaletteProps {
 // A key name, not a word: the same in every language.
 const ESC_KEY = 'Esc';
 
-const GROUP_LABEL: Record<PaletteGroup, 'board.palette.cards' | 'board.palette.groups' | 'board.palette.sources' | 'board.palette.excerpts' | 'board.palette.points' | 'board.palette.writing' | 'board.palette.commands'> = {
+const GROUP_LABEL: Record<PaletteGroup, 'board.palette.cards' | 'board.palette.groups' | 'board.palette.sources' | 'board.palette.excerpts' | 'board.palette.points' | 'board.palette.writing' | 'board.palette.commands' | 'board.palette.places'> = {
   cards: 'board.palette.cards',
   groups: 'board.palette.groups',
   sources: 'board.palette.sources',
@@ -36,6 +36,7 @@ const GROUP_LABEL: Record<PaletteGroup, 'board.palette.cards' | 'board.palette.g
   points: 'board.palette.points',
   writing: 'board.palette.writing',
   commands: 'board.palette.commands',
+  places: 'board.palette.places',
 };
 
 export function CommandPalette({ items, onClose }: CommandPaletteProps): React.ReactElement {
