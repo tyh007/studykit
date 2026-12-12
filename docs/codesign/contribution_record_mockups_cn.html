@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>共创 B：贡献记录纸面原型（甲 / 乙 / 丙）</title>
+<!--
+  共创 B 用的纸面原型，见 docs/user_research_codesign_plan_cn.md 第 6.2 节。
+  三版用同一个假小组的数据，数字前后一致。打印：A4 纵向，每版一页。
+  重新导出 PDF：node docs/codesign/export-pdf.mjs
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #2b2326; font-size: 10.5pt; line-height: 1.5; background: #e9e4e1;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page {
+    width: 210mm; height: 297mm; padding: 13mm 14mm 12mm; margin: 10mm auto; background: #fff;
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+  @media print { body { background: #fff; } .page { margin: 0; page-break-after: always; } }
+
+  .draft { position: absolute; top: 6mm; right: 14mm; font-size: 8pt; color: #9a8e92; }
+  .version { align-self: flex-start; display: inline-block; font-size: 9pt; color: #fff; background: #8c4f62; border-radius: 3px; padding: 1px 8px; margin-bottom: 4px; }
+  h1 { font-size: 17pt; margin: 0 0 2px; font-weight: 600; }
+  .meta { color: #6b5f63; font-size: 9.5pt; margin-bottom: 8px; }
+  .meta b { color: #2b2326; font-weight: 600; }
+  .toolbar { position: absolute; top: 20mm; right: 14mm; display: flex; gap: 6px; }
+  .toolbar span { border: 1px solid #cdbfc4; border-radius: 4px; padding: 1px 8px; font-size: 8.5pt; color: #5b4f53; }
+  h2 { font-size: 11.5pt; margin: 10px 0 5px; font-weight: 600; }
+  .note { font-size: 8.5pt; color: #7a6e72; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  th, td { border-bottom: 1px solid #e6dde0; padding: 5px 6px; text-align: right; }
+  th { font-weight: 600; color: #5b4f53; font-size: 8.5pt; background: #f7f2f3; vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; }
+  td.name { font-weight: 600; white-space: nowrap; }
+  .who { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+
+  /* stacked bars */
+  .legend { display: flex; align-items: center; gap: 6px 14px; font-size: 8.5pt; color: #5b4f53; margin: 2px 0 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .seg-self { background: #8c4f62; }
+  .seg-edited { background: #d79fae; }
+  .seg-raw { background: repeating-linear-gradient(135deg, #e9e1e3 0 3px, #cfc3c7 3px 5px); }
+  .bars { display: grid; grid-template-columns: 22mm 1fr 30mm; gap: 6px 8px; align-items: center; font-size: 9.5pt; }
+  .bar { display: flex; height: 14px; border-radius: 2px; overflow: hidden; background: #f4f0f1; }
+  .bar > div { height: 100%; }
+  .bars .num { color: #5b4f53; font-size: 8.5pt; white-space: nowrap; }
+
+  /* timeline */
+  .lanes { display: grid; grid-template-columns: 17mm repeat(4, 1fr); border-top: 1px solid #e6dde0; font-size: 8.6pt; line-height: 1.42; }
+  .lanes > div { border-bottom: 1px solid #e6dde0; padding: 5px 5px 6px; }
+  .lanes .head { font-weight: 600; font-size: 9.5pt; background: #f7f2f3; }
+  .lanes .wk { font-weight: 600; color: #5b4f53; }
+  .lanes .wk small { display: block; font-weight: 400; color: #8a7e82; font-size: 7.8pt; }
+  .lanes .col { border-left: 1px solid #f0e9eb; }
+  .ev { display: flex; gap: 4px; margin-bottom: 2px; }
+  .ev .k { flex: none; font-size: 7.2pt; line-height: 1; padding: 2px 3px; border-radius: 2px; margin-top: 2px; color: #fff; height: fit-content; }
+  .k-src { background: #5f7f8f; } .k-ex { background: #7d8f5f; } .k-dis { background: #b0703a; }
+  .k-dec { background: #6a5a8c; } .k-wr { background: #8c4f62; } .k-ai { background: #9a8e92; } .k-card { background: #a78a54; }
+  .empty { color: #b3a8ab; }
+  .lanes .sum { background: #fbf8f9; color: #5b4f53; }
+
+  /* paragraphs */
+  .para { display: grid; grid-template-columns: 1fr 50mm; gap: 2px 10px; border-bottom: 1px solid #e6dde0; padding: 5px 0 6px; }
+  .para .title { font-weight: 600; font-size: 9.8pt; }
+  .para .title small { font-weight: 400; color: #7a6e72; margin-left: 6px; font-size: 8.5pt; }
+  .para .text { color: #5b4f53; font-size: 8.8pt; grid-column: 1; }
+  .para .side { grid-row: 1 / span 3; grid-column: 2; font-size: 8.5pt; color: #5b4f53; }
+  .para .side .bar { height: 10px; margin: 3px 0 3px; }
+  .para .who-line { font-size: 8.5pt; grid-column: 1; }
+  .warn { color: #a3542f; }
+
+  .lookout { margin-top: auto; border-top: 1px solid #e6dde0; padding-top: 5px; font-size: 8.5pt; color: #6b5f63; }
+  .lookout b { color: #2b2326; font-weight: 600; }
+  .scribble { min-height: 32mm; border: 1px dashed #cdbfc4; border-radius: 4px; padding: 5px 8px; margin-top: 6px; font-size: 8.5pt; color: #9a8e92; }
+</style>
+</head>
+<body>
+
+<!-- ============ 版本甲：一页总览 ============ -->
+<section class="page">
+  <div class="draft">共创讨论用 · 假数据</div>
+  <div class="toolbar"><span>导出 PDF</span><span>导出表格</span></div>
+  <div class="version">版本甲 · 一页总览</div>
+  <h1>小组贡献记录</h1>
+  <div class="meta"><b>环境社会学（本科三年级）· 第 3 组</b> · 课题：城市绿地的可达性与居民心理健康 · 2026-11-03 至 11-28 · 4 人</div>
+
+  <h2>每人做了什么</h2>
+  <table>
+    <thead>
+      <tr><th>成员</th><th>白板卡片</th><th>加入的文献</th><th>摘录</th><th>提出的分歧</th><th>记下的决定</th><th>组内消息</th><th>活跃天数</th><th>写进报告的字数</th><th>其中 AI 起草</th></tr>
+    </thead>
+    <tbody id="totals"></tbody>
+  </table>
+
+  <h2>报告里的字是怎么来的</h2>
+  <div class="legend">
+    <span><i class="seg-self"></i>自己写的</span>
+    <span><i class="seg-edited"></i>AI 起草，本人改过</span>
+    <span><i class="seg-raw"></i>AI 起草，基本没改（改动不到一成）</span>
+  </div>
+  <div class="bars" id="wordbars"></div>
+  <p class="note">报告共 5250 字。“AI 起草”指这段文字最初由 AI 写出、再放进报告；之后谁改了多少按字数算。</p>
+
+  <h2>引用能不能回到原文</h2>
+  <div class="bars" id="citebars"></div>
+  <p class="note">每处引用都核对过：能在组里加入的文献中找到原句的算“能回到原文”。</p>
+
+  <div class="lookout">
+    <b>老师看不到：</b>每个人的私人卡片、和 AI 的私聊、AI 记住的关于个人的事。<b>学生能看到这一页的全部内容。</b>
+    <div class="scribble">划掉你用不上的，在这里写上缺的：</div>
+  </div>
+</section>
+
+<!-- ============ 版本乙：时间线 ============ -->
+<section class="page">
+  <div class="draft">共创讨论用 · 假数据</div>
+  <div class="toolbar"><span>导出 PDF</span></div>
+  <div class="version">版本乙 · 时间线</div>
+  <h1>小组贡献记录：按周看</h1>
+  <div class="meta"><b>环境社会学（本科三年级）· 第 3 组</b> · 课题：城市绿地的可达性与居民心理健康 · 2026-11-03 至 11-28</div>
+  <div class="legend" style="margin-bottom:6px">
+    <span class="k k-src" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">文献</span>
+    <span class="k k-ex" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">摘录</span>
+    <span class="k k-card" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">卡片</span>
+    <span class="k k-dis" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">分歧</span>
+    <span class="k k-dec" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">决定</span>
+    <span class="k k-wr" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">写作</span>
+    <span style="display:inline-flex;align-items:center;gap:4px"><span class="k k-ai" style="font-size:7.2pt;color:#fff;padding:2px 3px;border-radius:2px;line-height:1">AI</span>AI 的回答放上白板 / AI 起草的文字放进报告</span>
+  </div>
+
+  <div class="lanes">
+    <div class="head"></div>
+    <div class="head col"><span class="who" style="background:#8c4f62"></span>林晓（组长）</div>
+    <div class="head col"><span class="who" style="background:#5f7f8f"></span>陈思</div>
+    <div class="head col"><span class="who" style="background:#b0703a"></span>王浩</div>
+    <div class="head col"><span class="who" style="background:#7d8f5f"></span>赵一</div>
+
+    <div class="wk">第 1 周<small>11-03 至 11-09</small></div>
+    <div class="col">
+      <div class="ev"><span class="k k-wr">写作</span><span>建项目，写下研究问题</span></div>
+      <div class="ev"><span class="k k-src">文献</span><span>加入 2 篇</span></div>
+      <div class="ev"><span class="k k-dec">决定</span><span>分工：谁写哪一部分</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-src">文献</span><span>加入 4 篇</span></div>
+      <div class="ev"><span class="k k-ex">摘录</span><span>11 条</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-card">卡片</span><span>11-05 加入项目</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-src">文献</span><span>加入 1 篇</span></div>
+      <div class="ev"><span class="k k-ai">AI</span><span>5 张 AI 回答放上白板</span></div>
+    </div>
+
+    <div class="wk">第 2 周<small>11-10 至 11-16</small></div>
+    <div class="col">
+      <div class="ev"><span class="k k-ex">摘录</span><span>6 条</span></div>
+      <div class="ev"><span class="k k-dis">分歧</span><span>“看绿地面积，还是看走过去要多久？”</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-src">文献</span><span>加入 3 篇</span></div>
+      <div class="ev"><span class="k k-ex">摘录</span><span>14 条</span></div>
+      <div class="ev"><span class="k k-dis">分歧</span><span>回应林晓，挂上 2 篇证据</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-src">文献</span><span>加入 1 篇</span></div>
+      <div class="ev"><span class="k k-ex">摘录</span><span>2 条</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-card">卡片</span><span>9 张（其中 6 张来自 AI 回答）</span></div>
+    </div>
+
+    <div class="wk">第 3 周<small>11-17 至 11-23</small></div>
+    <div class="col">
+      <div class="ev"><span class="k k-dec">决定</span><span>“以可达性为主”，附 3 条理由</span></div>
+      <div class="ev"><span class="k k-wr">写作</span><span>引言 700 字</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-wr">写作</span><span>文献综述两段 1420 字</span></div>
+      <div class="ev"><span class="k k-dis">分歧</span><span>“样本只看老人够不够？”</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-card">卡片</span><span>3 张</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-ai">AI</span><span>AI 起草“发现”和“讨论（上）”，放进报告</span></div>
+    </div>
+
+    <div class="wk">第 4 周<small>11-24 至 11-28</small></div>
+    <div class="col">
+      <div class="ev"><span class="k k-wr">写作</span><span>讨论（下）、结论</span></div>
+      <div class="ev"><span class="k k-wr">写作</span><span>改了“讨论（上）”4 处</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-wr">写作</span><span>改了“方法”3 处</span></div>
+      <div class="ev"><span class="k k-wr">写作</span><span>核对全文引用 12 处</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-ai">AI</span><span>“方法”一段由 AI 起草，11-27 晚放进报告</span></div>
+    </div>
+    <div class="col">
+      <div class="ev"><span class="k k-wr">写作</span><span>改了“发现”2 处</span></div>
+    </div>
+
+    <div class="wk sum">合计</div>
+    <div class="col sum">活跃 16 天 · 消息 86 条</div>
+    <div class="col sum">活跃 18 天 · 消息 64 条</div>
+    <div class="col sum">活跃 4 天 · 消息 9 条</div>
+    <div class="col sum">活跃 9 天 · 消息 37 条</div>
+  </div>
+  <p class="note">每一项都能点开看原样（哪张卡、哪条消息、哪段文字、哪一天几点）。这里只列每周的关键动作，同类的合并成一条。</p>
+
+  <div class="lookout">
+    <b>老师看不到：</b>每个人的私人卡片、和 AI 的私聊、AI 记住的关于个人的事。<b>学生能看到这一页的全部内容。</b>
+    <div class="scribble">划掉你用不上的，在这里写上缺的：</div>
+  </div>
+</section>
+
+<!-- ============ 版本丙：逐段 ============ -->
+<section class="page">
+  <div class="draft">共创讨论用 · 假数据</div>
+  <div class="toolbar"><span>导出 PDF</span></div>
+  <div class="version">版本丙 · 逐段</div>
+  <h1>小组贡献记录：最终报告逐段看</h1>
+  <div class="meta"><b>环境社会学（本科三年级）· 第 3 组</b> · 报告《城市绿地的可达性与居民心理健康》· 共 5250 字 · 11-28 提交</div>
+  <div class="legend">
+    <span><i class="seg-self"></i>自己写的</span>
+    <span><i class="seg-edited"></i>AI 起草，本人改过</span>
+    <span><i class="seg-raw"></i>AI 起草，基本没改</span>
+  </div>
+  <div id="paras"></div>
+  <p class="note">点任何一段，可以看它的全部改动历史；点引用，回到文献原文那一页。</p>
+
+  <div class="lookout">
+    <b>老师看不到：</b>每个人的私人卡片、和 AI 的私聊、AI 记住的关于个人的事。<b>学生能看到这一页的全部内容。</b>
+    <div class="scribble">划掉你用不上的，在这里写上缺的：</div>
+  </div>
+</section>
+
+<script>
+  // 同一个假小组，三版的数字一致。
+  const people = [
+    { name: '林晓', note: '组长', color: '#8c4f62', cards: 34, sources: 2, excerpts: 6, disputes: 1, decisions: 2, messages: 86, days: 16 },
+    { name: '陈思', color: '#5f7f8f', cards: 41, sources: 7, excerpts: 25, disputes: 1, decisions: 0, messages: 64, days: 18 },
+    { name: '王浩', color: '#b0703a', cards: 6, sources: 1, excerpts: 2, disputes: 0, decisions: 0, messages: 9, days: 4 },
+    { name: '赵一', color: '#7d8f5f', cards: 22, sources: 1, excerpts: 0, disputes: 0, decisions: 0, messages: 37, days: 9 },
+  ];
+  // 报告各段：self 自己写，edited AI 起草后改过，raw AI 起草基本没改；cite 引用（能回到原文 / 找不到）
+  const paras = [
+    { title: '引言', by: '林晓', editors: '陈思改过 1 处', self: 600, edited: 100, raw: 0, cite: [3, 0], text: '近十年城市更新把“增绿”列为重点，但新增绿地多在城市边缘，居民步行可达的部分并没有同步增加……' },
+    { title: '文献综述（一）', by: '陈思', editors: '林晓改过 2 处', self: 640, edited: 100, raw: 0, cite: [9, 0], text: '已有研究大多用街区绿地面积衡量“绿”，并发现它和抑郁量表得分的关系并不稳定（Liu 等，2019；王，2021）……' },
+    { title: '文献综述（二）', by: '陈思', editors: '没有别人改过', self: 500, edited: 150, raw: 30, cite: [7, 0], text: '与面积相比，十分钟步行可达的绿地数量和心理健康的关系更一致，这一点在老年人样本中尤其明显……' },
+    { title: '方法', by: '王浩', editors: '陈思改过 3 处', self: 110, edited: 40, raw: 230, cite: [2, 0], text: '本研究采用问卷调查与空间分析相结合的方法，以某市 12 个社区为样本，使用 GHQ-12 量表测量……' },
+    { title: '发现', by: '赵一', editors: '本人后来改过 2 处', self: 120, edited: 100, raw: 680, cite: [1, 2], text: '结果显示，可达绿地数量每增加一处，居民心理困扰得分平均下降 0.8 分，这一效应在 65 岁以上人群中更强……' },
+    { title: '讨论（上）', by: '赵一', editors: '林晓改过 4 处', self: 120, edited: 80, raw: 500, cite: [0, 0], text: '这一发现与“恢复性环境”理论一致：可以随时走到的绿地，比面积更大却更远的公园更能缓解日常压力……' },
+    { title: '讨论（下）', by: '林晓', editors: '没有别人改过', self: 420, edited: 30, raw: 50, cite: [4, 0], text: '不过，我们的样本以老旧小区为主，年轻上班族的通勤时间可能削弱可达性的作用，这一点需要另行验证……' },
+    { title: '结论', by: '林晓', editors: '陈思改过 1 处', self: 550, edited: 100, raw: 0, cite: [1, 0], text: '城市“增绿”的评估应从“有多少绿地”转向“多少居民十分钟内走得到”……' },
+  ];
+  const sum = (who, k) => paras.filter((p) => p.by === who).reduce((n, p) => n + p[k], 0);
+  const fmt = (n) => n.toLocaleString('zh-CN');
+  const maxWords = Math.max(...people.map((p) => sum(p.name, 'self') + sum(p.name, 'edited') + sum(p.name, 'raw')));
+
+  const bar = (self, edited, raw, scale) =>
+    `<div class="bar"><div class="seg-self" style="width:${(self / scale) * 100}%"></div><div class="seg-edited" style="width:${(edited / scale) * 100}%"></div><div class="seg-raw" style="width:${(raw / scale) * 100}%"></div></div>`;
+
+  document.getElementById('totals').innerHTML = people.map((p) => {
+    const words = sum(p.name, 'self') + sum(p.name, 'edited') + sum(p.name, 'raw');
+    const ai = sum(p.name, 'edited') + sum(p.name, 'raw');
+    return `<tr><td class="name"><span class="who" style="background:${p.color}"></span>${p.name}${p.note ? `<span class="note">（${p.note}）</span>` : ''}</td>
+      <td>${p.cards}</td><td>${p.sources}</td><td>${p.excerpts}</td><td>${p.disputes}</td><td>${p.decisions}</td><td>${p.messages}</td><td>${p.days}</td>
+      <td>${fmt(words)}</td><td>${Math.round((ai / words) * 100)}%</td></tr>`;
+  }).join('');
+
+  document.getElementById('wordbars').innerHTML = people.map((p) => {
+    const s = sum(p.name, 'self'), e = sum(p.name, 'edited'), r = sum(p.name, 'raw');
+    return `<div><span class="who" style="background:${p.color}"></span>${p.name}</div>${bar(s, e, r, maxWords)}<div class="num">${fmt(s + e + r)} 字 · AI 起草 ${fmt(e + r)}</div>`;
+  }).join('');
+
+  const maxCite = Math.max(...people.map((p) => paras.filter((x) => x.by === p.name).reduce((n, x) => n + x.cite[0] + x.cite[1], 0)));
+  document.getElementById('citebars').innerHTML = people.map((p) => {
+    const mine = paras.filter((x) => x.by === p.name);
+    const ok = mine.reduce((n, x) => n + x.cite[0], 0), lost = mine.reduce((n, x) => n + x.cite[1], 0);
+    return `<div><span class="who" style="background:${p.color}"></span>${p.name}</div>
+      <div class="bar"><div style="width:${(ok / maxCite) * 100}%;background:#5f7f8f"></div><div style="width:${(lost / maxCite) * 100}%;background:#e0a080"></div></div>
+      <div class="num">能回到原文 ${ok} · <span class="${lost ? 'warn' : ''}">找不到 ${lost}</span></div>`;
+  }).join('');
+
+  const colorOf = Object.fromEntries(people.map((p) => [p.name, p.color]));
+  document.getElementById('paras').innerHTML = paras.map((p, i) => {
+    const words = p.self + p.edited + p.raw;
+    const ai = Math.round(((p.edited + p.raw) / words) * 100);
+    return `<div class="para">
+      <div class="title">${i + 1}. ${p.title}<small>${fmt(words)} 字</small></div>
+      <div class="side">${bar(p.self, p.edited, p.raw, words)}AI 起草 ${ai}%<br>引用 ${p.cite[0] + p.cite[1]} 处${p.cite[1] ? `，<span class="warn">${p.cite[1]} 处找不到原文</span>` : ''}</div>
+      <div class="who-line"><span class="who" style="background:${colorOf[p.by]}"></span>${p.by} 写 · ${p.editors}</div>
+      <div class="text">${p.text}</div>
+    </div>`;
+  }).join('');
+</script>
+</body>
+</html>

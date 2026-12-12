@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>共创 A：可见范围卡片、排序纸、记录表</title>
+<!--
+  共创 A 用，见 docs/user_research_codesign_plan_cn.md 第 6.1 节。
+  第 1 页：12 张卡片，每位参与者打印一份、沿虚线剪开。
+  第 2 页：排序纸，每位参与者一张。
+  第 3 页：记录表，记录人用，一场一张。
+  重新导出 PDF：node docs/codesign/export-pdf.mjs visibility_cards_cn
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #2b2326; font-size: 10.5pt; line-height: 1.5; background: #e9e4e1;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 210mm; height: 297mm; padding: 13mm 14mm 12mm; margin: 10mm auto; background: #fff; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  @media print { body { background: #fff; } .page { margin: 0; page-break-after: always; } }
+  .draft { position: absolute; top: 6mm; right: 14mm; font-size: 8pt; color: #9a8e92; }
+  .version { align-self: flex-start; font-size: 9pt; color: #fff; background: #8c4f62; border-radius: 3px; padding: 1px 8px; margin-bottom: 4px; }
+  h1 { font-size: 16pt; margin: 0 0 2px; font-weight: 600; }
+  .meta { color: #6b5f63; font-size: 9.5pt; margin-bottom: 8px; }
+  .note { font-size: 8.5pt; color: #7a6e72; }
+
+  /* cards: 3 x 4, cut along dashed lines */
+  .cards { display: grid; grid-template-columns: repeat(3, 55mm); grid-auto-rows: 50mm; align-self: flex-start; border-top: 1px dashed #b9abb0; border-left: 1px dashed #b9abb0; margin-top: 4mm; }
+  .card { border-right: 1px dashed #b9abb0; border-bottom: 1px dashed #b9abb0; padding: 5mm 5mm 4mm; display: flex; flex-direction: column; }
+  .card .no { font-size: 8pt; color: #9a8e92; }
+  .card .t { font-size: 13pt; font-weight: 600; line-height: 1.35; margin: 1mm 0 2mm; }
+  .card .eg { font-size: 8.5pt; color: #6b5f63; line-height: 1.45; }
+  .card .why { margin-top: auto; border-top: 1px solid #eee5e8; padding-top: 2mm; font-size: 7.8pt; color: #b3a8ab; }
+
+  /* sorting sheet */
+  .cols { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 3mm; }
+  .col { border: 1.5px solid #d9ccd1; border-radius: 6px; display: flex; flex-direction: column; }
+  .col h2 { margin: 0; padding: 3mm 4mm 2mm; font-size: 13pt; font-weight: 600; border-bottom: 1px solid #eee5e8; }
+  .col h2 small { display: block; font-size: 8.5pt; color: #7a6e72; font-weight: 400; }
+  .col.teacher h2 { color: #5f7f8f; } .col.group h2 { color: #8c4f62; } .col.me h2 { color: #6b5f63; }
+  .col .drop { flex: 1; }
+  .unsure { margin-top: 4mm; border: 1.5px dashed #d9ccd1; border-radius: 6px; padding: 2mm 4mm; height: 26mm; font-size: 9pt; color: #7a6e72; }
+
+  /* recorder table */
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-top: 2mm; }
+  th, td { border: 1px solid #e0d5d9; padding: 0 5px; height: 12.5mm; vertical-align: middle; }
+  th { background: #f7f2f3; font-weight: 600; font-size: 8.8pt; color: #5b4f53; height: 9mm; }
+  td.c { width: 50mm; }
+  td.c small { color: #9a8e92; margin-right: 4px; }
+  td.agree { width: 22mm; }
+  .key { font-size: 8.5pt; color: #6b5f63; margin-top: 2mm; }
+  .lines { margin-top: 3mm; font-size: 9pt; color: #5b4f53; }
+  .lines div { border-bottom: 1px solid #e0d5d9; height: 9mm; padding-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- ============ 第 1 页：卡片 ============ -->
+<section class="page">
+  <div class="draft">共创 A · 每人一份，沿虚线剪开</div>
+  <div class="version">共创 A · 卡片</div>
+  <h1>如果你们在 StudyKit 里做这个小组项目，这些东西谁能看？</h1>
+  <div class="meta">把每张卡放进排序纸上的一格。没有对错，也不用和组员一样。</div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<!-- ============ 第 2 页：排序纸 ============ -->
+<section class="page">
+  <div class="draft">共创 A · 每人一张</div>
+  <div class="version">共创 A · 排序纸</div>
+  <h1>谁能看？</h1>
+  <div class="meta">参与者编号：________　　小组：________　　日期：2026-__-__</div>
+  <div class="cols">
+    <div class="col teacher"><h2>老师可以看<small>老师、组员、我都能看到</small></h2><div class="drop"></div></div>
+    <div class="col group"><h2>只给组员看<small>组员和我能看到，老师看不到</small></h2><div class="drop"></div></div>
+    <div class="col me"><h2>只有我<small>谁都看不到</small></h2><div class="drop"></div></div>
+  </div>
+  <div class="unsure">拿不定的卡放这里，说说为什么：</div>
+</section>
+
+<!-- ============ 第 3 页：记录表 ============ -->
+<section class="page">
+  <div class="draft">共创 A · 记录人用，一场一张</div>
+  <div class="version">共创 A · 记录表</div>
+  <h1>可见范围排序记录</h1>
+  <div class="meta">场次：A__　　日期：2026-__-__　　小组人数：__　　课程 / 项目：________________</div>
+  <table>
+    <thead><tr><th>卡片</th><th>参与者 1</th><th>参与者 2</th><th>参与者 3</th><th>参与者 4</th><th>组内一致？</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="key">每格写一个字：<b>师</b>（老师可以看）· <b>组</b>（只给组员看）· <b>我</b>（只有我）· <b>?</b>（拿不定）；理由用对方原话记在格子里或下面。</div>
+  <div class="lines">
+    <div>分歧最大的一张卡和各自的理由：</div>
+    <div></div>
+    <div>“如果老师要求你们用 StudyKit 做这个项目，你们会怎么想？”（原话）：</div>
+    <div></div>
+  </div>
+</section>
+
+<script>
+  // 与 user_research_codesign_plan_cn.md 第 6.1 节的 12 张卡一致。
+  const cards = [
+    ['我写的卡片数', '例：白板上我写了 34 张'],
+    ['我写的每张卡的内容', '例：“看绿地面积，还是看走过去要多久？”'],
+    ['我在组里聊天的消息', '例：项目讨论里的 86 条消息'],
+    ['我和 AI 的私聊', '只有我和 AI 的对话，不在组里'],
+    ['AI 帮我写的段落占多少', '例：我交的部分里 15% 是 AI 起草的'],
+    ['我改了 AI 的哪些地方', '例：AI 起草后，我改了哪几句'],
+    ['我读了哪些文献', '例：我放进项目的 2 篇论文'],
+    ['我在文献上的摘录', '例：我从原文里摘下来的 6 句话'],
+    ['我每天在线多久', '例：哪几天打开过、每次多久'],
+    ['我提出的反对意见', '例：我在白板上提出的分歧'],
+    ['我的私人卡片', '只有我能看到的卡，例如没想好的想法'],
+    ['AI 记住的关于我的事', '例：“我更习惯先看结论再看方法”'],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(([t, eg], i) =>
+    `<div class="card"><div class="no">${i + 1}</div><div class="t">${t}</div><div class="eg">${eg}</div><div class="why">背面可以写理由</div></div>`).join('');
+  document.getElementById('rows').innerHTML = cards.map(([t], i) =>
+    `<tr><td class="c"><small>${i + 1}</small>${t}</td><td></td><td></td><td></td><td></td><td class="agree"></td></tr>`).join('');
+</script>
+</body>
+</html>

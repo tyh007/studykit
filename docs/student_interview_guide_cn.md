@@ -1,5 +1,7 @@
 # 学生访谈与试用提纲
 
+> 整体安排、补充问题和三场共创见 `docs/user_research_codesign_plan_cn.md`（2026-12-12）。
+
 > 依据：v0.6 计划第 11 节第 7 条补充（学生为自己用的功能付费）、W0 验收（“放进论文 → 摘一句 → 挂到一个观点上 → 在对话里问 AI 并把回答放上板”）。
 > 配套：桌面版测试清单 `docs/desktop_personal_test_cn.md`、老师访谈 `docs/teacher_interview_guide_cn.md`。
 > 对象：**8–10 名学生**。每人约 50 分钟：先访谈 20 分钟，再试用 25 分钟，最后 5 分钟收尾。

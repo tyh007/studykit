@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>访谈与共创记录表</title>
+<!--
+  记录人用的纸面记录表，见 docs/user_research_codesign_plan_cn.md 第 5、6 节。
+  第 1 页 学生访谈与试用（一人一张）· 第 2 页 老师 / 导师访谈（一人一张）
+  第 3 页 共创 A 协作观察（一场一张；可见范围排序另见 visibility_cards_cn.pdf 第 3 页）
+  第 4 页 共创 B（一场一张，最多 5 人）· 第 5 页 共创 C（一人一张）
+  记完当天录入 user_research_summary_cn.xlsx。
+  重新导出 PDF：node docs/codesign/export-pdf.mjs record_sheets_cn
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #2b2326; font-size: 9.5pt; line-height: 1.4; background: #e9e4e1;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 210mm; height: 297mm; padding: 11mm 13mm 10mm; margin: 10mm auto; background: #fff; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  @media print { body { background: #fff; } .page { margin: 0; page-break-after: always; } }
+  .draft { position: absolute; top: 5mm; right: 13mm; font-size: 8pt; color: #9a8e92; }
+  .version { align-self: flex-start; font-size: 8.5pt; color: #fff; background: #8c4f62; border-radius: 3px; padding: 1px 8px; margin-bottom: 3px; }
+  h1 { font-size: 14pt; margin: 0 0 1px; font-weight: 600; }
+  .meta { color: #6b5f63; font-size: 9pt; margin-bottom: 2.5mm; }
+  h2 { font-size: 10pt; margin: 2.5mm 0 1mm; font-weight: 600; color: #5b4f53; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #e0d5d9; padding: 1.2mm 2mm; vertical-align: top; text-align: left; }
+  th { background: #f7f2f3; font-weight: 600; font-size: 8.6pt; color: #5b4f53; }
+  td.l { width: 52mm; font-size: 8.8pt; color: #3e3438; background: #fcfafb; }
+  td.l small { display: block; color: #8a7e82; font-size: 7.8pt; }
+  .opt { color: #6b5f63; font-size: 8.6pt; }
+  .opt i { font-style: normal; display: inline-block; width: 3mm; height: 3mm; border: 1px solid #8a7e82; border-radius: 50%; margin: 0 1mm 0 2.5mm; vertical-align: -0.3mm; }
+  .opt i:first-child { margin-left: 0; }
+  .grow { flex: 1; display: flex; flex-direction: column; }
+  .grow table { flex: 1; }
+  .foot { margin-top: 2mm; font-size: 8pt; color: #7a6e72; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  // 每行：[标签, 说明, 高度(mm), 选项]
+  const o = (...xs) => `<span class="opt">${xs.map((x) => `<i></i>${x}`).join('')}</span>`;
+  const row = ([label, hint, h, opts]) =>
+    `<tr style="height:${h ?? 9}mm"><td class="l">${label}${hint ? `<small>${hint}</small>` : ''}</td><td>${opts ?? ''}</td></tr>`;
+  const table = (rows) => `<table>${rows.map(row).join('')}</table>`;
+  const grid = (heads, rows, h = 9) =>
+    `<table><tr>${heads.map((x) => `<th>${x}</th>`).join('')}</tr>${rows.map((r) => `<tr style="height:${h}mm">${heads.map((_, i) => (i === 0 ? `<td class="l">${r}</td>` : '<td></td>')).join('')}</tr>`).join('')}</table>`;
+  const page = (tag, draft, title, meta, body, foot = '') =>
+    `<section class="page"><div class="draft">${draft}</div><div class="version">${tag}</div><h1>${title}</h1><div class="meta">${meta}</div>${body}${foot ? `<div class="foot">${foot}</div>` : ''}</section>`;
+
+  const pages = [];
+
+  // 1. 学生访谈与试用
+  pages.push(page('学生访谈与试用', '一人一张', '学生访谈与试用记录',
+    '编号：U__ / G__　　日期：2026-__-__　　专业、年级：____________　　时长：___ 分钟',
+    `<h2>访谈</h2>` + table([
+      ['现在的工具', '付费的标出金额', 9],
+      ['最痛的一件', '对方原话', 12],
+      ['最近一次 AI 出错的经历', '', 9],
+      ['一天问 AI 多少次', '第 12 题；翻聊天记录估的', 7, '平时 ______ 次　　最多的一天 ______ 次'],
+      ['每月多少次够用；用完以后', '第 13 题', 7, '______ 次/月　　' + o('等下个月', '再买一些', '用自己的密钥')],
+      ['对“老师能看贡献记录”的第一反应', '第 9 题', 10, o('欢迎', '无所谓', '反感') + '　原话：'],
+    ]) +
+    `<h2>试用</h2>` + grid(['任务', '用时', '独立完成', '卡在哪 / 原话'], [
+      'R1 开始一个项目', 'R2 放进两篇论文并打开', 'R3 摘一句', 'R4 挂到一个想法上', 'R5 问 AI，回答留在白板', 'R6 一周后找回原文那页', 'R7 关掉再打开', 'R8 让 AI 记住，并找到它', 'R9 存成技能', 'R10 几张卡写成一段',
+    ], 7.2) +
+    `<h2>收尾</h2>` + table([
+      ['看不懂的词', '原话照记', 7],
+      ['收尾第 3 题', '只选一件', 7, o('a 摘录连着原文', 'b 能核对来源的 AI', 'c 白板到成文', 'd 小组记录') + '　理由：'],
+      ['每月价钱', '三个数都要问', 7, '直接付 ¥______　　要想想 ¥______　　肯定不付 ¥______'],
+      ['会用在下一篇论文的哪一步', '说不出就记“无具体用途”', 7],
+      ['愿意继续试用（两周自用）', '', 7, o('愿意', '要看', '不愿意')],
+      ['让我意外的一句话', '', 9],
+    ]),
+    'W0 通过线看 R2–R5 是否连续独立完成；R8–R10 不计入。'));
+
+  // 2. 老师 / 导师访谈
+  pages.push(page('老师 / 导师访谈', '一人一张', '老师 / 导师访谈记录',
+    '编号：T__ / S__　　日期：2026-__-__　　时长：___ 分钟　　学科：____________',
+    `<div class="grow">` + table([
+      ['带的课 / 学生数', '老师：哪门课有小组项目、每组几人；导师：几个学生、几个课题', 11],
+      ['最痛的一件', '对方原话', 16],
+      ['上次发生是什么时候、花了多少时间', '', 11],
+      ['现在的办法和工具', '哪些是学校买的，哪些是自己选的', 13],
+      ['为工具花过钱吗', '多少、谁批的', 10],
+      ['最想先有的一件', '老师第 13 题 / 导师第 7 题；只选一件', 10, o('a', 'b', 'c') + '　说得出具体用在哪：' + o('是', '否') + '　理由：'],
+      ['“学生能看到老师看到的内容，私人笔记永远看不到”还用吗？少了什么就不能用？', '老师第 13 题后的追问', 16],
+      ['谁付钱、谁能拍板', '', 10, o('本人', '院系', '学校', '学生') + '　本人能拍板：' + o('是', '否') + '　本人愿意付：' + o('是', '否')],
+      ['对“学生能改记录”的在意程度', '', 8, o('很在意', '一般', '不在意')],
+      ['愿意试用', '“愿意”要约到具体学期', 8, o('愿意', '要看', '不愿意') + '　学期：________'],
+      ['让我意外的一句话', '', 14],
+    ]) + `</div>`,
+    '提纲见 docs/teacher_interview_guide_cn.md；W8 判定规则在第 6 节。'));
+
+  // 3. 共创 A 协作观察
+  pages.push(page('共创 A · 协作观察', '一场一张', '共创 A：一起干活时看到了什么',
+    '场次：A__　　日期：2026-__-__　　小组人数：__　　参与者编号：________________',
+    `<h2>要数的</h2>` + table([
+      ['看到别人的光标时的反应', '第一次看到时说了什么、做了什么', 12],
+      ['同时改同一张卡 / 同一段', '', 9, '______ 次　　谁和谁：'],
+      ['看到“某某正在写”之后', '', 10, o('等着', '去改别的', '在聊天里喊对方', '没注意到') + '　原话：'],
+      ['出现“两份都在，选一份”', '', 12, '______ 次　　选了：' + o('用我的', '用对方的', '都留下') + '　看懂了吗：' + o('懂', '没懂')],
+      ['有没有改动丢了', '有就写清是谁的、哪一段', 10, o('没有', '有') + '　'],
+      ['谁在主导，谁被冷落', '', 10],
+    ]) +
+    `<h2>按时间记</h2>` + grid(['时间', '谁', '发生了什么', '原话'], Array.from({ length: 10 }, () => ''), 9.6) +
+    `<h2>回看与收尾</h2>` + grid(['参与者', '最顺的一刻', '最乱的一刻', '只挑一件最想要的'], ['', '', '', ''], 11),
+    '可见范围排序另用 visibility_cards_cn.pdf 第 3 页记录。'));
+
+  // 4. 共创 B
+  pages.push(page('共创 B · 老师和导师', '一场一张', '共创 B：贡献记录和 AI 规则',
+    '场次：B__　　日期：2026-__-__　　线上 / 当面　　参与者编号（按列填）：',
+    grid(['', 'B-1', 'B-2', 'B-3', 'B-4', 'B-5'], [
+      '版本甲：能独立打分吗？给谁低分、为什么',
+      '版本乙：能独立打分吗？给谁低分、为什么',
+      '版本丙：能独立打分吗？给谁低分、为什么',
+      '划掉的（哪版哪项）',
+      '补上的（哪版、要什么）',
+      '要导出吗；导出给谁',
+      '和学生边界冲突的项；能不能不要',
+      '写的 AI 规则（原文）',
+      '其中软件能执行的 / 靠自觉的 / 不知道（条数）',
+      '只挑一件：甲 / 乙 / 丙 / AI 规则 / 导师视图',
+      '谁付钱；能拍板吗',
+    ], 20.5),
+    '导师场把“和学生边界冲突”一行换成“看决定链：新学生能看懂吗，缺什么”。'));
+
+  // 5. 共创 C
+  pages.push(page('共创 C · 记忆与技能', '一人一张', '共创 C：记忆地图和技能版本线',
+    '场次：C__　　参与者编号：____　　日期：2026-__-__　　自用了 ___ 天',
+    `<div class="grow">` + table([
+      ['两周问 AI 的次数', '日记合计；面谈时一起翻对话列表核一遍', 8, '日记合计 ______　　一起数的 ______　　最多的一天 ______'],
+      ['记忆：逐条看', '对方自己操作', 8, '记对 ___ 条　记错 ___ 条　想忘 ___ 条　真的改了 / 删了 ___ 条'],
+      ['记忆地图哪里看不懂', '原话', 13],
+      ['自动整理过的记忆，对方认不认', '', 10],
+      ['有没有“被监视”的感觉', '', 9, o('没有', '有') + '　原话：'],
+      ['技能版本线能读懂吗', '“这条线说的是什么？”', 9, o('懂', '一部分', '不懂') + '　原话：'],
+      ['对“自动试新说法”的态度', '', 9, o('欢迎', '无所谓', '不想要') + '　原话：'],
+      ['画的“专属研究助手”：打开时最想先看到什么', '记要点，拍下那张纸', 22],
+      ['有没有出现“让它告诉我该做什么”', '有就追问背后是什么（忘了？拖延？）', 12],
+      ['只挑一件最想改的', '', 9],
+      ['两周后还会用吗；用在哪一步', '', 9, o('会', '要看', '不会') + '　'],
+      ['AI 次数够不够', '', 8, o('远远够用', '差不多', '不够用')],
+    ]) + `</div>`,
+    '参与者决定给我们看哪些；记录里不抄记忆和技能的原文，只记条数和对方的话。'));
+
+  document.getElementById('root').outerHTML = pages.join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>两周自用：每周日记</title>
+<!--
+  两周自用的每周日记，见 docs/user_research_codesign_plan_cn.md 第 6.3 节。
+  每周一次，约 5 分钟。可以打印，也可以把题目照抄进任何问卷工具（题号和选项保持一致，方便汇总）。
+  重新导出 PDF：node docs/codesign/export-pdf.mjs weekly_diary_cn
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #2b2326; font-size: 10.5pt; line-height: 1.5; background: #e9e4e1;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 210mm; height: 297mm; padding: 13mm 16mm 12mm; margin: 10mm auto; background: #fff; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  @media print { body { background: #fff; } .page { margin: 0; page-break-after: always; } }
+  .draft { position: absolute; top: 6mm; right: 16mm; font-size: 8pt; color: #9a8e92; }
+  .version { align-self: flex-start; font-size: 9pt; color: #fff; background: #8c4f62; border-radius: 3px; padding: 1px 8px; margin-bottom: 4px; }
+  h1 { font-size: 16pt; margin: 0 0 2px; font-weight: 600; }
+  .meta { color: #6b5f63; font-size: 9.5pt; margin-bottom: 4mm; }
+  .intro { font-size: 9.5pt; color: #3e3438; background: #f7f2f3; border-radius: 4px; padding: 2.5mm 4mm; margin-bottom: 4mm; }
+  .q { margin-bottom: 3.2mm; }
+  .q .t { font-weight: 600; font-size: 10.5pt; }
+  .q .t small { font-weight: 400; color: #7a6e72; font-size: 8.8pt; margin-left: 4px; }
+  .box { border-bottom: 1px solid #ddd2d6; height: 8mm; }
+  .opts { display: flex; flex-wrap: wrap; gap: 2mm 7mm; font-size: 9.8pt; margin-top: 1mm; }
+  .opts span::before { content: ""; display: inline-block; width: 3.2mm; height: 3.2mm; border: 1px solid #8a7e82; border-radius: 50%; margin-right: 1.5mm; vertical-align: -0.4mm; }
+  .nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2mm 8mm; font-size: 9.8pt; margin-top: 1mm; }
+  .nums div { border-bottom: 1px solid #ddd2d6; padding-bottom: 1mm; }
+  .foot { margin-top: auto; font-size: 8.5pt; color: #7a6e72; border-top: 1px solid #e6dde0; padding-top: 2mm; }
+</style>
+</head>
+<body>
+<section class="page">
+  <div class="draft">两周自用 · 每周一份</div>
+  <div class="version">两周自用 · 每周日记</div>
+  <h1>这一周的 StudyKit</h1>
+  <div class="meta">参与者编号：________　　第 ___ 周　　填写日期：2026-__-__</div>
+  <div class="intro">大约 5 分钟。写你这周真的做过、遇到过的事，不用写“觉得怎么样”。想不起来的题可以空着。你的项目内容我们看不到，也不需要你贴给我们。</div>
+
+  <div class="q"><div class="t">1. 这周用 StudyKit 做了什么？<small>哪门课、哪份作业、做到哪一步</small></div><div class="box"></div><div class="box"></div></div>
+
+  <div class="q"><div class="t">2. 这周有没有一次用得很顺？<small>当时在做什么</small></div><div class="box"></div></div>
+
+  <div class="q"><div class="t">3. 这周有没有一次想放下它、换回别的工具？<small>发生了什么，后来用了什么</small></div><div class="box"></div><div class="box"></div></div>
+
+  <div class="q"><div class="t">4. 这周有没有回到文献原文去核对 AI 的回答？</div>
+    <div class="opts"><span>没有问过 AI</span><span>问过，没核对</span><span>核对过，AI 说对了</span><span>核对过，AI 说错了</span></div>
+    <div class="box"></div></div>
+
+  <div class="q"><div class="t">5. 打开“AI 记住的关于我”看一眼：这周有没有新记住的？<small>记对了吗</small></div>
+    <div class="opts"><span>没有新的</span><span>有，都记对了</span><span>有，有的记错了</span><span>有，有的我不想让它记</span></div>
+    <div class="box"></div></div>
+
+  <div class="q"><div class="t">6. 这周有没有哪一刻觉得它在“管着你”或“教你怎么做”？<small>是哪句话、哪个地方</small></div>
+    <div class="opts"><span>没有</span><span>有</span></div>
+    <div class="box"></div></div>
+
+  <div class="q"><div class="t">7. 这周大概问了 AI 多少次？<small>翻一下对话列表估个数；最多的一天呢</small></div>
+    <div class="nums"><div>这周一共大约：______ 次</div><div>最多的一天：______ 次</div></div></div>
+
+  <div class="q"><div class="t">8. 如果每月问 AI 的次数有上限，这周你会不会已经不够用？</div>
+    <div class="opts"><span>远远够用</span><span>差不多</span><span>不够用</span><span>不知道</span></div></div>
+
+  <div class="q"><div class="t">9. 下周还会用它吗？用在哪一步？</div><div class="box"></div></div>
+
+  <div class="foot">编号只用于把两周的日记对上，不记名字。不想回答的题可以跳过。两周结束后约一次 1 小时的面谈（共创 C），在那时一起看你的记忆和技能，由你决定给我们看哪些。</div>
+</section>
+</body>
+</html>

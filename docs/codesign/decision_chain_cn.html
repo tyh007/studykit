@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>共创 B（导师场）：假课题的决定链</title>
+<!--
+  共创 B 导师场用，见 docs/user_research_codesign_plan_cn.md 第 6.2 节末尾。
+  问题：“新学生看这个，能不能懂这个课题为什么走到今天？缺什么？”
+  重新导出 PDF：node docs/codesign/export-pdf.mjs decision_chain_cn
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    color: #2b2326; font-size: 10pt; line-height: 1.5; background: #e9e4e1;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 210mm; height: 297mm; padding: 13mm 14mm 12mm; margin: 10mm auto; background: #fff; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  @media print { body { background: #fff; } .page { margin: 0; page-break-after: always; } }
+  .draft { position: absolute; top: 6mm; right: 14mm; font-size: 8pt; color: #9a8e92; }
+  .version { align-self: flex-start; font-size: 9pt; color: #fff; background: #8c4f62; border-radius: 3px; padding: 1px 8px; margin-bottom: 4px; }
+  h1 { font-size: 16pt; margin: 0 0 2px; font-weight: 600; }
+  .meta { color: #6b5f63; font-size: 9.2pt; margin-bottom: 6px; }
+  .meta b { color: #2b2326; font-weight: 600; }
+  .legend { display: flex; gap: 6px 14px; font-size: 8.5pt; color: #5b4f53; margin-bottom: 4px; align-items: center; }
+  .tag { font-size: 7.5pt; color: #fff; padding: 1px 5px; border-radius: 2px; line-height: 1.4; }
+  .t-dec { background: #6a5a8c; } .t-dis { background: #b0703a; } .t-open { background: #fff; color: #b0703a; border: 1px solid #b0703a; } .t-chg { background: #9a8e92; }
+
+  .chain { position: relative; padding-left: 28mm; }
+  .chain::before { content: ""; position: absolute; left: 23mm; top: 2mm; bottom: 2mm; width: 2px; background: #e0d5d9; }
+  .item { position: relative; margin-bottom: 3mm; border: 1px solid #e6dde0; border-radius: 5px; padding: 2.2mm 3.5mm 2.4mm; }
+  .item::before { content: ""; position: absolute; left: -6.4mm; top: 3.2mm; width: 9px; height: 9px; border-radius: 50%; background: #6a5a8c; border: 2px solid #fff; box-shadow: 0 0 0 1px #6a5a8c; }
+  .item.dis::before { background: #b0703a; box-shadow: 0 0 0 1px #b0703a; }
+  .item.open::before { background: #fff; box-shadow: 0 0 0 1px #b0703a; }
+  .item.changed { background: #faf8f9; }
+  .item.changed .what { text-decoration: line-through; text-decoration-color: #9a8e92; color: #6b5f63; }
+  .date { position: absolute; left: -28mm; top: 2.4mm; width: 20mm; white-space: nowrap; text-align: right; font-size: 8.3pt; color: #6b5f63; line-height: 1.3; }
+  .head { display: flex; gap: 6px; align-items: baseline; }
+  .what { font-weight: 600; font-size: 10.2pt; }
+  .why { margin: 1mm 0 0 0; padding-left: 4.5mm; font-size: 8.8pt; color: #3e3438; }
+  .why li { margin: 0; }
+  .foot { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 8pt; color: #7a6e72; margin-top: 1mm; }
+  .foot b { color: #5b4f53; font-weight: 600; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-top: 1mm; font-size: 8.8pt; }
+  .sides div { background: #fbf6f2; border-radius: 3px; padding: 1.5mm 2.5mm; }
+  .sides b { font-weight: 600; }
+  .link { color: #8c4f62; }
+
+  .lookout { margin-top: auto; border-top: 1px solid #e6dde0; padding-top: 4px; font-size: 8.5pt; color: #6b5f63; }
+  .scribble { border: 1px dashed #cdbfc4; border-radius: 4px; padding: 4px 8px; margin-top: 5px; min-height: 20mm; font-size: 8.5pt; color: #9a8e92; }
+</style>
+</head>
+<body>
+<section class="page">
+  <div class="draft">共创讨论用 · 假数据</div>
+  <div class="version">共创 B · 导师场 · 决定链</div>
+  <h1>这个课题为什么走到今天</h1>
+  <div class="meta"><b>社区老年人的数字健康素养干预</b> · 李老师课题组 · 2025-09 至今 · 博士生 周宁（负责）、硕士 孙磊（2026-06 毕业）、硕士 何雨（2026-11-20 进组）</div>
+  <div class="legend">
+    <span class="tag t-dec">决定</span><span class="tag t-dis">分歧</span><span class="tag t-open">还没定</span><span class="tag t-chg">已改</span>
+    <span>每条的“依据”都能点开，回到文献原文、组会记录或数据。</span>
+  </div>
+
+  <div class="chain">
+    <div class="item changed">
+      <div class="date">2025-09-15</div>
+      <div class="head"><span class="tag t-dec">决定</span><span class="tag t-chg">已改</span><span class="what">样本：3 个合作社区、60 岁以上老人，不含养老院</span></div>
+      <ul class="why"><li>社区老人是本市政策重点；养老院已有专门研究（依据：文献 2 篇）</li><li>已有 3 个社区愿意合作（依据：合作协议）</li></ul>
+      <div class="foot"><span><b>周宁</b>提出 · <b>李老师</b>同意</span><span>考虑过但没选：全年龄成年人</span><span class="link">→ 2026-06-02 改为 2 个社区、延长招募</span></div>
+    </div>
+
+    <div class="item dis">
+      <div class="date">2025-11-20</div>
+      <div class="head"><span class="tag t-dis">分歧</span><span class="what">用标准量表 eHEALS，还是自己编问卷？</span></div>
+      <div class="sides">
+        <div><b>周宁：</b>用 eHEALS，能和已有研究比较（依据：文献 3 篇）</div>
+        <div><b>孙磊：</b>eHEALS 是 2006 年的，没有短视频和小程序（依据：预访谈 5 份）</div>
+      </div>
+    </div>
+
+    <div class="item">
+      <div class="date">2025-12-03</div>
+      <div class="head"><span class="tag t-dec">决定</span><span class="what">用 eHEALS，再加 4 道短视频和小程序的补充题</span></div>
+      <ul class="why"><li>保留可比性，又补上 eHEALS 没覆盖的部分</li><li>补充题先在 20 人里预测，信度合格才用（依据：预测数据，α = 0.81）</li></ul>
+      <div class="foot"><span>组会上定的 · <b>李老师</b>拍板</span><span>回应了 2025-11-20 的分歧</span></div>
+    </div>
+
+    <div class="item">
+      <div class="date">2026-03-10</div>
+      <div class="head"><span class="tag t-dec">决定</span><span class="what">干预从“社区讲座”改为“一对一陪练 + 微信群答疑”</span></div>
+      <ul class="why"><li>预实验讲座的出席率只有 38%（依据：签到表）</li><li>老人说“听完还是不会用”（依据：访谈 12 份）</li></ul>
+      <div class="foot"><span><b>周宁</b>提出 · <b>李老师</b>同意</span><span>考虑过但没选：讲座 + 发手册</span></div>
+    </div>
+
+    <div class="item">
+      <div class="date">2026-06-02</div>
+      <div class="head"><span class="tag t-dec">决定</span><span class="what">一个社区退出：改为 2 个社区，招募延长 2 个月</span></div>
+      <ul class="why"><li>样本量按功效分析至少要 120 人，2 个社区 4 个月只能招到约 90 人（依据：招募记录）</li><li>不改研究对象，保持和 2025-09-15 的决定一致</li></ul>
+      <div class="foot"><span><b>周宁</b>提出 · <b>李老师</b>同意</span><span>考虑过但没选：加入养老院老人</span><span class="link">改了 2025-09-15 的决定</span></div>
+    </div>
+
+    <div class="item open">
+      <div class="date">2026-09-18</div>
+      <div class="head"><span class="tag t-open">还没定</span><span class="what">短视频使用时长要不要作为中介变量？</span></div>
+      <div class="sides">
+        <div><b>周宁：</b>要，前测里它和素养得分相关明显（依据：前测数据）</div>
+        <div><b>李老师：</b>先不要，干预本身没设计针对短视频，解释不清（依据：组会记录）</div>
+      </div>
+    </div>
+
+    <div class="item">
+      <div class="date">2026-11-05</div>
+      <div class="head"><span class="tag t-dec">决定</span><span class="what">第 3 章（干预效果）先投 12 月的会议，第 4 章等追踪数据</span></div>
+      <ul class="why"><li>追踪数据要到 2027-03 才齐</li><li>会议截稿 12-15，第 3 章已有初稿</li></ul>
+      <div class="foot"><span>组会上定的 · <b>李老师</b>拍板</span></div>
+    </div>
+  </div>
+
+  <div class="lookout">
+    这一页只来自课题组共享白板上的决定卡和分歧卡；学生的私人卡片和 AI 对话不在这里。
+    <div class="scribble">新学生看这一页，能不能懂这个课题为什么走到今天？缺什么？</div>
+  </div>
+</section>
+</body>
+</html>
