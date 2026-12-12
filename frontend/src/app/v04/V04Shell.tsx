@@ -22,13 +22,11 @@
  * and `useAuth()`.
  */
 
-import { BackupButton } from './BackupButton';
 import React from 'react';
 import { useAuth } from '../../lib/auth';
 import { useStore } from '../../store/useStore';
 import { ThemeSwitcher } from '../ThemeSwitcher';
 import { LanguageSwitcher } from '../LanguageSwitcher';
-import { AiSettingsButton } from './AiSettingsButton';
 import { createDesktopAiSettingsApi } from '../../platforms/desktop/desktopCloudAi';
 import { useT, errorText } from '../../shared/i18n';
 import { LogoMarkWithWordmark } from '../../components/ui/Logo';
@@ -44,6 +42,7 @@ import { CollaborationWiring } from './collaborationWiring';
 import { StudyRouter } from './studyRouter';
 import { ResearchWiring } from './researchWiring';
 import { ResearchRouter } from './researchRouter';
+import { PersonalRouter } from './personalRouter';
 import { CanvasUseCasesProvider } from './canvasWiringContext';
 import { useDesktopWorkspace } from './desktopWorkspaceContext';
 import { QuickCapturePanel } from './QuickCapturePanel';
@@ -307,6 +306,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
   const flavour = useWorkspaceFlavour();
   const desktopWorkspace = useDesktopWorkspace();
   const desktopAiApi = React.useMemo(() => (desktopWorkspace.enabled ? createDesktopAiSettingsApi() : undefined), [desktopWorkspace.enabled]);
+  const desktopReady = desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready';
   React.useEffect(() => {
     if (!desktopWorkspace.enabled) return;
     let unlisten: (() => void) | undefined;
@@ -314,6 +314,17 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
     return () => unlisten?.();
   }, [desktopWorkspace.enabled]);
   const auth = useAuth();
+  // Settings (one page): AI keys where they can be set, and the desktop's data.
+  const settingsAi = React.useMemo(
+    () => (desktopReady ? { api: desktopAiApi!, keyPlace: 'device' as const } : flavour === 'sync' && auth.user ? {} : null),
+    [desktopReady, desktopAiApi, flavour, auth.user],
+  );
+  const createBackup = desktopWorkspace.createBackup;
+  const switchWorkspace = desktopWorkspace.switchWorkspace;
+  const settingsData = React.useMemo(
+    () => (desktopReady ? { createBackup, switchWorkspace: () => void switchWorkspace() } : null),
+    [desktopReady, createBackup, switchWorkspace],
+  );
   const location = useLocation();
   const syncStatus = useStore((s) => s.syncStatus);
   const saveStatusText = t(
@@ -382,10 +393,17 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             </button>
           ) : null}
           <HeaderAskButton container={location.container ?? null} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-current={location.surface === 'settings' ? 'page' : undefined}
+            onClick={() => locationStore.push(makeAppLocation({ mode: location.mode, surface: 'settings' }))}
+            data-testid="v04-settings"
+          >
+            {t('settings.button')}
+          </button>
           {desktopWorkspace.enabled && desktopWorkspace.state.kind === 'ready' ? (
             <>
-            <AiSettingsButton api={desktopAiApi} keyPlace="device" />
-            <BackupButton createBackup={desktopWorkspace.createBackup} />
             <button
               type="button"
               className="btn btn-ghost btn-sm"
@@ -397,7 +415,6 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
             </>
           ) : flavour === 'sync' && auth.user ? (
             <>
-              <AiSettingsButton />
               <span className="text-sm text-muted">
                 {auth.user.display_name || auth.user.email}
               </span>
@@ -461,6 +478,7 @@ export function V04Shell(props: V04ShellProps): React.ReactElement {
                     <React.Suspense fallback={<p className="v04-route-loading sk-delayed-fallback" role="status">{t('shell.loading')}</p>}>
                       <StudyRouter />
                       <ResearchRouter />
+                      <PersonalRouter ai={settingsAi} data={settingsData} />
                     </React.Suspense>
                     {props.children ? <div className="v04-legacy-leaf">{props.children}</div> : null}
                   </div>

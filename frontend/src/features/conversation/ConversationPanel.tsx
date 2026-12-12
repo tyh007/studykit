@@ -135,6 +135,8 @@ export interface ConversationPanelProps {
   };
   /** W7: open what the AI remembers (at one memory, if given). */
   readonly onOpenMemory?: (memoryId?: string) => void;
+  /** Open the skills page. */
+  readonly onOpenSkills?: () => void;
   /** W7: start a skill from this exchange (the question and its answer). */
   readonly onSaveSkill?: (from: { readonly question: string; readonly messageIds: readonly string[] }) => void;
   /** W7: open a message when asked to (e.g. from a memory's source). */
@@ -1083,6 +1085,14 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
             }}
             onClose={() => setText('')}
             inputRef={inputRef}
+            {...(props.onOpenSkills
+              ? {
+                  onManage: () => {
+                    setText('');
+                    props.onOpenSkills?.();
+                  },
+                }
+              : {})}
           />
         )}
         <label className="sk-visually-hidden" htmlFor="conversation-input">

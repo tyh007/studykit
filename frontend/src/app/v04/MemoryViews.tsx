@@ -135,3 +135,68 @@ function SkillsWithDeps(props: Common & { deps: BoardDeps; draft?: SkillDraft | 
     />
   );
 }
+
+/**
+ * Reached from the sidebar, outside any project: only what is mine — my
+ * memories and my skills. A project's own are on its board.
+ */
+export function MyMemoryView(props: { readonly onOpenSource: (source: SourceLink) => void }): React.ReactElement {
+  return <WithDeps>{(deps) => <MyMemoryWithDeps deps={deps} onOpenSource={props.onOpenSource} />}</WithDeps>;
+}
+
+function MyMemoryWithDeps(props: { deps: BoardDeps; onOpenSource: (source: SourceLink) => void }): React.ReactElement {
+  const shelf = usePersonalShelf(props.deps);
+  const personalLoad = useBoardState(props.deps, shelf.container);
+  const { providerRouter } = useResearchDeps();
+  const deps = props.deps;
+  const me = deps.actor.userId;
+  const on = React.useSyncExternalStore(subscribeTidyOn, () => tidyOn(me));
+  const container = shelf.container;
+  const tidyNow = React.useCallback(async () => {
+    if (!providerRouter) return;
+    await maybeTidy({ ...deps, router: providerRouter, names: NO_NAMES }, container, { byHand: true });
+  }, [providerRouter, deps, container]);
+  return (
+    <MemoryPage
+      personalOnly
+      personalRuns={personalLoad.status === 'ready' ? personalLoad.state.tidyRuns : []}
+      tidyOn={on}
+      onTidyOn={(next) => setTidyOn(me, next)}
+      {...(providerRouter ? { onTidyNow: tidyNow } : {})}
+      deps={deps}
+      project={container}
+      projectMemories={[]}
+      personal={container}
+      personalMemories={shelf.memories}
+      personalOn={shelf.memoryOn}
+      onPersonalOn={shelf.setMemoryOn}
+      canEditProject={false}
+      names={NO_NAMES}
+      focusId={null}
+      onOpenSource={props.onOpenSource}
+    />
+  );
+}
+
+const NO_NAMES: Readonly<Record<string, string>> = {};
+
+export function MySkillsView(): React.ReactElement {
+  return <WithDeps>{(deps) => <MySkillsWithDeps deps={deps} />}</WithDeps>;
+}
+
+function MySkillsWithDeps(props: { deps: BoardDeps }): React.ReactElement {
+  const shelf = usePersonalShelf(props.deps);
+  return (
+    <SkillsPage
+      personalOnly
+      deps={props.deps}
+      project={shelf.container}
+      projectSkills={[]}
+      personal={shelf.container}
+      personalSkills={shelf.skills}
+      canEditProject={false}
+      names={NO_NAMES}
+      draft={null}
+    />
+  );
+}

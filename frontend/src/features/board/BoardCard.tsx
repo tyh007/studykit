@@ -218,13 +218,19 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
           {props.suggested.label}
         </button>
       )}
+      {/* The link handle also shows on hover, so linking is found without selecting first. */}
+      {!editing && !reading && detail === 'full' && (
+        <span
+          className={`board-card__link-handle${props.handles ? '' : ' board-card__link-handle--hover'}`}
+          data-link-handle=""
+          title={t('board.card.link')}
+          aria-hidden
+        >
+          <Icon name="link" size="sm" />
+        </span>
+      )}
       {props.handles && !editing && !reading && detail === 'full' && (
-        <>
-          <span className="board-card__link-handle" data-link-handle="" title={t('board.card.link')} aria-hidden>
-            <Icon name="link" size="sm" />
-          </span>
-          <span className="board-card__resize" data-resize-handle="" title={t('board.card.resize')} aria-hidden />
-        </>
+        <span className="board-card__resize" data-resize-handle="" title={t('board.card.resize')} aria-hidden />
       )}
     </div>
   );

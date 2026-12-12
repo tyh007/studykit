@@ -276,3 +276,37 @@ describe('skills that improve with use (memory P3)', () => {
     await waitFor(() => expect(within(mine).getAllByTestId('skill-row')).toHaveLength(2));
   });
 });
+
+describe('mine only, outside a project (discoverability P4)', () => {
+  it('the memory and skills pages show only what is mine', async () => {
+    const { deps } = setup();
+    await proposeMemory(deps, P, { content: 'Team rule', layer: 'team', sources: [{ type: 'answer', id: 'm1' }] });
+    const mine = await proposeMemory(deps, ME, { content: 'Explain terms simply', layer: 'personal', sources: [{ type: 'answer', id: 'm2', projectId: 'p1' }] });
+    await confirmMemory(deps, ME, mine.id);
+    render(
+      <MemoryPage
+        personalOnly
+        deps={deps}
+        project={ME}
+        projectMemories={[]}
+        personal={ME}
+        personalMemories={(await deps.repository.load(ME)).memories}
+        personalOn
+        onPersonalOn={() => undefined}
+        canEditProject={false}
+        names={{}}
+        onOpenSource={() => undefined}
+      />,
+    );
+    expect(await within(screen.getByTestId('memory-group-mine')).findByText(/Explain terms simply/)).toBeInTheDocument();
+    expect(screen.queryByTestId('memory-group-project')).toBeNull();
+    cleanup();
+    render(
+      <SkillsPage personalOnly deps={deps} project={ME} projectSkills={[]} personal={ME} personalSkills={[]} canEditProject={false} names={{}} draft={null} />,
+    );
+    expect(screen.getByTestId('skills-group-mine')).toBeInTheDocument();
+    expect(screen.queryByTestId('skills-group-project')).toBeNull();
+    fireEvent.click(screen.getByTestId('skills-new'));
+    expect(screen.queryByTestId('skill-editor-where-project')).toBeNull();
+  });
+});

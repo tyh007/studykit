@@ -44,6 +44,7 @@ export interface ConversationAsideProps {
   readonly onOpenBoard: () => void;
   /** W7: what the AI remembers, at one memory if given. */
   readonly onOpenMemory?: (memoryId?: string) => void;
+  readonly onOpenSkills?: () => void;
   /** W7: start a skill from a question and its answer. */
   readonly onSaveSkill?: (from: { readonly question: string; readonly messageIds: readonly string[] }) => void;
   /** W7: a message to open once loaded. */
@@ -172,6 +173,7 @@ function ConversationWithDeps(props: ConversationAsideProps & { deps: BoardDeps;
       onOpenBoard={props.onOpenBoard}
       personal={personal}
       {...(props.onOpenMemory ? { onOpenMemory: props.onOpenMemory } : {})}
+      {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})}
       {...(props.onSaveSkill ? { onSaveSkill: props.onSaveSkill } : {})}
       focusMessageId={props.focusMessageId ?? null}
     />

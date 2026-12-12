@@ -110,6 +110,8 @@ describe('workspace domain contract', () => {
         'workbench',
         'search',
         'settings',
+        'memory',
+        'skills',
       ]) {
         expect(isSurfaceKind(surface)).toBe(true);
       }
@@ -131,8 +133,8 @@ describe('workspace domain contract', () => {
       }
     });
 
-    it('CROSS_MODE_SURFACES is exactly {home, reader, search, settings}', () => {
-      expect([...CROSS_MODE_SURFACES].sort()).toEqual(['home', 'reader', 'search', 'settings']);
+    it('CROSS_MODE_SURFACES is exactly {home, memory, reader, search, settings, skills}', () => {
+      expect([...CROSS_MODE_SURFACES].sort()).toEqual(['home', 'memory', 'reader', 'search', 'settings', 'skills']);
     });
 
     it('mode-specific non-cross-mode surfaces are NOT cross-mode (study-home/review/research-home)', () => {

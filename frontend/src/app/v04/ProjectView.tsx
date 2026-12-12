@@ -422,6 +422,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                 onClose={() => setConversationOpen(false)}
                 onOpenBoard={backToBoard}
                 onOpenMemory={openMemory}
+                onOpenSkills={() => open({ kind: 'skills', id: projectId })}
                 onSaveSkill={saveSkillFrom}
                 focusMessageId={focusMessage}
                 {...(course ? { course: true } : {})}

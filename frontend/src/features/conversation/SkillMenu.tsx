@@ -58,6 +58,8 @@ export interface SkillMenuProps {
   readonly onPick: (choice: SkillChoice) => void;
   readonly onClose: () => void;
   readonly inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  /** Open the page where skills are written and changed. */
+  readonly onManage?: () => void;
 }
 
 export function SkillMenu(props: SkillMenuProps): React.ReactElement {
@@ -136,6 +138,19 @@ export function SkillMenu(props: SkillMenuProps): React.ReactElement {
           );
         })}
       </ul>
+      {props.onManage && (
+        <button
+          type="button"
+          className="conversation-skills__manage"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            props.onManage?.();
+          }}
+          data-testid="conversation-skill-manage"
+        >
+          {t('conversation.skill.manage')}
+        </button>
+      )}
     </div>
   );
 }

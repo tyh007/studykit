@@ -71,7 +71,24 @@ export function WorkspaceSidebar(): React.ReactElement {
       matches: (current) => current.surface === homeSurface,
       testId: 'v04-sidebar-home',
     };
-    if (!location.container) return [home];
+    if (!location.container) {
+      // Mine, not a course's or a project's: open from anywhere.
+      return [
+        home,
+        {
+          label: t('sidebar.memory'),
+          location: makeAppLocation({ mode: location.mode, surface: 'memory' }),
+          matches: (current) => current.surface === 'memory',
+          testId: 'v04-sidebar-memory',
+        },
+        {
+          label: t('sidebar.skills'),
+          location: makeAppLocation({ mode: location.mode, surface: 'skills' }),
+          matches: (current) => current.surface === 'skills',
+          testId: 'v04-sidebar-skills',
+        },
+      ];
+    }
 
     if (location.mode === 'study') {
       const container = location.container;

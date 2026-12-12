@@ -244,6 +244,29 @@ export async function editFreeCardText(
   });
 }
 
+/** Marks a person may put on their own cards (the rest come from messages and meetings). */
+export const PERSON_MARKS = ['question', 'todo', 'parked'] as const satisfies readonly FreeCardMark[];
+
+/** A person marks free cards as a question, a to-do or parked, or takes the mark off (null). */
+export async function setFreeCardMark(
+  deps: BoardDeps,
+  container: EntityContainer,
+  cardIds: readonly string[],
+  mark: (typeof PERSON_MARKS)[number] | null,
+): Promise<void> {
+  await deps.repository.transact(container, (tx) => {
+    const at = now(deps);
+    for (const id of cardIds) {
+      const card = tx.get('free_card', id);
+      if (!card) throw new Error(`Free card ${id} is not on this board`);
+      if ((card.mark ?? null) === mark) continue;
+      const { mark: _old, ...rest } = card;
+      void _old;
+      tx.save('free_card', { ...touchMeta(rest, deps.actor, at), ...(mark ? { mark } : {}) });
+    }
+  });
+}
+
 /**
  * Take cards off the board. Lines touching them go too, and a free
  * card's text is deleted with its card (it exists only on the board).

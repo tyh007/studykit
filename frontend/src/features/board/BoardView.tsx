@@ -47,6 +47,8 @@ import {
   setLens,
   DEFAULT_CARD_SIZE,
   type BoardDeps,
+  setFreeCardMark,
+  PERSON_MARKS,
 } from '../../application/board/boardUseCases';
 import { boardHistoryFor } from '../../application/board/boardHistory';
 import { itemIdFor, type BoardGroup, type BoardItem, type BoardLens, type BoardLink, type BoardViewport, type Bounds, type FreeCard } from '../../domain/board';
@@ -67,6 +69,8 @@ import { useT, errorDetail } from '../../shared/i18n';
 import { PaneSeparator, usePaneLayout, type PaneLayout, type PaneSpec } from '../../shared/layout';
 import { Icon } from '../../components/ui/Icons';
 import { BoardCard, type KeptChoice } from './BoardCard';
+import { BoardContextMenu, SelectionBar, type BoardAction } from './BoardActionsMenu';
+import { BoardShortcuts, MOD } from './BoardShortcuts';
 import { BoardGroupFrame } from './BoardGroupFrame';
 import { SourcesDrawer } from './SourcesDrawer';
 import { authorLine, objectLabel, type ObjectView } from './ObjectCardBody';
@@ -226,6 +230,11 @@ const FALLBACK_SIZE: Size = { width: 1000, height: 700 };
 const SHORTCUT_FIT = '⇧1';
 const SHORTCUT_ZOOM_RESET = '⌘0';
 const SHORTCUT_GROUP = 'G';
+const SHORTCUT_DELETE = '⌫';
+const SHORTCUT_UNDO = `${MOD} Z`;
+const SHORTCUT_PALETTE = `${MOD} K`;
+/** Pixels between the selection bar and the selection's top edge. */
+const SELECTION_BAR_GAP = 44;
 /** How many steps ⌘Z can take back. */
 const UNDO_LIMIT = 50;
 
@@ -1969,6 +1978,152 @@ function BoardSurface({
   }, [switchLens, itemsById, container, goTo, placeRef]);
 
 
+  // ---- What can be done with the selection, where it can be seen (discoverability plan P1) ----
+
+  const discussSelection = React.useCallback(() => {
+    const conversation = conversationTarget(containerKey(container));
+    if (conversation) conversation.attach([...selection].flatMap((id) => (itemsById.get(id) ? [itemsById.get(id)!.ref] : [])));
+  }, [container, selection, itemsById]);
+  const markCards = React.useCallback(
+    (cardIds: readonly string[], mark: (typeof PERSON_MARKS)[number] | null) =>
+      void run(setFreeCardMark(deps, container, cardIds, mark)).then(() => setAnnouncement(t(mark ? 'board.announce.marked' : 'board.announce.unmarked'))),
+    [run, deps, container, t],
+  );
+
+  const selectionActions = React.useMemo((): BoardAction[] => {
+    const remove: BoardAction = { id: 'delete', icon: 'trash', label: t('board.actions.delete'), shortcut: SHORTCUT_DELETE, danger: true, run: removeSelected };
+    if (selectedGroup) {
+      return [
+        { id: 'rename', icon: 'rename', label: t('board.actions.rename'), shortcut: 'F2', run: () => setRenamingGroup(selectedGroup) },
+        remove,
+      ];
+    }
+    if (selectedLink) return [remove];
+    if (selection.size === 0) return [];
+    const items = [...selection].flatMap((id) => (itemsById.get(id) ? [itemsById.get(id)!] : []));
+    if (items.length === 0) return [];
+    const cards = items.flatMap((i) => (i.ref.kind === 'free' && freeById.get(i.ref.id) ? [freeById.get(i.ref.id)!] : []));
+    const list: BoardAction[] = [];
+    const only = items.length === 1 ? items[0]! : null;
+    if (only?.ref.kind === 'free') {
+      list.push({
+        id: 'edit',
+        icon: 'pen',
+        label: t('board.actions.edit'),
+        shortcut: '↵',
+        run: () => {
+          if (viewport.zoom < COMPACT_ZOOM) resetZoom();
+          reveal(only);
+          setEditingId(only.id);
+        },
+      });
+    }
+    // Marks only on the person's own kind of cards: not a message quote, an agenda or a card in a write-alone area.
+    if (cards.length > 0 && cards.length === items.length && cards.every((c) => !c.aloneIn && (!c.mark || (PERSON_MARKS as readonly string[]).includes(c.mark)))) {
+      const current = cards.every((c) => c.mark === cards[0]!.mark) ? cards[0]!.mark ?? null : undefined;
+      const ids = cards.map((c) => c.id);
+      list.push({
+        id: 'mark',
+        icon: 'question',
+        label: t('board.actions.mark'),
+        choices: [
+          ...PERSON_MARKS.map((m) => ({ id: m, label: t(`board.card.mark.${m}`), current: current === m, run: () => markCards(ids, m) })),
+          { id: 'none', label: t('board.actions.mark.none'), current: current === null, run: () => markCards(ids, null) },
+        ],
+      });
+    }
+    if (only && pointable(only)) list.push({ id: 'make-point', icon: 'point', label: t('board.point.make'), run: () => void upgradeToPoint() });
+    if (only && disagreementOps?.canManage && (only.ref.kind === 'free' || (only.ref.kind === 'knowledge' && only.ref.objectKind === 'claim'))) {
+      list.push({ id: 'dispute', icon: 'people', label: t('board.dispute.raise'), run: () => void raiseDispute() });
+    }
+    if (items.length === 2) list.push({ id: 'link', icon: 'link', label: t('board.actions.link'), shortcut: 'L', run: () => linkCards(items[0]!.id, items[1]!.id) });
+    list.push({ id: 'group', icon: 'group', label: t('board.group.wrap'), shortcut: SHORTCUT_GROUP, run: () => void createGroup() });
+    if (writeFromPoints && selectedPoints.length > 0) list.push({ id: 'write-up', icon: 'notes', label: t('board.output.writeUp', { count: selectedPoints.length }), run: () => void writeUp() });
+    if (conversationTarget(containerKey(container))) list.push({ id: 'discuss', icon: 'chat', label: t('board.actions.discuss'), shortcut: `${MOD} ↵`, run: discussSelection });
+    list.push(remove);
+    return list;
+  }, [t, removeSelected, selectedGroup, selectedLink, selection, itemsById, freeById, viewport.zoom, resetZoom, reveal, markCards, pointable, upgradeToPoint, disagreementOps, raiseDispute, linkCards, createGroup, writeFromPoints, selectedPoints.length, writeUp, container, discussSelection]);
+
+  /** Right-click on the board itself, at `at` (board coordinates). */
+  const surfaceActions = React.useCallback(
+    (at: Point): BoardAction[] => [
+      { id: 'new-card', icon: 'add', label: t('board.add'), shortcut: t('board.actions.doubleClick'), run: () => void createCardAt(at) },
+      { id: 'new-group', icon: 'group', label: t('board.group.new'), shortcut: SHORTCUT_GROUP, run: () => void createGroup() },
+      ...(state.items.length > 0 ? [{ id: 'fit', icon: 'fit' as const, label: t('board.zoom.fit'), shortcut: SHORTCUT_FIT, run: fitAll }] : []),
+      { id: 'palette', icon: 'search', label: t('board.palette.label'), shortcut: SHORTCUT_PALETTE, run: () => setPaletteOpen(true) },
+    ],
+    [t, createCardAt, createGroup, state.items.length, fitAll],
+  );
+
+  const historySize = React.useSyncExternalStore(
+    React.useCallback((fn: () => void) => history.subscribe(fn), [history]),
+    () => history.size,
+  );
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  /** The board's own commands that had no button (they were only in ⌘K). */
+  const moreActions = React.useMemo((): BoardAction[] => {
+    const list: BoardAction[] = [];
+    if (actions.group) list.push({ id: 'alone-zone', icon: 'people', label: t('board.alone.start'), run: () => void startZone() });
+    list.push({ id: 'agenda', icon: 'task', label: t('board.meeting.agenda'), run: () => void makeAgenda() });
+    list.push({ id: 'snapshot', icon: 'save', label: t('board.meeting.snapshot'), run: meetingDone });
+    if (state.snapshots.length > 0) list.push({ id: 'compare', icon: 'restore', label: t('board.compare.open'), run: () => setComparing(true) });
+    if (actions.exportProject) {
+      const save = actions.exportProject;
+      list.push({ id: 'export', icon: 'export', label: t('board.palette.export'), run: () => void save().catch(() => setNotice({ text: t('board.palette.exportFailed') })) });
+    }
+    return list;
+  }, [actions.group, actions.exportProject, t, startZone, makeAgenda, meetingDone, state.snapshots.length]);
+  const [menu, setMenu] = React.useState<{ at: Point; actions: BoardAction[] } | null>(null);
+  const closeMenu = React.useCallback(() => {
+    setMenu(null);
+    rootRef.current?.focus({ preventScroll: true });
+  }, []);
+  const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    // Text being typed or read keeps the system's own menu (copy, paste, spelling).
+    if (isTyping(target) || target.closest('[data-card-reader]') || target.closest('[data-board-ui]')) return;
+    e.preventDefault();
+    const at = localPoint(e.clientX, e.clientY);
+    const lineId = target.closest<HTMLElement>('[data-link-id]')?.dataset.linkId;
+    if (lineId) {
+      setSelection(new Set());
+      setSelectedGroup(null);
+      setSelectedLink(lineId);
+      setMenu({ at, actions: [] });
+      return;
+    }
+    const itemId = target.closest<HTMLElement>('[data-item-id]')?.dataset.itemId;
+    if (itemId && itemsById.has(itemId)) {
+      // The menu acts on what is selected: right-clicking outside it selects just this card.
+      if (!selection.has(itemId)) select([itemId], false);
+      setMenu({ at, actions: [] });
+      return;
+    }
+    setSelection(new Set());
+    setSelectedLink(null);
+    setSelectedGroup(null);
+    setMenu({ at, actions: surfaceActions(screenToBoard(viewport, at)) });
+  };
+  // A card's menu follows the selection it acts on (filled in once the right-click has selected it).
+  const menuActions = menu && menu.actions.length === 0 ? selectionActions : menu?.actions ?? [];
+
+  /** Where the bar goes: above the selection, or below it when there is no room above. */
+  const selectionBarAt = React.useMemo((): Point | null => {
+    if (menu || editingId || reading || preview.offset || preview.marquee || preview.link) return null;
+    const ids = selectedGroup ? [] : [...selection];
+    const bounds = selectedGroup
+      ? groupsById.get(selectedGroup)?.bounds ?? null
+      : unionBounds(ids.flatMap((id) => (itemsById.get(id) ? [itemsById.get(id)!] : [])).map((i) => ({ x: i.x, y: i.y, w: i.w, h: i.h })));
+    if (!bounds) return null;
+    const top = boardToScreen(viewport, { x: bounds.x + bounds.w / 2, y: bounds.y });
+    const bottom = boardToScreen(viewport, { x: bounds.x, y: bounds.y + bounds.h }).y;
+    const x = Math.min(Math.max(top.x, 120), Math.max(120, size.width - 120));
+    if (top.y - SELECTION_BAR_GAP >= 8) return { x, y: top.y - SELECTION_BAR_GAP };
+    if (bottom + SELECTION_BAR_GAP + 36 < size.height) return { x, y: bottom + 8 };
+    return { x, y: 8 };
+  }, [menu, editingId, reading, preview, selectedGroup, selection, groupsById, itemsById, viewport, size]);
+
   // ---- Keyboard ------------------------------------------------------------------------
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -1996,6 +2151,11 @@ function BoardSurface({
       if (e.key.length === 1 && !mod) typedAhead.current += e.key;
       else if (e.key === 'Backspace') typedAhead.current = typedAhead.current.slice(0, -1);
       e.preventDefault();
+      return;
+    }
+    if (e.key === '?') {
+      e.preventDefault();
+      setShortcutsOpen((v) => !v);
       return;
     }
     if (e.key === ' ') {
@@ -2287,6 +2447,7 @@ function BoardSurface({
         onPointerUp={(e) => endGesture(e, false)}
         onPointerCancel={(e) => endGesture(e, true)}
         onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
         onDragOver={onDragOver}
         onDrop={onDrop}
         // Where `overflow: clip` is missing, undo any scroll (focus, text selection) the same way.
@@ -2450,6 +2611,18 @@ function BoardSurface({
             />
           )}
         </div>
+        {selectionBarAt && (
+          <SelectionBar actions={selectionActions} at={selectionBarAt} label={t('board.actions.label')} onDone={() => rootRef.current?.focus({ preventScroll: true })} />
+        )}
+        {menu && (
+          <BoardContextMenu
+            actions={menuActions}
+            // Kept inside the board: a menu opened near the right or bottom edge opens towards the middle.
+            at={{ x: Math.max(8, Math.min(menu.at.x, size.width - 230)), y: Math.max(8, Math.min(menu.at.y, size.height - 40 - 32 * menuActions.length)) }}
+            label={t('board.actions.menu')}
+            onClose={closeMenu}
+          />
+        )}
         {state.items.length === 0 &&
           (content.loaded && content.sources.length === 0 && addSources ? (
             // A new project: one sentence, two actions (plan §8).
@@ -2540,14 +2713,16 @@ function BoardSurface({
         <span className="board__tool-sep" aria-hidden />
         <button
           type="button"
-          className="board__tool"
+          className="board__tool board__tool--label"
           onClick={() => setPaletteOpen(true)}
-          title={t('board.palette.open')}
-          aria-label={t('board.palette.open')}
+          title={`${t('board.palette.label')} (${SHORTCUT_PALETTE})`}
+          aria-label={t('board.palette.label')}
           aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K"
           data-testid="board-palette-open"
         >
           <Icon name="search" size="sm" />
+          <span className="board__tool-text">{t('board.palette.short')}</span>
         </button>
         <button
           type="button"
@@ -2562,7 +2737,7 @@ function BoardSurface({
         </button>
         {lens !== 'outline' && (
           <>
-        <button type="button" className="board__tool" onClick={createCardInView} title={t('board.add')} aria-label={t('board.add')} data-testid="board-add">
+        <button type="button" className="board__tool" onClick={createCardInView} title={`${t('board.add')} (${t('board.actions.doubleClick')})`} aria-label={t('board.add')} data-testid="board-add">
           <Icon name="add" size="sm" />
         </button>
         <button
@@ -2593,14 +2768,26 @@ function BoardSurface({
             <span>{t('board.output.writeUpShort')}</span>
           </button>
         )}
+        <button
+          type="button"
+          className="board__tool"
+          onClick={undoLast}
+          disabled={historySize === 0}
+          title={`${t('board.undo.button')} (${SHORTCUT_UNDO})`}
+          aria-label={t('board.undo.button')}
+          aria-keyshortcuts="Meta+Z"
+          data-testid="board-undo"
+        >
+          <Icon name="undo" size="sm" />
+        </button>
         <span className="board__tool-sep" aria-hidden />
-        <button type="button" className="board__tool" onClick={() => zoomBy(1 / ZOOM_STEP)} title={t('board.zoom.out')} aria-label={t('board.zoom.out')}>
+        <button type="button" className="board__tool" onClick={() => zoomBy(1 / ZOOM_STEP)} title={`${t('board.zoom.out')} (${MOD} −)`} aria-label={t('board.zoom.out')}>
           <Icon name="zoomOut" size="sm" />
         </button>
-        <button type="button" className="board__tool board__tool--zoom" onClick={resetZoom} title={t('board.zoom.reset')} data-testid="board-zoom">
+        <button type="button" className="board__tool board__tool--zoom" onClick={resetZoom} title={`${t('board.zoom.reset')} (${MOD} 0)`} data-testid="board-zoom">
           {t('board.zoom.level', { percent: Math.round(clampZoom(viewport.zoom) * 100) })}
         </button>
-        <button type="button" className="board__tool" onClick={() => zoomBy(ZOOM_STEP)} title={t('board.zoom.in')} aria-label={t('board.zoom.in')}>
+        <button type="button" className="board__tool" onClick={() => zoomBy(ZOOM_STEP)} title={`${t('board.zoom.in')} (${MOD} +)`} aria-label={t('board.zoom.in')}>
           <Icon name="zoomIn" size="sm" />
         </button>
         <button
@@ -2608,14 +2795,42 @@ function BoardSurface({
           className="board__tool"
           onClick={fitAll}
           disabled={state.items.length === 0}
-          title={t('board.zoom.fit')}
+          title={`${t('board.zoom.fit')} (${SHORTCUT_FIT})`}
           aria-label={t('board.zoom.fit')}
         >
           <Icon name="fit" size="sm" />
         </button>
           </>
         )}
+        <span className="board__tool-more">
+          <button
+            type="button"
+            className={`board__tool${moreOpen ? ' is-current' : ''}`}
+            onClick={() => setMoreOpen((v) => !v)}
+            title={t('board.more')}
+            aria-label={t('board.more')}
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            data-testid="board-more"
+          >
+            <Icon name="more" size="sm" />
+          </button>
+          {moreOpen && <BoardContextMenu actions={moreActions} placement="above-end" label={t('board.more')} onClose={() => setMoreOpen(false)} />}
+        </span>
+        <button
+          type="button"
+          className={`board__tool${shortcutsOpen ? ' is-current' : ''}`}
+          onClick={() => setShortcutsOpen((v) => !v)}
+          title={`${t('board.keys.title')} (?)`}
+          aria-label={t('board.keys.title')}
+          aria-keyshortcuts="?"
+          aria-expanded={shortcutsOpen}
+          data-testid="board-keys"
+        >
+          <Icon name="keyboard" size="sm" />
+        </button>
       </div>
+      {shortcutsOpen && <BoardShortcuts onClose={() => { setShortcutsOpen(false); rootRef.current?.focus({ preventScroll: true }); }} />}
 
       {chooserPair && chooserAt && (
         <RelationChooser

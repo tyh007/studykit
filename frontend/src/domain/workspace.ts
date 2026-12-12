@@ -123,7 +123,9 @@ export type SurfaceKind =
   | 'output'          // Output Editor
   | 'workbench'       // v0.5 Research project workbench (ADR-003)
   | 'search'          // Global Search
-  | 'settings';       // Settings
+  | 'settings'        // Settings
+  | 'memory'          // What the AI remembers about me (v0.6)
+  | 'skills';         // My skills (v0.6)
 
 export function isSurfaceKind(value: unknown): value is SurfaceKind {
   switch (value) {
@@ -146,6 +148,8 @@ export function isSurfaceKind(value: unknown): value is SurfaceKind {
     case 'workbench':
     case 'search':
     case 'settings':
+    case 'memory':
+    case 'skills':
       return true;
     default:
       return false;
@@ -183,6 +187,8 @@ export const CROSS_MODE_SURFACES: ReadonlySet<SurfaceKind> = new Set<SurfaceKind
   'reader',
   'search',
   'settings',
+  'memory',
+  'skills',
 ]);
 
 /**

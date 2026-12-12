@@ -63,6 +63,8 @@ export interface MemoryPageProps {
    */
   readonly comingBack?: readonly { readonly cardId: string; readonly text: string; readonly remembered: boolean }[];
   readonly onRememberQuestion?: (cardId: string, text: string) => Promise<unknown>;
+  /** Opened outside any project (from the home page): only my own memory. */
+  readonly personalOnly?: boolean;
 }
 
 const SOURCE_LABEL: Record<SourceLink['type'], MessageKey> = {
@@ -224,26 +226,28 @@ export function MemoryPage(props: MemoryPageProps): React.ReactElement {
         </section>
       )}
 
-      <section className="memory-group" aria-labelledby="memory-group-project" data-testid="memory-group-project">
-        <div className="memory-group__head">
-          <h3 id="memory-group-project">{t('memory.project.title')}</h3>
-        </div>
-        <p className="memory-group__hint">{t(props.canEditProject ? 'memory.project.hint' : 'memory.project.readOnly')}</p>
-        {props.projectRuns && (
-          <TidyRecord deps={props.deps} container={props.project} memories={props.projectMemories} runs={props.projectRuns} cap={MEMORY_CAP.team} editable={props.canEditProject} run={run} />
-        )}
-        <MemoryList
-          items={project}
-          container={props.project}
-          editable={props.canEditProject}
-          muted={false}
-          empty={t(searching ? 'memory.search.none' : 'memory.project.empty')}
-          use={use}
-          searching={searching}
-          {...props}
-          run={run}
-        />
-      </section>
+      {!props.personalOnly && (
+        <section className="memory-group" aria-labelledby="memory-group-project" data-testid="memory-group-project">
+          <div className="memory-group__head">
+            <h3 id="memory-group-project">{t('memory.project.title')}</h3>
+          </div>
+          <p className="memory-group__hint">{t(props.canEditProject ? 'memory.project.hint' : 'memory.project.readOnly')}</p>
+          {props.projectRuns && (
+            <TidyRecord deps={props.deps} container={props.project} memories={props.projectMemories} runs={props.projectRuns} cap={MEMORY_CAP.team} editable={props.canEditProject} run={run} />
+          )}
+          <MemoryList
+            items={project}
+            container={props.project}
+            editable={props.canEditProject}
+            muted={false}
+            empty={t(searching ? 'memory.search.none' : 'memory.project.empty')}
+            use={use}
+            searching={searching}
+            {...props}
+            run={run}
+          />
+        </section>
+      )}
     </div>
   );
 }

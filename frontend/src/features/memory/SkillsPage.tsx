@@ -43,6 +43,8 @@ export interface SkillsPageProps {
   readonly personalSkills: readonly Skill[];
   /** Whether this person may add to the project's skills (owner / editor). */
   readonly canEditProject: boolean;
+  /** Opened outside any project (from the home page): only my own skills. */
+  readonly personalOnly?: boolean;
   readonly names: Readonly<Record<string, string>>;
   /** Open with the editor filled in ("Save as skill" in the conversation). */
   readonly draft?: SkillDraft | null;
@@ -215,28 +217,30 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
         </details>
       )}
 
-      <section className="memory-group" aria-labelledby="skills-group-project" data-testid="skills-group-project">
-        <div className="memory-group__head">
-          <h3 id="skills-group-project">{t('skills.project.title')}</h3>
-        </div>
-        <p className="memory-group__hint">{t(props.canEditProject ? 'skills.project.hint' : 'skills.project.readOnly')}</p>
-        {props.projectSkills.length === 0 ? (
-          <p className="memory-group__empty">{t('skills.project.empty')}</p>
-        ) : (
-          <ul className="memory-list">
-            {props.projectSkills.map((skill) => (
-              <SkillRow
-                key={skill.id}
-                skill={skill}
-                editable={props.canEditProject && !(skill.sharedFrom && mineIds.has(skill.sharedFrom.skillId))}
-                by={skill.createdBy.userId === props.deps.actor.userId ? t('memory.you') : props.names[skill.createdBy.userId] ?? t('memory.member')}
-                onEdit={() => setEditing({ mode: 'edit', skill, container: props.project })}
-                onRemove={() => run(() => removeSkill(props.deps, props.project, skill.id))}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+      {!props.personalOnly && (
+        <section className="memory-group" aria-labelledby="skills-group-project" data-testid="skills-group-project">
+          <div className="memory-group__head">
+            <h3 id="skills-group-project">{t('skills.project.title')}</h3>
+          </div>
+          <p className="memory-group__hint">{t(props.canEditProject ? 'skills.project.hint' : 'skills.project.readOnly')}</p>
+          {props.projectSkills.length === 0 ? (
+            <p className="memory-group__empty">{t('skills.project.empty')}</p>
+          ) : (
+            <ul className="memory-list">
+              {props.projectSkills.map((skill) => (
+                <SkillRow
+                  key={skill.id}
+                  skill={skill}
+                  editable={props.canEditProject && !(skill.sharedFrom && mineIds.has(skill.sharedFrom.skillId))}
+                  by={skill.createdBy.userId === props.deps.actor.userId ? t('memory.you') : props.names[skill.createdBy.userId] ?? t('memory.member')}
+                  onEdit={() => setEditing({ mode: 'edit', skill, container: props.project })}
+                  onRemove={() => run(() => removeSkill(props.deps, props.project, skill.id))}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="memory-group" aria-labelledby="skills-group-builtin" data-testid="skills-group-builtin">
         <div className="memory-group__head">
