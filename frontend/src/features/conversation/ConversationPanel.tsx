@@ -68,6 +68,8 @@ import {
   boardTarget,
   MESSAGE_DRAG_TYPE,
   registerConversationTarget,
+  setBoardSuggestions,
+  type BoardSuggestionMark,
   type MessageDragData,
 } from '../board/boardBridge';
 import { DiscussionStatus } from './DiscussionStatus';
@@ -201,6 +203,22 @@ export function ConversationPanel(props: ConversationPanelProps): React.ReactEle
     for (const o of state?.draftOutcomes ?? []) map.set(`${o.messageId}:${o.draftId}`, o);
     return map;
   }, [state?.draftOutcomes]);
+  // The AI's suggestions no one has answered yet are drawn on the board too.
+  const waitingSuggestions = React.useMemo(
+    () =>
+      messages.flatMap((m) =>
+        m.embeds.flatMap((e): BoardSuggestionMark[] => {
+          if (e.type !== 'suggestion' || outcomes.has(`${m.id}:${e.suggestion.suggestionId}`)) return [];
+          const x = e.suggestion;
+          return x.op === 'remove'
+            ? [{ messageId: m.id, suggestionId: x.suggestionId, op: 'remove', refs: x.refs }]
+            : [{ messageId: m.id, suggestionId: x.suggestionId, op: 'relate', evidenceId: x.evidenceId, claimId: x.claimId, relation: x.relation }];
+        }),
+      ),
+    [messages, outcomes],
+  );
+  React.useEffect(() => setBoardSuggestions(key, waitingSuggestions), [key, waitingSuggestions]);
+  React.useEffect(() => () => setBoardSuggestions(key, []), [key]);
   const personal = props.personal;
   const skillUse = React.useSyncExternalStore(subscribeSkillUse, () => readSkillUse(me));
   const skills = React.useMemo(() => {

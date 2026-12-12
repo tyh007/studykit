@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
-import { readText } from '../../domain/text';
+import { MAX_TEXT_LENGTH, readText } from '../../domain/text';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import { NotesBeside } from './NotesBeside';
 
@@ -47,5 +47,25 @@ describe('notes beside the slides', () => {
     area.setSelectionRange(8, 8);
     fireEvent.click(area);
     expect(onPage).toHaveBeenCalledWith(5);
+  });
+
+  it('says how much room is left near the limit, and when a save did not go through', async () => {
+    const { repository } = setup(1);
+    const area = (await screen.findByTestId('notes-text')) as HTMLTextAreaElement;
+    await waitFor(() => expect(area.disabled).toBe(false));
+    expect(area.maxLength).toBe(MAX_TEXT_LENGTH);
+    expect(screen.queryByTestId('notes-room')).toBeNull();
+    fireEvent.change(area, { target: { value: '[p.1] ' + 'x'.repeat(MAX_TEXT_LENGTH - 1000) } });
+    expect(screen.getByTestId('notes-room')).toHaveTextContent('Room for 994 more characters');
+    fireEvent.blur(area);
+    await waitFor(async () => expect((await repository.load(C)).freeCards).toHaveLength(1));
+
+    vi.spyOn(repository, 'transact').mockRejectedValueOnce(new Error('disk full'));
+    fireEvent.change(area, { target: { value: area.value + 'y' } });
+    fireEvent.blur(area);
+    expect(await screen.findByTestId('notes-unsaved')).toHaveTextContent('Not saved yet');
+    fireEvent.change(area, { target: { value: area.value + 'z' } });
+    fireEvent.blur(area);
+    await waitFor(() => expect(screen.queryByTestId('notes-unsaved')).toBeNull());
   });
 });

@@ -20,6 +20,7 @@ import {
   reviewOrder,
   saveReview,
   withExamDate,
+  withFitted,
   withFlipped,
   withRecall,
   withSeeAgain,
@@ -30,9 +31,9 @@ import {
   type ReviewState,
   type ReviewStore,
 } from '../../application/study/courseReview';
-import { TARGET_RETENTION } from '../../application/study/fsrs';
+import { fitData, fitWeights, MIN_FIT_CARDS, MIN_FIT_REVIEWS, TARGET_RETENTION } from '../../application/study/fsrs';
 import type { EntityContainer } from '../../domain/entityMeta';
-import { readText } from '../../domain/text';
+import { MAX_TEXT_LENGTH, readText } from '../../domain/text';
 import { useT } from '../../shared/i18n';
 import { useBoardState } from '../board/useBoardState';
 import './course-review.css';
@@ -181,6 +182,7 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
               ))}
             </select>
           </label>
+          <FitLine review={review} update={update} />
         </p>
       )}
       {cards.length === 0 ? (
@@ -226,6 +228,7 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
             <span className="course-review__label">{t('review.recall')}</span>
             <textarea
               value={answer}
+              maxLength={MAX_TEXT_LENGTH}
               onChange={(e) => setAnswer(e.target.value)}
               onBlur={keepAnswer}
               rows={4}
@@ -263,5 +266,53 @@ export function CourseReview(props: CourseReviewProps): React.ReactElement {
         </article>
       )}
     </div>
+  );
+}
+
+/**
+ * Fitting the forgetting curve to the person's own ratings: offered once
+ * there are enough of them, done only when they ask, undone in one click.
+ */
+function FitLine(props: { readonly review: ReviewState; readonly update: (next: ReviewState) => void }): React.ReactElement | null {
+  const t = useT();
+  const { review, update } = props;
+  const [status, setStatus] = React.useState<'idle' | 'fitting' | 'no-better'>('idle');
+  const data = React.useMemo(() => fitData(review.log ?? []), [review.log]);
+  if (review.fitted) {
+    return (
+      <span className="course-review__fit" data-testid="course-review-fitted">
+        {' '}
+        {t('courseReview.fit.done', { count: review.fitted.reviews })}{' '}
+        <button type="button" className="course-review__link" onClick={() => update(withFitted(review, null, new Date().toISOString()))} data-testid="course-review-fit-reset">
+          {t('courseReview.fit.reset')}
+        </button>
+      </span>
+    );
+  }
+  if (data.reviews < MIN_FIT_REVIEWS || data.cards < MIN_FIT_CARDS) return null;
+  const fit = (): void => {
+    setStatus('fitting');
+    // Let "Adjusting…" show before the work (a second or so for thousands of ratings).
+    window.setTimeout(() => {
+      const fitted = fitWeights(review.log ?? []);
+      if (fitted) {
+        setStatus('idle');
+        update(withFitted(review, fitted, new Date().toISOString()));
+      } else {
+        setStatus('no-better');
+      }
+    }, 30);
+  };
+  return (
+    <span className="course-review__fit">
+      {' '}
+      {status === 'no-better' ? (
+        <span data-testid="course-review-fit-no-better">{t('courseReview.fit.noBetter')}</span>
+      ) : (
+        <button type="button" className="course-review__link" onClick={fit} disabled={status === 'fitting'} data-testid="course-review-fit">
+          {status === 'fitting' ? t('courseReview.fit.fitting') : t('courseReview.fit.offer', { count: data.reviews })}
+        </button>
+      )}
+    </span>
   );
 }

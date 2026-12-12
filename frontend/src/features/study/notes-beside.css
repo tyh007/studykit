@@ -52,3 +52,15 @@
   line-height: 1.6;
   white-space: pre-wrap;
 }
+
+.notes-beside__warn {
+  color: var(--color-danger);
+  font-size: 0.75rem;
+}
+
+.notes-beside__room {
+  margin: 0;
+  padding: 6px 14px 10px;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}

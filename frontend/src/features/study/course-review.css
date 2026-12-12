@@ -140,3 +140,20 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Fitting the curve to the person's ratings: a quiet text button in the note. */
+.course-review__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.course-review__link:disabled {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  cursor: default;
+}

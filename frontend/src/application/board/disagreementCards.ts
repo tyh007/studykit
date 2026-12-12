@@ -13,7 +13,7 @@ import type { Decision } from '../../domain/conversation';
 import type { Disagreement } from '../../domain/brainstorm';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { confirmDecision, placeDisagreement, type ConversationDeps, type Spot } from '../conversation/conversationUseCases';
-import { addPosition, linkDecision, openDisagreement, settleDisagreement } from '../research/brainstorm';
+import { addPosition, linkDecision, openDisagreement, settleDisagreement } from '../research/disagreements';
 import type { ResearchRepository } from '../research/researchRepository';
 import type { Clash } from '../../features/conversation/status';
 

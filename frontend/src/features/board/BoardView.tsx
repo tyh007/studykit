@@ -55,10 +55,12 @@ import type { MessageKey } from '../../shared/i18n';
 import { containerKey, type EntityContainer } from '../../domain/entityMeta';
 import { quoteToBoard } from '../../application/conversation/conversationUseCases';
 import {
+  boardSuggestions,
   conversationTarget,
   MESSAGE_DRAG_TYPE,
   readMessageDrag,
   registerBoardTarget,
+  subscribeBoardSuggestions,
 } from './boardBridge';
 import type { BoardState } from '../../repositories/board';
 import { useT, errorDetail } from '../../shared/i18n';
@@ -80,6 +82,7 @@ import {
   DISAGREEMENT_OPEN_SIZE,
   readingCardSize,
   READING_MARGIN,
+  uncoveredSize,
   READING_BOTTOM_RESERVE,
   SOURCE_CARD_SIZE,
   READING_CARD_SIZE,
@@ -349,6 +352,11 @@ function BoardSurface({
   stateRef.current = state;
   const sizeRef = React.useRef(size);
   sizeRef.current = size;
+  const waitingSuggestions = React.useSyncExternalStore(subscribeBoardSuggestions, () => boardSuggestions(containerKey(container)));
+  // The part of the view not covered on the right (the conversation floating over a narrow window).
+  const coveredRightRef = React.useRef(0);
+  coveredRightRef.current = actions.coveredRight ?? 0;
+  const room = React.useCallback(() => uncoveredSize(sizeRef.current, coveredRightRef.current), []);
 
   // ---- Derived from the stored state ------------------------------------
 
@@ -611,7 +619,7 @@ function BoardSurface({
   const reveal = React.useCallback((item: BoardItem) => {
     // Room below for the zoom bar, so a revealed card never ends up under it.
     setLocalViewport((v) =>
-      revealBoundsBeside(v, sizeRef.current, { x: item.x, y: item.y, w: item.w, h: item.h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()),
+      revealBoundsBeside(v, room(), { x: item.x, y: item.y, w: item.w, h: item.h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()),
     );
   }, []);
 
@@ -621,7 +629,7 @@ function BoardSurface({
     const y = Math.min(...items.map((i) => i.y));
     const w = Math.max(...items.map((i) => i.x + i.w)) - x;
     const h = Math.max(...items.map((i) => i.y + i.h)) - y;
-    setLocalViewport((v) => revealBoundsBeside(v, sizeRef.current, { x, y, w, h: h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()));
+    setLocalViewport((v) => revealBoundsBeside(v, room(), { x, y, w, h: h + READING_BOTTOM_RESERVE / v.zoom }, coveredLeft()));
   }, []);
 
   const select = React.useCallback((ids: Iterable<string>, announce = true) => {
@@ -746,7 +754,7 @@ function BoardSurface({
     setEditingId(null);
     select([itemId], false);
     setReading((prev) => ({ itemId, page: Math.max(1, page), count: prev?.itemId === itemId ? prev.count : 0 }));
-    const s = sizeRef.current;
+    const s = room();
     setLocalViewport((v) => {
       const atFull = zoomAt(v, { x: s.width / 2, y: s.height / 2 }, 1);
       const card = { x: item.x, y: item.y, ...readingCardSize(s, READING_MARGIN, readingMax) };
@@ -769,7 +777,7 @@ function BoardSurface({
     setEditingId(null);
     select([itemId], false);
     setReading({ itemId, page: 1, count: 0, mode: view });
-    const s = sizeRef.current;
+    const s = room();
     setLocalViewport((v) => {
       const atFull = zoomAt(v, { x: s.width / 2, y: s.height / 2 }, 1);
       const card = { x: item.x, y: item.y, ...readingCardSize(s, READING_MARGIN, WRITING_CARD_SIZE) };
@@ -811,7 +819,7 @@ function BoardSurface({
     setEditingId(null);
     select([itemId], false);
     setReading({ itemId, page: 1, count: 0, mode: 'dispute' });
-    const s = sizeRef.current;
+    const s = room();
     setLocalViewport((v) => {
       const atFull = zoomAt(v, { x: s.width / 2, y: s.height / 2 }, 1);
       const card = { x: item.x, y: item.y, ...readingCardSize(s, READING_MARGIN, DISAGREEMENT_OPEN_SIZE) };
@@ -2127,9 +2135,11 @@ function BoardSurface({
 
   // ---- Render ----------------------------------------------------------------------------
 
-  const readingSize = readingCardSize(size, READING_MARGIN, readingMax);
-  const writingSize = readingCardSize(size, READING_MARGIN, WRITING_CARD_SIZE);
-  const disputeSize = readingCardSize(size, READING_MARGIN, DISAGREEMENT_OPEN_SIZE);
+  // Opened cards fit the part of the view not covered on the right.
+  const roomNow = uncoveredSize(size, actions.coveredRight ?? 0);
+  const readingSize = readingCardSize(roomNow, READING_MARGIN, readingMax);
+  const writingSize = readingCardSize(roomNow, READING_MARGIN, WRITING_CARD_SIZE);
+  const disputeSize = readingCardSize(roomNow, READING_MARGIN, DISAGREEMENT_OPEN_SIZE);
   const offsetOf = (id: string) => (preview.offset?.ids.has(id) ? preview.offset : null);
   const shownBounds = (item: BoardItem): Bounds => {
     const o = offsetOf(item.id);
@@ -2176,6 +2186,18 @@ function BoardSurface({
     const ends = pairEnds(list[0]!);
     if (!ends || !intersects(unionBounds([ends.ra, ends.rb])!, view)) return [];
     return [{ relations: list, p1: ends.p1, p2: ends.p2 }];
+  });
+
+  // The AI's suggestions no one has answered yet (from the open conversation), dashed.
+  const removeSuggested = new Map<string, string>();
+  for (const m of waitingSuggestions) {
+    if (m.op === 'remove') for (const ref of m.refs) removeSuggested.set(itemIdFor(container, ref), m.messageId);
+  }
+  const suggestedLines = waitingSuggestions.flatMap((m) => {
+    if (m.op !== 'relate') return [];
+    const ends = pairEnds({ excerptId: m.evidenceId, pointId: m.claimId });
+    if (!ends || !intersects(unionBounds([ends.ra, ends.rb])!, view)) return [];
+    return [{ mark: m, p1: ends.p1, p2: ends.p2 }];
   });
 
   const linkLines = state.links.flatMap((link) => {
@@ -2303,7 +2325,7 @@ function BoardSurface({
               {...(group.aloneBy ? { zone: zoneView(group), onReveal } : {})}
             />
           ))}
-          <svg className="board__links" aria-hidden={linkLines.length + relationLines.length === 0}>
+          <svg className="board__links" aria-hidden={linkLines.length + relationLines.length + suggestedLines.length === 0}>
             <defs>
               <marker id="board-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
                 <path d="M1 1L9 5L1 9" />
@@ -2326,6 +2348,14 @@ function BoardSurface({
                 />
               );
             })}
+            {suggestedLines.map(({ mark, p1, p2 }) => (
+              <SuggestedLine
+                key={`${mark.messageId}:${mark.suggestionId}`}
+                p1={p1}
+                p2={p2}
+                label={t('board.suggest.relate', { relation: t(RELATION_LABEL[mark.relation]) })}
+              />
+            ))}
             {linkPreview && (
               <line
                 className="board__link-preview"
@@ -2362,6 +2392,7 @@ function BoardSurface({
                 {...(item.ref.kind === 'free' && freeById.get(item.ref.id)?.mark === 'agenda' ? { onMeetingDone: meetingDone } : {})}
                 {...(item.ref.kind === 'free' && openZones.has(freeById.get(item.ref.id)?.aloneIn ?? '') ? { alone: true } : {})}
                 {...(flash?.ids.has(item.id) ? { flashed: true } : {})}
+                {...(removeSuggested.has(item.id) ? { suggested: { label: t('board.suggest.remove'), onShow: () => showMessage(removeSuggested.get(item.id)!) } } : {})}
                 {...(item.ref.kind === 'free' && keptCards?.has(item.ref.id) ? { kept: keptView(keptCards.get(item.ref.id)!), onKept: chooseKept } : {})}
                 reader={
                   reading?.itemId === item.id && disputeOpen && item.ref.kind === 'disagreement'
@@ -2659,6 +2690,20 @@ const LinkLine = React.memo(function LinkLine(props: {
     </g>
   );
 });
+
+/** A relation the AI suggested and no one has answered yet: dashed, not selectable (answered in the conversation). */
+function SuggestedLine(props: { p1: Point; p2: Point; label: string }): React.ReactElement {
+  const { p1, p2 } = props;
+  const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  return (
+    <g className="board__link board__link--suggested" data-testid="board-suggested-line" aria-label={props.label}>
+      <line className="board__link-line" x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} vectorEffect="non-scaling-stroke" markerEnd="url(#board-arrow)" />
+      <text className="board__link-label" x={mid.x} y={mid.y} textAnchor="middle" dominantBaseline="central">
+        {props.label}
+      </text>
+    </g>
+  );
+}
 
 const RelationLine = React.memo(function RelationLine(props: {
   lineId: string;

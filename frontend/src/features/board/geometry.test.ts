@@ -138,6 +138,16 @@ describe('reading card size', () => {
     expect(readingCardSize({ width: 520, height: 467 })).toEqual({ w: 456, h: 355 });
     expect(readingCardSize({ width: 200, height: 150 })).toEqual({ w: 360, h: 320 });
   });
+
+  it('a course card opened under the floating conversation fits the part still showing', async () => {
+    const { readingCardSize, uncoveredSize } = await import('./content');
+    const view = { width: 1100, height: 900 };
+    expect(uncoveredSize(view, 340)).toEqual({ width: 760, height: 900 });
+    expect(readingCardSize(uncoveredSize(view, 340), 32, { w: 1180, h: 860 }).w).toBe(696);
+    // Too little left: the whole view, rather than a card too narrow to use.
+    expect(uncoveredSize({ width: 700, height: 900 }, 340)).toEqual({ width: 700, height: 900 });
+    expect(uncoveredSize(view, 0)).toEqual(view);
+  });
 });
 
 describe('openSpot: where a new card goes without covering others', () => {

@@ -18,7 +18,7 @@ import type { EntityContainer } from '../../domain/entityMeta';
 import { readText, writeText } from '../../domain/text';
 import { touchMeta } from '../../domain/entityMeta';
 import { now, type BoardDeps } from '../board/boardUseCases';
-import { rate, retrievability, TARGET_RETENTION, type CardMemory, type Recall } from './fsrs';
+import { isWeights, rate, retrievability, TARGET_RETENTION, type CardMemory, type FittedWeights, type Recall, type Weights } from './fsrs';
 
 /** The question cards of a board: made as questions, or written on it ending in a question mark. */
 export function questionCards(cards: readonly FreeCard[]): FreeCard[] {
@@ -46,10 +46,15 @@ export interface ReviewState {
   readonly retention?: number;
   /**
    * Every rating, oldest first, kept on this device: `[cardId, at (ISO),
-   * 1 | 2 | 3]`. Not used yet; it is what fitting FSRS to the person's own
-   * reviews will need (plan S5). Capped at `MAX_REVIEW_LOG`, oldest dropped.
+   * 1 | 2 | 3]`, for fitting FSRS to the person's own reviews. Capped at
+   * `MAX_REVIEW_LOG`, oldest dropped.
    */
   readonly log?: readonly ReviewLogEntry[];
+  /**
+   * Weights fitted to this person's ratings when they asked for it; absent:
+   * FSRS's defaults. Used for ratings from then on (memories so far stay).
+   */
+  readonly fitted?: { readonly weights: Weights; readonly reviews: number; readonly at: string };
 }
 
 export type ReviewLogEntry = readonly [cardId: string, at: string, recall: Recall];
@@ -104,10 +109,16 @@ export function loadReview(store: ReviewStore, userId: string, courseId: string)
       ...(v.memory && typeof v.memory === 'object' ? { memory: validMemory(v.memory) } : {}),
       ...(isRetentionChoice(v.retention) && v.retention !== TARGET_RETENTION ? { retention: v.retention } : {}),
       ...(Array.isArray(v.log) ? { log: v.log.filter(isLogEntry) } : {}),
+      ...(isFitted(v.fitted) ? { fitted: v.fitted } : {}),
     };
   } catch {
     return EMPTY_REVIEW;
   }
+}
+
+function isFitted(v: unknown): v is NonNullable<ReviewState['fitted']> {
+  const x = v as Partial<NonNullable<ReviewState['fitted']>> | null | undefined;
+  return !!x && isWeights(x.weights) && typeof x.reviews === 'number' && typeof x.at === 'string';
 }
 
 function validMemory(raw: object): Record<string, CardMemory> {
@@ -159,9 +170,16 @@ export function withRecall(state: ReviewState, cardId: string, recall: Recall, a
   const entry: ReviewLogEntry = [cardId, at, recall];
   return {
     ...state,
-    memory: { ...state.memory, [cardId]: rate(state.memory?.[cardId], recall, at) },
+    memory: { ...state.memory, [cardId]: rate(state.memory?.[cardId], recall, at, state.fitted?.weights) },
     log: [...(state.log ?? []), entry].slice(-MAX_REVIEW_LOG),
   };
+}
+
+/** Use weights fitted to the person's ratings (null: back to FSRS's defaults). */
+export function withFitted(state: ReviewState, fitted: FittedWeights | null, at: string): ReviewState {
+  const { fitted: _drop, ...rest } = state;
+  void _drop;
+  return fitted ? { ...rest, fitted: { weights: fitted.weights, reviews: fitted.reviews, at } } : rest;
 }
 
 /** S5: turned over this often, a question counts as one I keep coming back to. */

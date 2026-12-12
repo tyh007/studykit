@@ -26,11 +26,6 @@ import { useT } from './shared/i18n';
 
 // WP-11: feature code is loaded only when its surface is visible. This keeps
 // PDF, rich-text, literature, canvas, and export dependencies off startup.
-const LectureCaptureTrigger = React.lazy(() =>
-  import('./components/LectureCaptureTrigger').then((module) => ({
-    default: module.LectureCaptureTrigger,
-  })),
-);
 const PDFViewer = React.lazy(() => import('./components/PDFViewer'));
 const NoteEditor = React.lazy(() => import('./components/NoteEditor'));
 const AnnotationLayer = React.lazy(() => import('./components/AnnotationLayer'));
@@ -822,10 +817,6 @@ export function LectureView({
         <div className={`lecture-view slide-left-notes-right${cornellMode ? ' with-cornell' : ''}`}>
           {renderNotePanel(false)}
           {renderAnnotationPanel()}
-          <LectureCaptureTrigger
-            courseId={courseId}
-            lectureId={lecture.id}
-          />
         </div>
       </div>
     );
@@ -865,17 +856,6 @@ export function LectureView({
 
       {renderAnnotationPanel()}
 
-      {/* WP-04 Study capture trigger: a single floating
-          "Capture / Understand" button that opens the
-          UnderstandDrawer. The trigger returns `null` when
-          the `v04Study` flag is off, so the v0.3 lecture
-          surface is byte-for-byte unchanged on the default
-          build. The trigger is the *only* place the WP-04
-          Study slice touches the v0.3 main body. */}
-      <LectureCaptureTrigger
-        courseId={courseId}
-        lectureId={lecture.id}
-      />
     </div>
   );
 }

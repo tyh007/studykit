@@ -9,7 +9,11 @@
  *   conversation → board   show a card; which cards are in view (the
  *                          AI's context when nothing is referred to)
  *
- * Nothing here holds data: both sides read the shared repository.
+ *   conversation → board   the AI's suggestions still waiting for an
+ *                          answer, drawn on the board (dashed)
+ *
+ * Nothing here holds data: both sides read the shared repository (the
+ * waiting suggestions are only what the open conversation shows now).
  */
 
 import type { CanvasObjectRef } from '../../domain/canvas';
@@ -97,4 +101,41 @@ export function readMessageDrag(data: DataTransfer | null): MessageDragData | nu
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// The AI's suggestions still waiting (AI agent plan §2): drawn on the board
+// ---------------------------------------------------------------------------
+
+export type BoardSuggestionMark =
+  | { readonly messageId: string; readonly suggestionId: string; readonly op: 'remove'; readonly refs: readonly CanvasObjectRef[] }
+  | {
+      readonly messageId: string;
+      readonly suggestionId: string;
+      readonly op: 'relate';
+      readonly evidenceId: string;
+      readonly claimId: string;
+      readonly relation: 'supports' | 'contradicts' | 'qualifies';
+    };
+
+const NO_MARKS: readonly BoardSuggestionMark[] = [];
+const suggestionMarks = new Map<string, { readonly marks: readonly BoardSuggestionMark[]; readonly sig: string }>();
+const markListeners = new Set<() => void>();
+
+/** The open conversation says which suggestions wait for an answer. */
+export function setBoardSuggestions(key: string, marks: readonly BoardSuggestionMark[]): void {
+  const sig = marks.map((m) => `${m.messageId}:${m.suggestionId}`).join('|');
+  if ((suggestionMarks.get(key)?.sig ?? '') === sig) return;
+  if (marks.length === 0) suggestionMarks.delete(key);
+  else suggestionMarks.set(key, { marks, sig });
+  for (const l of markListeners) l();
+}
+
+export function boardSuggestions(key: string): readonly BoardSuggestionMark[] {
+  return suggestionMarks.get(key)?.marks ?? NO_MARKS;
+}
+
+export function subscribeBoardSuggestions(listener: () => void): () => void {
+  markListeners.add(listener);
+  return () => markListeners.delete(listener);
 }

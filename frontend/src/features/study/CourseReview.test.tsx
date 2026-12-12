@@ -4,7 +4,8 @@ import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
 import { createBoardRepository, createInMemoryBoardRecordStore } from '../../repositories/boardRepository';
 import { addFreeCard } from '../../application/board/boardUseCases';
-import { loadReview, questionCards, type ReviewStore } from '../../application/study/courseReview';
+import { loadReview, questionCards, saveReview, type ReviewStore } from '../../application/study/courseReview';
+import type { Recall } from '../../application/study/fsrs';
 import { CourseReview } from './CourseReview';
 
 const C = projectContainer(null, 'course-1');
@@ -49,5 +50,30 @@ describe('review: 按遗忘曲线排序 (S5, D3)', () => {
     const cards = (await repository.load(C)).freeCards;
     expect(questionCards(cards)).toHaveLength(2);
     expect(questionCards(cards).every((c) => c.mark !== 'todo')).toBe(true);
+  });
+
+  it('with enough ratings, offers to fit the curve to them; fitted weights can be dropped again', async () => {
+    const repository = createBoardRepository(createInMemoryBoardRecordStore());
+    let n = 0;
+    const deps = { repository, actor: userActor('u1'), newId: (p: string) => `${p}_${++n}` };
+    await addFreeCard(deps, C, { x: 0, y: 0, text: 'What is chunking?', mark: 'question' });
+    const map = new Map<string, string>();
+    const store: ReviewStore = { get: (k) => map.get(k) ?? null, set: (k, v) => void map.set(k, v) };
+    // A forgetful learner: 40 cards, six ratings each, mostly forgotten after a few days.
+    const log: [string, string, Recall][] = [];
+    for (let c = 0; c < 40; c++) {
+      for (let i = 0; i < 6; i++) log.push([`c${c}`, new Date(Date.UTC(2026, 0, 1 + i * 3, c)).toISOString(), i === 0 || (c + i) % 5 === 0 ? 3 : 1]);
+    }
+    saveReview(store, 'u1', 'course-1', { seeAgain: [], flipped: {}, spaced: true, log });
+
+    render(<CourseReview deps={deps} container={C} courseId="course-1" userId="u1" onOpenSource={() => undefined} store={store} />);
+    const offer = await screen.findByTestId('course-review-fit');
+    expect(offer.textContent).toBe('Fit the curve to my 200 ratings');
+    fireEvent.click(offer);
+    expect(await screen.findByTestId('course-review-fitted')).toHaveTextContent('Fitted to your 200 ratings.');
+    expect(loadReview(store, 'u1', 'course-1').fitted?.weights).toHaveLength(17);
+    fireEvent.click(screen.getByTestId('course-review-fit-reset'));
+    await waitFor(() => expect(loadReview(store, 'u1', 'course-1').fitted).toBeUndefined());
+    expect(screen.getByTestId('course-review-fit')).toBeTruthy();
   });
 });

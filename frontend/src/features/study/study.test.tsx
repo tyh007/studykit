@@ -4,7 +4,7 @@
  * Drives the full Study Verified Thought Loop end-to-end
  * through the production composition (real `StudyWiring`,
  * real `StudyProvider`, real `StudyHome` / `CourseHome` /
- * `ReviewWorkspace` / `UnderstandDrawer`). The test does
+ * `ReviewWorkspace`). The test does
  * NOT bypass the use cases to poke the repository directly
  * — every step is a real user gesture (click, type,
  * Accept / Reject / Continue without AI).
@@ -54,7 +54,6 @@ import {
   StudyHome,
   CourseHome,
   ReviewWorkspace,
-  UnderstandDrawer,
   useStudyDeps,
 } from '.';
 import { MemoryStudyRepository } from '../../application/study/studyRepository';
@@ -413,7 +412,7 @@ describe('features/study / Verified Thought Loop (integration)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Real StudyHome / CourseHome / ReviewWorkspace / UnderstandDrawer
+// Real StudyHome / CourseHome / ReviewWorkspace
 // ---------------------------------------------------------------------------
 
 describe('features/study / real components', () => {
@@ -431,37 +430,6 @@ describe('features/study / real components', () => {
     await waitFor(() => {
       expect(screen.getByTestId('v04-study-home-empty-courses')).toBeInTheDocument();
     });
-  });
-
-  it('UnderstandDrawer renders the composing phase and is keyboard-accessible', async () => {
-    const deps = makeStudyDeps({ router: null });
-    const container = {
-      workspaceId: null as string | null,
-      mode: 'study' as const,
-      kind: 'course' as const,
-      id: 'c-1',
-    };
-    render(
-      <WithDeps deps={deps}>
-        <UnderstandDrawer
-          courseId="c-1"
-          lectureId="lec-1"
-          locator={makeLocator()}
-          selectionText="Some passage text"
-          container={container}
-          onCompleted={() => undefined}
-          onClose={() => undefined}
-        />
-      </WithDeps>,
-    );
-    expect(screen.getByTestId('v04-understand-drawer')).toBeInTheDocument();
-    // The drawer is composed of textarea + buttons; the
-    // user can tab into them. We don't drive the full
-    // UI here — the use-case layer is what guarantees the
-    // state transitions, and the component layer is just
-    // the presentation.
-    expect(screen.getByTestId('v04-understand-question')).toBeInTheDocument();
-    expect(screen.getByTestId('v04-understand-attempt')).toBeInTheDocument();
   });
 
   it('ReviewWorkspace renders the empty state when no unresolved questions exist', async () => {

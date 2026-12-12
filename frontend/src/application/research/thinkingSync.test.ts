@@ -5,17 +5,8 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryResearchRepository } from './researchRepository';
-import {
-  addIdea,
-  addPosition,
-  attachEvidence,
-  editIdea,
-  openDisagreement,
-  revealIdeas,
-  setBrainstormMode,
-  settleDisagreement,
-  startBrainstorm,
-} from './brainstorm';
+import { addPosition, attachEvidence, openDisagreement, settleDisagreement } from './disagreements';
+import type { Brainstorm, Idea } from '../../domain/brainstorm';
 import { addPoint } from './argument';
 import { memoryMarks, pushThinking, thinkingAccess, thinkingApplyTarget, type SyncMarks, type ThinkingAccess, type ThinkingOp } from './thinkingSync';
 import { pullAndApply, __setClientIdForTests, __resetCursorsForTests } from '../collaboration/syncService';
@@ -73,6 +64,25 @@ async function deliver(ops: readonly ThinkingOp[], repo: MemoryResearchRepositor
   );
 }
 
+// Old brainstorm records (the use cases that wrote them were removed;
+// the records still sync so members' old ideas reach the board).
+let clock = 0;
+const stamp = (): string => new Date(Date.UTC(2026, 0, 1) + ++clock * 1000).toISOString();
+
+async function startBrainstorm(repo: MemoryResearchRepository, prompt: string, createdBy: string, mode?: 'group'): Promise<Brainstorm> {
+  const at = stamp();
+  const b: Brainstorm = { id: `bs-${++n}`, projectId: P, prompt, groups: [], createdBy, createdAt: at, updatedAt: at, ...(mode ? { mode } : {}) };
+  await repo.transact(async (tx) => tx.putBrainstorm(b));
+  return b;
+}
+
+async function addIdea(repo: MemoryResearchRepository, b: Brainstorm, text: string, authorId: string): Promise<Idea> {
+  const at = stamp();
+  const idea: Idea = { id: `idea-${++n}`, projectId: P, brainstormId: b.id, text, groupId: null, order: clock, authorId, authorType: 'user', createdAt: at, updatedAt: at };
+  await repo.transact(async (tx) => tx.putIdea(idea));
+  return idea;
+}
+
 const kinds = (ops: readonly ThinkingOp[]): string[] => ops.map((o) => o.kind);
 
 beforeEach(async () => {
@@ -98,11 +108,10 @@ describe('who may send what', () => {
 
 describe('brainwriting between two devices', () => {
   it('sends group brainstorms and ideas, never solo ones, and does not echo what it received', async () => {
-    const solo = await startBrainstorm(a, { projectId: P, prompt: 'Mine' }, deps('u-a'));
-    await addIdea(a, { brainstormId: solo.id, text: 'Private thought' }, deps('u-a'));
-    const g = await startBrainstorm(a, { projectId: P, prompt: 'Why?' }, deps('u-a'));
-    await setBrainstormMode(a, g.id, 'group', deps('u-a'));
-    await addIdea(a, { brainstormId: g.id, text: 'Replay' }, deps('u-a'));
+    const solo = await startBrainstorm(a, 'Mine', 'u-a');
+    await addIdea(a, solo, 'Private thought', 'u-a');
+    const g = await startBrainstorm(a, 'Why?', 'u-a', 'group');
+    await addIdea(a, g, 'Replay', 'u-a');
 
     const first = await push(a, marksA, 'u-a');
     expect(kinds(first)).toEqual(['brainstorm-saved', 'idea-saved']);
@@ -114,16 +123,17 @@ describe('brainwriting between two devices', () => {
     expect(await push(b, marksB, 'u-b')).toEqual([]);
 
     // B (a commenter) adds an idea of their own: only that goes out.
-    await addIdea(b, { brainstormId: g.id, text: 'Less interference' }, deps('u-b'));
+    await addIdea(b, g, 'Less interference', 'u-b');
     const fromB = await push(b, marksB, 'u-b', 'contribute');
     expect(kinds(fromB)).toEqual(['idea-saved']);
     await deliver(fromB, a, marksA);
     expect((await a.listIdeas({ brainstormId: g.id })).map((i) => i.text).sort()).toEqual(['Less interference', 'Replay']);
 
-    // A reveals; B learns of it. An edit and a removal on A follow.
-    await revealIdeas(a, g.id, deps('u-a'));
+    // A reveals; B learns of it. A removal on A follows.
+    const revealedAt = stamp();
+    await a.transact(async (tx) => tx.putBrainstorm({ ...g, revealedAt, updatedAt: revealedAt }));
     const replay = (await a.listIdeas({ brainstormId: g.id })).find((i) => i.text === 'Replay')!;
-    await editIdea(a, replay.id, '', g.id, deps('u-a')); // emptying an idea removes it
+    await a.transact(async (tx) => tx.deleteIdea(replay.id));
     const later = await push(a, marksA, 'u-a');
     expect(kinds(later)).toEqual(['brainstorm-saved', 'idea-removed']);
     await deliver(later, b, marksB);
@@ -132,10 +142,9 @@ describe('brainwriting between two devices', () => {
   });
 
   it('a commenter never sends other members’ ideas, and a viewer sends nothing', async () => {
-    const g = await startBrainstorm(a, { projectId: P, prompt: 'Why?' }, deps('u-a'));
-    await setBrainstormMode(a, g.id, 'group', deps('u-a'));
-    await addIdea(a, { brainstormId: g.id, text: 'By A' }, deps('u-a'));
-    await addIdea(a, { brainstormId: g.id, text: 'By C' }, deps('u-c'));
+    const g = await startBrainstorm(a, 'Why?', 'u-a', 'group');
+    await addIdea(a, g, 'By A', 'u-a');
+    await addIdea(a, g, 'By C', 'u-c');
     expect(kinds(await push(a, memoryMarks(), 'u-c', 'contribute'))).toEqual(['idea-saved']);
     expect(await push(a, memoryMarks(), 'u-v', 'read')).toEqual([]);
   });

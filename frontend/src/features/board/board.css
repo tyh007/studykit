@@ -2233,6 +2233,37 @@ button.board-status__item:focus-visible {
   .board-card.is-ai-flash { animation: none; }
 }
 
+/* A suggestion from the AI still waiting for an answer (AI agent plan §2): dashed, answered in the conversation. */
+.board-card.is-ai-suggested {
+  outline: 2px dashed color-mix(in srgb, var(--color-primary) 65%, transparent);
+  outline-offset: 3px;
+}
+
+.board-card__suggested {
+  position: absolute;
+  top: -11px;
+  right: 8px;
+  z-index: 2;
+  padding: 1px 8px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 65%, transparent);
+  border-radius: 999px;
+  background: var(--bg-solid, var(--surface-elevated));
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.board__link--suggested .board__link-line {
+  stroke: color-mix(in srgb, var(--color-primary) 70%, transparent);
+  stroke-dasharray: 6 5;
+}
+
+.board__link--suggested .board__link-label {
+  fill: var(--color-primary);
+}
+
 .board__flash-caption {
   position: absolute;
   left: 50%;

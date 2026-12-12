@@ -35,7 +35,7 @@ import { sectionTask } from '../../application/conversation/conversationUseCases
 import type { WritingCollab } from '../../features/writing/collab';
 import type { DisagreementOps } from '../../features/board/content';
 import { raiseDisagreement, settleWithDecision, type DisagreementCardDeps } from '../../application/board/disagreementCards';
-import { addPosition, attachEvidence, detachEvidence } from '../../application/research/brainstorm';
+import { addPosition, attachEvidence, detachEvidence } from '../../application/research/disagreements';
 import { roleCan } from '../../application/sync/registry';
 
 /** v0.6 S2: a course's reading card holds the slides and the notes beside them. */
@@ -68,6 +68,8 @@ export interface BoardEditorProps {
   readonly places?: readonly BoardPlace[];
   /** v0.6 S1: a course's board has no excerpts from other projects in its drawer. */
   readonly space?: 'research' | 'course';
+  /** Pixels on the right of the board covered by the floating conversation (narrow window). */
+  readonly coveredRight?: number;
 }
 
 const FREE_CARD = 'board/free_card';
@@ -90,7 +92,7 @@ function useKeptCards(projectId: string): ReadonlyMap<string, KeptCardText> {
   }, [projectId, version]);
 }
 
-export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places, space }: BoardEditorProps): React.ReactElement {
+export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgument, onOpenOutput, places, space, coveredRight = 0 }: BoardEditorProps): React.ReactElement {
   const course = space === 'course';
   const t = useT();
   const research = useResearchDeps();
@@ -287,9 +289,10 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
         </React.Suspense>
       ),
       ...(course ? { readingSize: COURSE_READING_SIZE } : {}),
+      ...(coveredRight > 0 ? { coveredRight } : {}),
       ...(keptCards.size > 0 ? { keptCards, resolveKeptCard: (cardId: string) => keptAside.resolve(projectId, FREE_CARD, cardId) } : {}),
     }),
-    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course, keptCards],
+    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course, keptCards, coveredRight],
   );
   const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
   // A shared project stays current while its board is open (W3).

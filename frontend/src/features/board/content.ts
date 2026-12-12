@@ -255,6 +255,16 @@ export const MIN_READING_CARD_SIZE = { w: 360, h: 320 } as const;
  * are board units): as large as {@link READING_CARD_SIZE}, but small
  * enough that its bars stay in view with a margin around it.
  */
+/**
+ * The part of the view not covered on the right (by the conversation
+ * floating over a narrow window). When too little would be left for an
+ * opened card, the whole view: better partly covered than unusable.
+ */
+export function uncoveredSize(view: { readonly width: number; readonly height: number }, coveredRight: number): { width: number; height: number } {
+  const left = view.width - Math.max(0, coveredRight);
+  return left < view.width && left >= MIN_READING_CARD_SIZE.w + 2 * READING_MARGIN ? { width: left, height: view.height } : { width: view.width, height: view.height };
+}
+
 export function readingCardSize(
   view: { readonly width: number; readonly height: number },
   margin = READING_MARGIN,
@@ -312,6 +322,8 @@ export interface BoardActions {
   readonly renderReader?: (props: CardReaderProps) => React.ReactNode;
   /** v0.6 S2: the largest reading card (a course reads with its notes beside the slides). */
   readonly readingSize?: { readonly w: number; readonly h: number };
+  /** Pixels on the right of the board covered by something floating over it (the conversation in a narrow window). Cards opened in place stay left of it. */
+  readonly coveredRight?: number;
   /** Open a source in the reader, at a page if given. */
   readonly openSource?: (workId: string, page?: number) => void;
   /** Start adding sources to the project (upload or search). */

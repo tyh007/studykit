@@ -10,7 +10,6 @@ vi.mock('./NoteEditor', () => ({
     <div data-testid="note-editor-stub">notes for {lectureId}</div>
   ),
 }));
-vi.mock('./LectureCaptureTrigger', () => ({ LectureCaptureTrigger: () => null }));
 vi.mock('./PDFViewer', () => ({ default: () => <div data-testid="pdf-viewer-stub" /> }));
 vi.mock('../application/dataApi', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;

@@ -6,8 +6,8 @@
  *
  * What is exported:
  *
- *   - The four Study surfaces (`StudyHome`, `CourseHome`,
- *     `ReviewWorkspace`, `LectureFocusAdapter`).
+ *   - The three Study surfaces (`StudyHome`, `CourseHome`,
+ *     `ReviewWorkspace`).
  *   - The `StudyProvider` / `useStudyDeps()` glue.
  *
  * What is NOT exported:
@@ -21,6 +21,4 @@
 export { StudyHome, type StudyHomeProps } from './StudyHome';
 export { CourseHome, type CourseHomeProps } from './CourseHome';
 export { ReviewWorkspace, type ReviewWorkspaceProps } from './ReviewWorkspace';
-export { LectureFocusAdapter, type LectureFocusAdapterProps } from './LectureFocusAdapter';
-export { UnderstandDrawer, type UnderstandDrawerProps } from './UnderstandDrawer';
 export { StudyProvider, useStudyDeps, useStudyDepsOptional, type StudyContextValue, type StudyProviderProps } from './studyContext';

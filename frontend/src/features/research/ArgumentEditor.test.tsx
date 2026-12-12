@@ -22,7 +22,7 @@ import { ResearchProvider, type ResearchContextValue } from './researchContext';
 import { MemoryResearchRepository } from '../../application/research/researchRepository';
 import { OpenAlexSearchProvider } from '../../application/research/openAlexProvider';
 import { addPoint } from '../../application/research/argument';
-import { openDisagreement } from '../../application/research/brainstorm';
+import { openDisagreement } from '../../application/research/disagreements';
 import {
   makeEvidence,
   makeResearchLocator,

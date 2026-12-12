@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { BoardItem, FreeCard } from '../../domain/board';
-import { readText } from '../../domain/text';
+import { MAX_TEXT_LENGTH, readText } from '../../domain/text';
 import { useT, type MessageKey } from '../../shared/i18n';
 import { Icon } from '../../components/ui/Icons';
 import { ObjectCardBody, objectLabel, type ObjectView } from './ObjectCardBody';
@@ -58,6 +58,8 @@ export interface BoardCardProps {
   readonly alone?: boolean;
   /** Just changed by the AI: lit for a moment. */
   readonly flashed?: boolean;
+  /** The AI suggested removing this card and no one has answered yet: the chip opens that message. */
+  readonly suggested?: { readonly label: string; readonly onShow: () => void };
   /** Someone else changed this card while this device did: this device's text and their name. */
   readonly kept?: { readonly mine: string; readonly who: string | null };
   /** The person chose which text the card keeps (or to combine them). */
@@ -84,7 +86,7 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
 
   return (
     <div
-      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}${props.alone ? ' is-alone' : ''}${props.flashed ? ' is-ai-flash' : ''}`}
+      className={`board-card board-card--${kind}${selected ? ' is-selected' : ''}${editing ? ' is-editing' : ''}${detail === 'compact' ? ' is-compact' : ''}${reading ? ' is-reading' : ''}${props.faded ? ' is-faded' : ''}${props.gaps?.length ? ' has-gaps' : ''}${props.alone ? ' is-alone' : ''}${props.flashed ? ' is-ai-flash' : ''}${props.suggested ? ' is-ai-suggested' : ''}`}
       data-item-id={item.id}
       data-testid="board-card"
       role="group"
@@ -200,6 +202,22 @@ function BoardCardImpl(props: BoardCardProps): React.ReactElement {
           ))}
         </ul>
       )}
+      {props.suggested && !reading && (
+        <button
+          type="button"
+          className="board-card__suggested"
+          onClick={(e) => {
+            e.stopPropagation();
+            props.suggested!.onShow();
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          title={t('board.suggest.answer')}
+          data-board-ui=""
+          data-testid="board-card-suggested"
+        >
+          {props.suggested.label}
+        </button>
+      )}
       {props.handles && !editing && !reading && detail === 'full' && (
         <>
           <span className="board-card__link-handle" data-link-handle="" title={t('board.card.link')} aria-hidden>
@@ -290,6 +308,7 @@ function CardEditor(props: {
       data-testid="board-card-editor"
       aria-label={t('board.card.textLabel')}
       placeholder={t('board.card.placeholder')}
+      maxLength={MAX_TEXT_LENGTH}
       value={draft}
       onChange={(e) => {
         setDraft(e.target.value);

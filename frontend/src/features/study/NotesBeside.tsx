@@ -12,7 +12,7 @@ import React from 'react';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import { ensureNotes, findNotes, pageAtLine, saveNotes, tagNewParagraph } from '../../application/study/courseNotes';
 import type { EntityContainer } from '../../domain/entityMeta';
-import { readText } from '../../domain/text';
+import { MAX_TEXT_LENGTH, readText } from '../../domain/text';
 import { useT } from '../../shared/i18n';
 import { useBoardState } from '../board/useBoardState';
 import './notes-beside.css';
@@ -29,6 +29,8 @@ export interface NotesBesideProps {
 }
 
 const SAVE_AFTER_MS = 600;
+/** Characters left at which the notes say how much room is left. */
+export const NOTES_ROOM_WARNING = 5_000;
 
 function lineAt(text: string, caret: number): number {
   return text.slice(0, caret).split('\n').length - 1;
@@ -41,6 +43,8 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
   const notes = load.status === 'ready' ? findNotes(load.state.freeCards, workId) : null;
   const [text, setText] = React.useState<string | null>(null);
   const [placed, setPlaced] = React.useState(0);
+  // A save that failed: the text is still here, and the next change tries again.
+  const [unsaved, setUnsaved] = React.useState(false);
   const cardId = React.useRef<string | null>(null);
   const dirty = React.useRef(false);
   const latest = React.useRef('');
@@ -71,7 +75,14 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
         id = (await ensureNotes(deps, container, workId, itemId)).id;
         cardId.current = id;
       }
-      const made = await saveNotes(deps, container, id, value, final ? {} : { writingLine: caretLine.current });
+      let made: Awaited<ReturnType<typeof saveNotes>>;
+      try {
+        made = await saveNotes(deps, container, id, value, final ? {} : { writingLine: caretLine.current });
+      } catch (error) {
+        setUnsaved(true);
+        throw error;
+      }
+      setUnsaved(false);
       if (latest.current === value) dirty.current = false;
       if (made.length > 0) setPlaced((n) => n + made.length);
     },
@@ -94,7 +105,8 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
     let next = e.target.value;
     let caret = e.target.selectionStart ?? next.length;
     const tagged = tagNewParagraph(before, next, caret, props.page);
-    if (tagged) {
+    // The page tag never pushes the notes past what one card can hold.
+    if (tagged && tagged.text.length <= MAX_TEXT_LENGTH) {
       next = tagged.text;
       caret = tagged.caret;
       pendingCaret.current = caret;
@@ -131,6 +143,11 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
             {t('notes.questionsPlaced', { count: placed })}
           </span>
         )}
+        {unsaved && (
+          <span className="notes-beside__warn" role="alert" data-testid="notes-unsaved">
+            {t('notes.unsaved')}
+          </span>
+        )}
       </header>
       <textarea
         ref={area}
@@ -138,6 +155,7 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
         value={text ?? ''}
         disabled={text === null}
         placeholder={t('notes.placeholder')}
+        maxLength={MAX_TEXT_LENGTH}
         aria-label={t('notes.title')}
         onChange={onChange}
         onKeyUp={onCaret}
@@ -151,6 +169,11 @@ export function NotesBeside(props: NotesBesideProps): React.ReactElement {
         data-testid="notes-text"
         data-board-ui=""
       />
+      {text !== null && MAX_TEXT_LENGTH - text.length <= NOTES_ROOM_WARNING && (
+        <p className="notes-beside__room" role="status" data-testid="notes-room">
+          {t('notes.roomLeft', { count: MAX_TEXT_LENGTH - text.length })}
+        </p>
+      )}
     </section>
   );
 }

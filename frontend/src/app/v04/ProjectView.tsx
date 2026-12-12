@@ -40,7 +40,7 @@ import { useAiSync } from './useAiSync';
 import { useThinkingSync } from './useThinkingSync';
 import { thinkingAccess } from '../../application/research/thinkingSync';
 import { ThinkingCollabProvider, type ThinkingCollab } from '../../features/research/thinkingCollab';
-import { openDisagreement } from '../../application/research/brainstorm';
+import { openDisagreement } from '../../application/research/disagreements';
 import { boardTarget } from '../../features/board/boardBridge';
 import type { BoardPlace } from '../../features/board/content';
 import { Icon } from '../../components/ui/Icons';
@@ -202,6 +202,8 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
   const [pane, setPane] = usePaneLayout(CONVERSATION_PANE);
   const floats = useMedia(FLOAT_QUERY);
   const conversationOpen = !pane.collapsed;
+  // Floating over a narrow window, the conversation covers the board's right side (as in projectView.css).
+  const boardCoveredRight = conversationOpen && floats ? Math.round(Math.min(window.innerWidth * 0.92, pane.width)) : 0;
   const setConversationOpen = React.useCallback(
     (next: boolean) => setPane({ width: pane.width, collapsed: !next }),
     [pane.width, setPane],
@@ -378,6 +380,7 @@ export function ProjectView({ projectId }: ProjectViewProps): React.ReactElement
                 onOpenArgument={(pointId) => open({ kind: 'argument', id: projectId, ...(pointId ? { params: { point: pointId } } : {}) })}
                 onOpenOutput={(outputId) => open({ kind: 'output', id: outputId })}
                 places={places}
+                coveredRight={boardCoveredRight}
               />
             </div>
             {view && (

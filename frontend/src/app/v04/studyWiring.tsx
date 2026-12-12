@@ -6,9 +6,7 @@
  * side-effect component that builds the Study deps in a
  * `useEffect` and mounts a `<StudyProvider>` whose children
  * are the whole v04 main body (which contains both
- * `<StudyRouter>` AND the v0.3 `<StudyKitAppContent>`, the
- * latter of which now includes the WP-04
- * `<LectureFocusAdapter>` button).
+ * `<StudyRouter>` AND the v0.3 `<StudyKitAppContent>`).
  *
  * Why a single Provider, not siblings?
  *
@@ -18,10 +16,6 @@
  *   - `<StudyRouter>` (study-home / course / review) reads
  *     the deps through the hook to list courses,
  *     questions, and the recovery buffer.
- *   - `<LectureFocusAdapter>` (rendered inside the v0.3
- *     lecture surface via `App.tsx`) reads the deps to
- *     save the user's question / attempt and to ask for
- *     feedback.
  *   - The test environment in `features/study/study.test.tsx`
  *     also reads the hook.
  *
@@ -77,7 +71,7 @@ export interface StudyWiringProps {
  * inside a `<StudyProvider>` whose value carries the real
  * `StudyRepository` (Dexie-backed) and the real
  * `ProviderRouter` (kernel). The `useStudyDeps()` hook
- * inside `<StudyRouter>` and `<LectureFocusAdapter>` is
+ * inside `<StudyRouter>` is
  * then guaranteed to find an ancestor.
  *
  * The flag-off behaviour matters: the previous shape
