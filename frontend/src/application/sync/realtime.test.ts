@@ -127,6 +127,23 @@ describe('application/sync/realtimeStore', () => {
     expect(store.room('p1').typing).toEqual([]);
   });
 
+  it('keeps where the others point, by name, and drops them when they leave', () => {
+    const store = new RealtimeStore(() => 5);
+    store.setSelf('me');
+    const calls: number[] = [];
+    store.subscribeCursors(() => calls.push(1));
+    store.apply({ type: 'subscribed', containerId: 'p1', role: 'editor', head: null, presence: [{ userId: 'a', displayName: 'Ana', state: 'active' }], locks: [] });
+    store.apply({ type: 'cursor', containerId: 'p1', userId: 'a', boardId: 'b1', x: 10, y: 20 });
+    store.apply({ type: 'cursor', containerId: 'p1', userId: 'me', boardId: 'b1', x: 1, y: 1 });
+    expect(store.cursors('p1')).toEqual([{ userId: 'a', displayName: 'Ana', boardId: 'b1', x: 10, y: 20, at: 5 }]);
+    expect(calls.length).toBe(1);
+    store.apply({ type: 'presence', containerId: 'p1', userId: 'a', displayName: 'Ana', state: 'gone' });
+    expect(store.cursors('p1')).toEqual([]);
+    store.apply({ type: 'cursor', containerId: 'p1', userId: 'a', boardId: 'b1', x: 3, y: 4 });
+    store.offline();
+    expect(store.cursors('p1')).toEqual([]);
+  });
+
   it('knows who holds which text, and when it is free again', () => {
     const store = new RealtimeStore();
     const resource = { type: 'board/free_card', id: 'fc1' };

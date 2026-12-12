@@ -28,6 +28,7 @@ import type { Evidence, Work } from '../../domain/research';
 import type { KeptAside } from '../../application/sync/keptAside';
 import { CHANGED_SHOWN_MS, IDLE_RELEASE_MS, LOCK_RENEW_MS, SAVE_DELAY_MS, SOLO_WRITING, type WritingCollab, type WritingPerson } from './collab';
 import { useWritingDocument, type WritingDocument } from './useWritingDocument';
+import { KeptChoice } from './KeptChoice';
 
 export interface DraftWriterProps {
   readonly projectId: string;
@@ -695,78 +696,6 @@ function AttachSource(props: { excerpts: readonly Evidence[]; workById: Readonly
         );
       })}
     </select>
-  );
-}
-
-/** Both versions of a paragraph changed at once; the writer picks (plan §7.6). */
-function KeptChoice(props: {
-  kept: KeptAside;
-  holder: WritingPerson | null;
-  collab: WritingCollab;
-  nameOf: (userId: string | undefined | null) => string;
-  statementId: string;
-  attempt: (work: () => Promise<unknown>) => Promise<void>;
-}): React.ReactElement {
-  const t = useT();
-  const { repository } = useResearchDeps();
-  const { kept, collab } = props;
-  const theirs = typeof kept.theirs.body === 'string' ? kept.theirs.body : '';
-  const mine = typeof kept.mine.body === 'string' ? kept.mine.body : '';
-  const who = props.nameOf(kept.theirsBy);
-  const [merging, setMerging] = React.useState<string | null>(null);
-  const blocked = Boolean(props.holder) || !collab.canWrite;
-  const write = (body: string) =>
-    props.attempt(async () => {
-      collab.acquire(props.statementId);
-      try {
-        await updateStatement(repository, { statementId: props.statementId, body });
-      } finally {
-        collab.release(props.statementId);
-      }
-      collab.resolveKept(props.statementId);
-    });
-  return (
-    <div className="writer__kept" role="group" aria-label={t('writing.kept.title', { name: who })} data-testid="writer-kept">
-      <p className="writer__kept-title">
-        <Icon name="warning" size="sm" /> {t('writing.kept.title', { name: who })}
-      </p>
-      <div className="writer__kept-versions">
-        <figure>
-          <figcaption>{t('writing.kept.theirs', { name: who })}</figcaption>
-          <p>{theirs}</p>
-        </figure>
-        <figure>
-          <figcaption>{t('writing.kept.mine')}</figcaption>
-          <p data-testid="writer-kept-mine">{mine}</p>
-        </figure>
-      </div>
-      {merging !== null ? (
-        <>
-          <textarea className="writer__paragraph-input" value={merging} onChange={(e) => setMerging(e.target.value)} rows={4} aria-label={t('writing.kept.merge')} data-testid="writer-kept-merge-text" />
-          <p className="writer__kept-actions">
-            <button type="button" className="writer__button is-primary" disabled={blocked || !merging.trim()} onClick={() => void write(merging.trim())} data-testid="writer-kept-merge-save">
-              {t('writing.kept.saveMerged')}
-            </button>
-            <button type="button" className="writer__button" onClick={() => setMerging(null)}>
-              {t('writing.kept.cancel')}
-            </button>
-          </p>
-        </>
-      ) : (
-        <p className="writer__kept-actions">
-          <button type="button" className="writer__button" disabled={blocked} onClick={() => collab.resolveKept(props.statementId)} data-testid="writer-kept-theirs">
-            {t('writing.kept.useTheirs', { name: who })}
-          </button>
-          <button type="button" className="writer__button is-primary" disabled={blocked} onClick={() => void write(mine)} data-testid="writer-kept-mine-use">
-            {t('writing.kept.useMine')}
-          </button>
-          <button type="button" className="writer__button" disabled={blocked} onClick={() => setMerging(`${theirs}\n\n${mine}`)} data-testid="writer-kept-merge">
-            {t('writing.kept.merge')}
-          </button>
-          {props.holder && <span className="writer__who">{t('writing.paragraph.heldBy', { name: props.holder.name })}</span>}
-        </p>
-      )}
-    </div>
   );
 }
 

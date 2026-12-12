@@ -14,6 +14,7 @@
  *                    change; the rest wait for the connection
  */
 
+import React from 'react';
 import type { KeptAside } from '../../application/sync/keptAside';
 
 export type WritingMode = 'off' | 'live' | 'offline';
@@ -63,6 +64,9 @@ export const SOLO_WRITING: WritingCollab = {
   typed: () => undefined,
   resolveKept: () => undefined,
 };
+
+/** For editors deeper in a tree (the full document editor): the same, from the app. */
+export const WritingCollabContext = React.createContext<WritingCollab>(SOLO_WRITING);
 
 /** How long a lock lives without a renew on the server; the writer renews well before. */
 export const LOCK_RENEW_MS = 10_000;

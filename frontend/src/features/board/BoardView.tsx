@@ -71,6 +71,7 @@ import { Icon } from '../../components/ui/Icons';
 import { BoardCard, type KeptChoice } from './BoardCard';
 import { BoardContextMenu, SelectionBar, type BoardAction } from './BoardActionsMenu';
 import { BoardShortcuts, MOD } from './BoardShortcuts';
+import { OthersPointers } from './OthersPointers';
 import { BoardGroupFrame } from './BoardGroupFrame';
 import { SourcesDrawer } from './SourcesDrawer';
 import { authorLine, objectLabel, type ObjectView } from './ObjectCardBody';
@@ -1427,6 +1428,10 @@ function BoardSurface({
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const screen = localPoint(e.clientX, e.clientY);
     lastPointer.current = screen;
+    if (actions.pointers) {
+      const on = screenToBoard(viewport, screen);
+      actions.pointers.send(container.id, on.x, on.y);
+    }
     const g = gesture.current;
     if (!g || g.pointerId !== e.pointerId) return;
     const at = screenToBoard(viewport, screen);
@@ -1880,7 +1885,7 @@ function BoardSurface({
     if (disagreementOps?.canManage && selection.size === 1) {
       const only = itemsById.get([...selection][0]!);
       if (only && (only.ref.kind === 'free' || (only.ref.kind === 'knowledge' && only.ref.objectKind === 'claim'))) {
-        items.push(command('dispute', 'people', t('board.dispute.raise'), () => void raiseDispute()));
+        items.push(command('dispute', 'dispute', t('board.dispute.raise'), () => void raiseDispute()));
       }
     }
     if (state.items.length > 0) items.push(command('fit', 'fit', t('board.zoom.fit'), fitAll, SHORTCUT_FIT));
@@ -2034,7 +2039,7 @@ function BoardSurface({
     }
     if (only && pointable(only)) list.push({ id: 'make-point', icon: 'point', label: t('board.point.make'), run: () => void upgradeToPoint() });
     if (only && disagreementOps?.canManage && (only.ref.kind === 'free' || (only.ref.kind === 'knowledge' && only.ref.objectKind === 'claim'))) {
-      list.push({ id: 'dispute', icon: 'people', label: t('board.dispute.raise'), run: () => void raiseDispute() });
+      list.push({ id: 'dispute', icon: 'dispute', label: t('board.dispute.raise'), run: () => void raiseDispute() });
     }
     if (items.length === 2) list.push({ id: 'link', icon: 'link', label: t('board.actions.link'), shortcut: 'L', run: () => linkCards(items[0]!.id, items[1]!.id) });
     list.push({ id: 'group', icon: 'group', label: t('board.group.wrap'), shortcut: SHORTCUT_GROUP, run: () => void createGroup() });
@@ -2611,6 +2616,7 @@ function BoardSurface({
             />
           )}
         </div>
+        {actions.pointers && <OthersPointers pointers={actions.pointers} boardId={container.id} viewport={viewport} />}
         {selectionBarAt && (
           <SelectionBar actions={selectionActions} at={selectionBarAt} label={t('board.actions.label')} onDone={() => rootRef.current?.focus({ preventScroll: true })} />
         )}

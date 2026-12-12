@@ -62,7 +62,7 @@ export function DisagreementReader(props: DisagreementReaderProps): React.ReactE
     <div className="dispute" data-card-reader="" data-testid="dispute" onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
       <div className="dispute__bar" data-board-grip="">
         <span className="dispute__tag">
-          <Icon name="people" size="sm" /> {t('board.dispute.kind')}
+          <Icon name="dispute" size="sm" /> {t('board.dispute.kind')}
           {d && <span className="board-card__badge">{d.status === 'settled' ? t('board.dispute.settled') : t('board.dispute.open')}</span>}
         </span>
         <button type="button" className="dispute__icon" onClick={props.onClose} title={t('board.dispute.close')} aria-label={t('board.dispute.close')} data-testid="dispute-close">

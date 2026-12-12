@@ -317,6 +317,22 @@ export interface ImportedFiles {
   readonly failed: number;
 }
 
+export interface BoardPointer {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly boardId: string;
+  readonly x: number;
+  readonly y: number;
+  /** When it last moved (ms). */
+  readonly at: number;
+}
+
+export interface BoardPointers {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly get: () => readonly BoardPointer[];
+  readonly send: (boardId: string, x: number, y: number) => void;
+}
+
 export interface BoardActions {
   /** Read a source inside its card. Without it, sources open with `openSource`. */
   readonly renderReader?: (props: CardReaderProps) => React.ReactNode;
@@ -324,6 +340,12 @@ export interface BoardActions {
   readonly readingSize?: { readonly w: number; readonly h: number };
   /** Pixels on the right of the board covered by something floating over it (the conversation in a narrow window). Cards opened in place stay left of it. */
   readonly coveredRight?: number;
+  /**
+   * W3, a shared project: the others' pointers on this board, and this
+   * person's for them (board coordinates). Read by a small overlay of its
+   * own, so pointers moving do not redraw the board.
+   */
+  readonly pointers?: BoardPointers;
   /** Open a source in the reader, at a page if given. */
   readonly openSource?: (workId: string, page?: number) => void;
   /** Start adding sources to the project (upload or search). */

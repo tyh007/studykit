@@ -2588,3 +2588,15 @@ button.board-status__item:focus-visible {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
+
+/* W3: other people's pointers on a shared board. */
+.board-pointers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+.board-pointer { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; gap: 2px; transition: transform 90ms linear; --pointer: #4f6bed; }
+.board-pointer svg { width: 14px; height: 18px; fill: var(--pointer); stroke: #fff; stroke-width: 1.2; }
+.board-pointer__name { margin-top: 12px; padding: 1px 6px; border-radius: 8px; font-size: 11px; line-height: 16px; white-space: nowrap; color: #fff; background: var(--pointer); }
+.board-pointer.is-hue-1 { --pointer: #c2410c; }
+.board-pointer.is-hue-2 { --pointer: #047857; }
+.board-pointer.is-hue-3 { --pointer: #a21caf; }
+.board-pointer.is-hue-4 { --pointer: #0369a1; }
+.board-pointer.is-hue-5 { --pointer: #b45309; }
+@media (prefers-reduced-motion: reduce) { .board-pointer { transition: none; } }

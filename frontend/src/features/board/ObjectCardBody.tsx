@@ -244,7 +244,7 @@ export function ObjectCardBody({ view, loaded, showExcerpts, onOpenSource, onSho
     return (
       <div className={`board-object board-object--disagreement${d.status === 'settled' ? ' is-settled' : ''}`} data-testid="board-disagreement">
         <p className="board-object__kind">
-          <Icon name="people" size="sm" />
+          <Icon name="dispute" size="sm" />
           <span>{t('board.dispute.kind')}</span>
           <span className="board-object__count">{d.status === 'settled' ? t('board.dispute.settled') : t('board.dispute.open')}</span>
         </p>

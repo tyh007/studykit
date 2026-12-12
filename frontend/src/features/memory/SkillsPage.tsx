@@ -23,6 +23,7 @@ import {
   setAutoImprove,
 } from '../../application/memory/skillEvolution';
 import { readSkillUse, subscribeSkillUse } from '../../application/memory/skillUse';
+import { SkillLines } from './SkillLines';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { BUILTIN_SKILLS, skillAsText, type BuiltinSkill } from '../../domain/skills';
 import { readText } from '../../domain/text';
@@ -48,6 +49,8 @@ export interface SkillsPageProps {
   readonly names: Readonly<Record<string, string>>;
   /** Open with the editor filled in ("Save as skill" in the conversation). */
   readonly draft?: SkillDraft | null;
+  /** The map by default (versions drawn); the list to change them. */
+  readonly initialView?: 'map' | 'list';
 }
 
 type Editing =
@@ -81,6 +84,19 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
     },
     [t],
   );
+  const [view, setView] = React.useState<'map' | 'list'>(props.draft ? 'list' : props.initialView ?? 'map');
+  const [focus, setFocus] = React.useState<string | null>(null);
+  const showInList = React.useCallback((skillId: string) => {
+    setFocus(skillId);
+    setView('list');
+  }, []);
+  React.useEffect(() => {
+    if (!focus || view !== 'list') return;
+    const el = document.getElementById(`skill-${focus}`);
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus({ preventScroll: true });
+  }, [focus, view]);
+  const showMap = view === 'map' && !editing;
   const mineIds = new Set(props.personalSkills.map((s) => s.id));
   const skillUse = React.useSyncExternalStore(subscribeSkillUse, () => readSkillUse(props.deps.actor.userId));
   const inUse = props.personalSkills.filter((s) => !s.putAway);
@@ -94,10 +110,34 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
       <header className="memory-page__head">
         <h2 className="memory-page__title">{t('skills.title')}</h2>
         <p className="memory-page__lede">{t('skills.lede')}</p>
+        <div className="memory-page__view" role="group" aria-label={t('memory.view.label')}>
+          {(['map', 'list'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`memory-page__view-button${view === v ? ' is-on' : ''}`}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              data-testid={`skills-view-${v}`}
+            >
+              {t(v === 'map' ? 'memory.view.map' : 'memory.view.list')}
+            </button>
+          ))}
+        </div>
         {!editing && (
           <button type="button" className="memory-button is-primary" onClick={() => setEditing({ mode: 'new', where: 'personal', draft: null })} data-testid="skills-new">
             {t('skills.new')}
           </button>
+        )}
+        {showMap && (
+          <p className="memory-map__readout" data-testid="skills-readout">
+            {t('skills.map.readout', {
+              count: inUse.length,
+              trying: inUse.filter((s) => s.challenger).length,
+              away: away.length,
+              builtin: BUILTIN_SKILLS.length,
+            })}
+          </p>
         )}
       </header>
       {error && (
@@ -153,6 +193,8 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
         <p className="memory-group__hint">{t('skills.mine.hint')}</p>
         {inUse.length === 0 ? (
           <p className="memory-group__empty">{t('skills.mine.empty')}</p>
+        ) : showMap ? (
+          <SkillLines skills={inUse} use={skillUse} sharedCopies={props.projectSkills} onShowInList={showInList} testId="skills-map-mine" />
         ) : (
           <ul className="memory-list">
             {inUse.map((skill) => (
@@ -160,6 +202,7 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
                 key={skill.id}
                 skill={skill}
                 editable
+                focused={focus === skill.id}
                 evolving={{
                   seldom: isSeldomUsed(skill, skillUse[skill.id], at),
                   // Skills the tidy-up made are merged by it; hand-written ones only get a note.
@@ -225,12 +268,15 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
           <p className="memory-group__hint">{t(props.canEditProject ? 'skills.project.hint' : 'skills.project.readOnly')}</p>
           {props.projectSkills.length === 0 ? (
             <p className="memory-group__empty">{t('skills.project.empty')}</p>
+          ) : showMap ? (
+            <SkillLines skills={props.projectSkills} use={skillUse} onShowInList={showInList} testId="skills-map-project" />
           ) : (
             <ul className="memory-list">
               {props.projectSkills.map((skill) => (
                 <SkillRow
                   key={skill.id}
                   skill={skill}
+                  focused={focus === skill.id}
                   editable={props.canEditProject && !(skill.sharedFrom && mineIds.has(skill.sharedFrom.skillId))}
                   by={skill.createdBy.userId === props.deps.actor.userId ? t('memory.you') : props.names[skill.createdBy.userId] ?? t('memory.member')}
                   onEdit={() => setEditing({ mode: 'edit', skill, container: props.project })}
@@ -242,6 +288,7 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
         </section>
       )}
 
+      {!showMap && (
       <section className="memory-group" aria-labelledby="skills-group-builtin" data-testid="skills-group-builtin">
         <div className="memory-group__head">
           <h3 id="skills-group-builtin">{t('skills.builtin.title')}</h3>
@@ -253,6 +300,7 @@ export function SkillsPage(props: SkillsPageProps): React.ReactElement {
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }
@@ -341,6 +389,8 @@ function SkillRow(props: {
   readonly editable: boolean;
   readonly by?: string;
   readonly shared?: Skill | null;
+  /** Opened from the map, to change it. */
+  readonly focused?: boolean;
   readonly onEdit: () => void;
   readonly onRemove: () => void;
   readonly onShare?: () => void;
@@ -370,7 +420,7 @@ function SkillRow(props: {
   const sharedCurrent = props.shared ? props.shared.sharedFrom?.version === skill.version : false;
 
   return (
-    <li className="memory-row" data-testid="skill-row">
+    <li id={`skill-${skill.id}`} tabIndex={-1} className={`memory-row${props.focused ? ' is-focus' : ''}`} data-testid="skill-row">
       <p className="memory-row__text">
         <strong>{skill.name}</strong>
         {skill.summary ? ` — ${skill.summary}` : ''}

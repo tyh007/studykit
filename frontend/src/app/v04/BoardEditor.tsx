@@ -5,6 +5,7 @@
  */
 
 import React from 'react';
+import { boardCursors, sendCursor } from './realtime';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import { userActor } from '../../domain/entityMeta';
 import { projectContainer } from '../../domain/workspace';
@@ -112,8 +113,14 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
   const hasAdd = Boolean(onAddSources);
   const hasArgument = Boolean(onOpenArgument);
   const keptCards = useKeptCards(projectId);
+  // W3: others' pointers on a shared board (nothing is sent or shown when not shared).
+  const pointers = React.useMemo(() => {
+    const source = boardCursors(projectId);
+    return { subscribe: source.subscribe, get: source.get, send: (boardId: string, x: number, y: number) => sendCursor(projectId, boardId, x, y) };
+  }, [projectId]);
   const actions = React.useMemo<BoardActions>(
     () => ({
+      pointers,
       ...(hasOpen ? { openSource: (workId: string, page?: number) => latest.current.onOpenSource?.(workId, page) } : {}),
       ...(hasAdd ? { addSources: () => latest.current.onAddSources?.() } : {}),
       // v0.6 S1: PDFs dropped from the computer become sources, placed where dropped.
@@ -292,7 +299,7 @@ export function BoardEditor({ projectId, onOpenSource, onAddSources, onOpenArgum
       ...(coveredRight > 0 ? { coveredRight } : {}),
       ...(keptCards.size > 0 ? { keptCards, resolveKeptCard: (cardId: string) => keptAside.resolve(projectId, FREE_CARD, cardId) } : {}),
     }),
-    [hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course, keptCards, coveredRight],
+    [pointers, hasOpen, hasAdd, hasArgument, hasFull, projectId, t, research.repository, research.sourceAssets, names, role, places, course, keptCards, coveredRight],
   );
   const container = React.useMemo(() => projectContainer(null, projectId), [projectId]);
   // A shared project stays current while its board is open (W3).

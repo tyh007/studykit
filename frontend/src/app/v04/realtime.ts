@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { CollabSocket, collabSocketUrl, type SocketStatus } from '../../lib/collabSocket';
-import { RealtimeStore, type RoomView } from '../../application/sync/realtimeStore';
+import { RealtimeStore, type CursorEntry, type RoomView } from '../../application/sync/realtimeStore';
 import { API_BASE } from '../../lib/api';
 import { entitySync } from '../../application/sync/entitySync';
 import { onOpenProjectsChange, openProjects, requestSync } from './sharedSync';
@@ -93,6 +93,26 @@ export function sendTyping(projectId: string, where: { conversationId: string } 
   if (now - (typingSentAt.get(key) ?? 0) < TYPING_EVERY_MS) return;
   typingSentAt.set(key, now);
   socket.typing(projectId, where);
+}
+
+const CURSOR_EVERY_MS = 100;
+let cursorSentAt = 0;
+
+/**
+ * v0.6 W3: this user's pointer on a shared project's board, for the
+ * others (at most ten a second; the server drops more).
+ */
+export function sendCursor(projectId: string, boardId: string, x: number, y: number): void {
+  if (!socket || status !== 'open' || !socket.subscriptions().includes(projectId)) return;
+  const now = Date.now();
+  if (now - cursorSentAt < CURSOR_EVERY_MS) return;
+  cursorSentAt = now;
+  socket.cursor(projectId, boardId, x, y);
+}
+
+/** Others' pointers in a project, for the board. */
+export function boardCursors(projectId: string): { subscribe: (fn: () => void) => () => void; get: () => readonly CursorEntry[] } {
+  return { subscribe: (fn) => realtimeStore.subscribeCursors(fn), get: () => realtimeStore.cursors(projectId) };
 }
 
 /** What the UI shows about a project: who is here, typing, editing. */

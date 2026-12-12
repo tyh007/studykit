@@ -13,6 +13,8 @@
  */
 
 import React from 'react';
+import { useWritingCollab } from './writingCollab';
+import { WritingCollabContext } from '../../features/writing/collab';
 import '../../features/research/research.css';
 import './projectView.css';
 import { locationStore, useLocation } from './locationStore';
@@ -500,6 +502,18 @@ interface OpenedViewProps {
 }
 
 /** What opens in place of the board. Each surface keeps its own props; navigation becomes another view, or the board. */
+/** W4: in a shared project, the document editor knows who is changing which paragraph. */
+function SharedWriting(props: {
+  readonly projectId: string;
+  readonly userId: string;
+  readonly role: string | null;
+  readonly names: Readonly<Record<string, string>>;
+  readonly children: React.ReactNode;
+}): React.ReactElement {
+  const collab = useWritingCollab({ projectId: props.projectId, userId: props.userId, role: props.role, names: props.names });
+  return <WritingCollabContext.Provider value={collab}>{props.children}</WritingCollabContext.Provider>;
+}
+
 function OpenedView(props: OpenedViewProps): React.ReactElement {
   const { view, projectId, open, backToBoard } = props;
   const t = useT();
@@ -553,6 +567,7 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
       return <EvidenceWorkspace projectId={projectId} onBackToProject={backToBoard} onOpenLibrary={library} onOpenWork={({ workId }) => work(workId)} />;
     case 'output':
       return (
+        <SharedWriting projectId={projectId} userId={props.userId.current} role={props.role} names={props.names}>
         <OutputWorkspace
           projectId={projectId}
           outputId={view.id}
@@ -569,6 +584,7 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
           onOpenReader={({ workId }) => work(workId)}
           onOpenReport={() => open({ kind: 'report', id: view.id })}
         />
+        </SharedWriting>
       );
     case 'report':
       return (

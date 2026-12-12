@@ -5,7 +5,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { proposeMemory, confirmMemory, saveSkill, pinMemory } from '../../application/conversation/conversationUseCases';
+import { proposeMemory, confirmMemory, saveSkill, pinMemory, shareSkill } from '../../application/conversation/conversationUseCases';
 import type { MemoryItem } from '../../domain/conversation';
 import type { BoardDeps } from '../../application/board/boardUseCases';
 import type { SourceLink } from '../../domain/conversation';
@@ -54,6 +54,7 @@ function Skills(props: { deps: BoardDeps; canEdit?: boolean; draft?: SkillDraft 
   const mine = useBoardState(props.deps, ME);
   return (
     <SkillsPage
+      initialView="list"
       deps={props.deps}
       project={P}
       projectSkills={project.status === 'ready' ? project.state.skills : []}
@@ -304,7 +305,7 @@ describe('mine only, outside a project (discoverability P4)', () => {
     expect(screen.queryByTestId('memory-group-project')).toBeNull();
     cleanup();
     render(
-      <SkillsPage personalOnly deps={deps} project={ME} projectSkills={[]} personal={ME} personalSkills={[]} canEditProject={false} names={{}} draft={null} />,
+      <SkillsPage personalOnly initialView="list" deps={deps} project={ME} projectSkills={[]} personal={ME} personalSkills={[]} canEditProject={false} names={{}} draft={null} />,
     );
     expect(screen.getByTestId('skills-group-mine')).toBeInTheDocument();
     expect(screen.queryByTestId('skills-group-project')).toBeNull();
@@ -375,5 +376,26 @@ describe('the memory map', () => {
     expect(Math.hypot(one!.cx - two!.cx, one!.cy - two!.cy)).toBeGreaterThanOrEqual(one!.R + two!.R);
     const op = (id: string) => one!.dots.find((d) => d.memory.id === id)!.opacity;
     expect(op('a')).toBeGreaterThan(op('b'));
+  });
+});
+
+describe('skills drawn as versions', () => {
+  it('shows each version, the one in use, and the one shared with the project; a version shows its words', async () => {
+    const { deps } = setup();
+    const v1 = await saveSkill(deps, ME, { name: 'Reviewer', summary: 'Check claims', instructions: 'Check each claim', origin: 'own', sources: [] });
+    await saveSkill(deps, ME, { id: v1.id, name: 'Reviewer', summary: 'Check claims', instructions: 'Check each claim and its sample', params: v1.params, origin: 'own', sources: [], sharedFrom: null });
+    const mine = (await deps.repository.load(ME)).skills;
+    await shareSkill(deps, P, mine[0]!);
+    const project = (await deps.repository.load(P)).skills;
+    render(<SkillsPage deps={deps} project={P} projectSkills={project} personal={ME} personalSkills={mine} canEditProject names={{}} draft={null} />);
+
+    const line = within(screen.getByTestId('skills-map-mine')).getByTestId('skill-line');
+    expect(within(line).getAllByTestId(/skill-point-/).map((b) => b.getAttribute('data-testid'))).toEqual(['skill-point-old', 'skill-point-current']);
+    expect(within(line).getByTestId('skill-point-current')).toHaveTextContent('shared with the project');
+    fireEvent.click(within(line).getByTestId('skill-point-old'));
+    expect(within(line).getByTestId('skill-line-detail')).toHaveTextContent('Check each claim');
+    fireEvent.click(within(line).getByTestId('skill-line-edit'));
+    expect(screen.queryByTestId('skills-map-mine')).toBeNull();
+    expect(document.getElementById(`skill-${v1.id}`)).toHaveClass('is-focus');
   });
 });

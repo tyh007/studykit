@@ -669,3 +669,154 @@
 .memory-map__old {
   color: var(--color-text-secondary);
 }
+
+/* ---- Skills as lines of versions ---------------------------------------- */
+
+.skill-lines {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-line {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.skill-line.is-seldom {
+  opacity: 0.6;
+}
+
+.skill-line__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.skill-line__tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.skill-line__versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skill-line__point {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+}
+
+/* The line between versions. */
+.skill-line__point + .skill-line__point::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: -14px;
+  width: 28px;
+  border-top: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+}
+
+.skill-line__point.is-trying::before {
+  border-top-style: dashed !important;
+}
+
+.skill-line__point button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 64px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.skill-line__point button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.skill-line__dot {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.skill-line__point.is-current .skill-line__dot {
+  width: 18px;
+  height: 18px;
+  margin-top: -2px;
+  background: var(--color-primary);
+}
+
+.skill-line__point.is-trying .skill-line__dot {
+  border-style: dashed;
+  border-color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-surface));
+}
+
+.skill-line__point.is-shared .skill-line__dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+
+.skill-line__label {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.skill-line__shared {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+}
+
+.skill-line__meta {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.skill-line__detail {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-text-secondary) 6%, transparent);
+  font-size: 0.85rem;
+}
+
+.skill-line__detail p {
+  margin: 0;
+}
+
+.skill-line__when {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.skill-line__words {
+  white-space: pre-wrap;
+}

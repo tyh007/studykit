@@ -127,7 +127,9 @@ import { Surface } from '../../shared/ui/Surface';
 import { Input } from '../../shared/ui/Input';
 import { OutputAiDraftPanel } from './output/OutputAiDraftPanel';
 import { ArrowDownIcon, ArrowUpIcon, BackIcon, CloseIcon } from '../../components/ui/Icons';
-import { useT, type Translate, errorText } from '../../shared/i18n';
+import { useT, type Translate, errorText, errorDetail } from '../../shared/i18n';
+import { LOCK_RENEW_MS, WritingCollabContext } from '../writing/collab';
+import { KeptChoice } from '../writing/KeptChoice';
 
 // ---------------------------------------------------------------------------
 // Public surface
@@ -978,20 +980,71 @@ function StatementEditor(props: {
   onUpdate: (statementId: string, body: string) => Promise<void>;
 }): React.ReactElement {
   const t = useT();
+  // W4: in a shared project, one person changes a paragraph at a time, and
+  // a change made at the same time as someone else's waits for a choice.
+  const collab = React.useContext(WritingCollabContext);
+  const id = props.statement.id;
+  const holder = collab.holders.get(id) ?? null;
+  const typing = collab.typing.get(id) ?? null;
+  const kept = collab.kept.find((k) => k.entityId === id) ?? null;
+  const canEdit = collab.canWrite && !holder;
   const [value, setValue] = React.useState(props.statement.body);
   const [saving, setSaving] = React.useState(false);
-  React.useEffect(() => setValue(props.statement.body), [props.statement.body]);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const editing = React.useRef(false);
+  const lastRenew = React.useRef(0);
+  React.useEffect(() => {
+    if (!editing.current) setValue(props.statement.body);
+  }, [props.statement.body]);
+  // Someone else took it: what was typed is kept in the box until they let go.
+  React.useEffect(() => {
+    if (holder) editing.current = false;
+  }, [holder]);
+  React.useEffect(
+    () => () => {
+      if (editing.current) collab.release(id);
+    },
+    [collab, id],
+  );
+  const nameOf = (userId: string | undefined | null) => (userId && collab.names[userId]) || t('writing.someone');
+  const attempt = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      setProblem(null);
+    } catch (error) {
+      setProblem(t('writing.failed', { message: errorDetail(error) }));
+    }
+  };
   return (
+    <>
     <textarea
       value={value}
-      onChange={(e) => setValue(e.target.value)}
+      readOnly={!canEdit}
+      onFocus={() => {
+        if (!canEdit) return;
+        editing.current = true;
+        collab.acquire(id);
+        lastRenew.current = Date.now();
+      }}
+      onChange={(e) => {
+        setValue(e.target.value);
+        collab.typed(id);
+        const now = Date.now();
+        if (now - lastRenew.current > LOCK_RENEW_MS) {
+          lastRenew.current = now;
+          collab.renew(id);
+        }
+      }}
       onBlur={async () => {
-        if (value.trim().length === 0 || value === props.statement.body) return;
-        setSaving(true);
+        const was = editing.current;
+        editing.current = false;
         try {
-          await props.onUpdate(props.statement.id, value.trim());
+          if (value.trim().length === 0 || value === props.statement.body) return;
+          setSaving(true);
+          await attempt(() => props.onUpdate(props.statement.id, value.trim()));
         } finally {
           setSaving(false);
+          if (was) collab.release(id);
         }
       }}
       aria-label={t('output.paragraphBody')}
@@ -1010,6 +1063,20 @@ function StatementEditor(props: {
     >
       {value}
     </textarea>
+    {holder && (
+      <p className="writer__who is-holding" data-testid="output-statement-holder">
+        {typing ? t('writing.paragraph.typing', { name: holder.name }) : t('writing.paragraph.heldBy', { name: holder.name })}
+      </p>
+    )}
+    {problem && (
+      <p className="writer__who" role="alert">
+        {problem}
+      </p>
+    )}
+    {kept && (
+      <KeptChoice kept={kept} holder={holder} collab={collab} nameOf={nameOf} statementId={id} attempt={attempt} />
+    )}
+    </>
   );
 }
 

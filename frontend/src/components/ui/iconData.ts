@@ -65,6 +65,8 @@ export const ICONS = {
   gap: [p(DIAMOND), p('M12 8.5V12.5'), dot(12, 15.5, 1.1)],
   park: [p('M8.5 4.5H15.5M10 4.5V9.5L7 12.5V14H17V12.5L14 9.5V4.5M12 14V20')],
   people: [p('M3.5 19.5A5.5 5.5 0 0 1 14.5 19.5M13.7 6.3A2.75 2.75 0 1 1 15.7 11M16.5 14A4.5 4.5 0 0 1 20.5 18.5'), circle(9, 9, 3)],
+  // Two positions meeting: a disagreement.
+  dispute: [p('M3.5 8.5H10M7.5 6L10 8.5L7.5 11M20.5 15.5H14M16.5 13L14 15.5L16.5 18'), dot(12, 12)],
   skill: [p('M4.5 19.5L19.5 4.5M14 18.5H19.5'), dot(7.5, 7.5)],
   log: [p(PAGE), p('M9 11H15M9 14.5H15M9 18H12')],
 
