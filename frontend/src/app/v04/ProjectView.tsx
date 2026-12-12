@@ -612,7 +612,7 @@ function OpenedView(props: OpenedViewProps): React.ReactElement {
         />
       );
     case 'memory':
-      return <MemoryView projectId={projectId} role={props.role} names={props.names} focusId={view.params?.focus ?? null} onOpenSource={props.openSource} />;
+      return <MemoryView projectId={projectId} role={props.role} names={props.names} focusId={view.params?.focus ?? null} onOpenSource={props.openSource} onOpenSkills={() => props.open({ kind: 'skills', id: projectId })} />;
     case 'skills':
       return <SkillsView projectId={projectId} role={props.role} names={props.names} draft={props.skillDraft} />;
     case 'review':

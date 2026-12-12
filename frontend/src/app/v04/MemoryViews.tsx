@@ -43,11 +43,11 @@ function WithDeps(props: { children: (deps: BoardDeps) => React.ReactElement }):
   return props.children(deps);
 }
 
-export function MemoryView(props: Common & { readonly focusId?: string | null; readonly onOpenSource: (source: SourceLink) => void }): React.ReactElement {
+export function MemoryView(props: Common & { readonly focusId?: string | null; readonly onOpenSource: (source: SourceLink) => void; readonly onOpenSkills?: () => void }): React.ReactElement {
   return <WithDeps>{(deps) => <MemoryWithDeps {...props} deps={deps} />}</WithDeps>;
 }
 
-function MemoryWithDeps(props: Common & { deps: BoardDeps; focusId?: string | null; onOpenSource: (source: SourceLink) => void }): React.ReactElement {
+function MemoryWithDeps(props: Common & { deps: BoardDeps; focusId?: string | null; onOpenSource: (source: SourceLink) => void; onOpenSkills?: () => void }): React.ReactElement {
   const project = React.useMemo(() => projectContainer(null, props.projectId), [props.projectId]);
   const load = useBoardState(props.deps, project);
   const shelf = usePersonalShelf(props.deps);
@@ -110,6 +110,8 @@ function MemoryWithDeps(props: Common & { deps: BoardDeps; focusId?: string | nu
       names={props.names}
       focusId={props.focusId ?? null}
       onOpenSource={props.onOpenSource}
+      skillCounts={{ personal: shelf.skills.length, project: load.status === 'ready' ? load.state.skills.length : 0 }}
+      {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})}
     />
   );
 }
@@ -140,11 +142,11 @@ function SkillsWithDeps(props: Common & { deps: BoardDeps; draft?: SkillDraft | 
  * Reached from the sidebar, outside any project: only what is mine — my
  * memories and my skills. A project's own are on its board.
  */
-export function MyMemoryView(props: { readonly onOpenSource: (source: SourceLink) => void }): React.ReactElement {
-  return <WithDeps>{(deps) => <MyMemoryWithDeps deps={deps} onOpenSource={props.onOpenSource} />}</WithDeps>;
+export function MyMemoryView(props: { readonly onOpenSource: (source: SourceLink) => void; readonly onOpenSkills?: () => void }): React.ReactElement {
+  return <WithDeps>{(deps) => <MyMemoryWithDeps deps={deps} onOpenSource={props.onOpenSource} {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})} />}</WithDeps>;
 }
 
-function MyMemoryWithDeps(props: { deps: BoardDeps; onOpenSource: (source: SourceLink) => void }): React.ReactElement {
+function MyMemoryWithDeps(props: { deps: BoardDeps; onOpenSource: (source: SourceLink) => void; onOpenSkills?: () => void }): React.ReactElement {
   const shelf = usePersonalShelf(props.deps);
   const personalLoad = useBoardState(props.deps, shelf.container);
   const { providerRouter } = useResearchDeps();
@@ -174,6 +176,8 @@ function MyMemoryWithDeps(props: { deps: BoardDeps; onOpenSource: (source: Sourc
       names={NO_NAMES}
       focusId={null}
       onOpenSource={props.onOpenSource}
+      skillCounts={{ personal: shelf.skills.length }}
+      {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})}
     />
   );
 }

@@ -29,6 +29,7 @@ import { isLongUnused, isStale, pieces } from '../../application/memory/retrieva
 import { MEMORY_CAP, PINNED_LIMIT, standingOf, type MemoryItem, type SourceLink, type TidyRun } from '../../domain/conversation';
 import { DAILY_TOKENS } from '../../application/memory/feedbackGate';
 import { TidyRecord } from './TidyRecord';
+import { MemoryMap, SOURCE_LABEL } from './MemoryMap';
 import type { EntityContainer } from '../../domain/entityMeta';
 import { readText } from '../../domain/text';
 import { useI18n, type MessageKey, errorDetail } from '../../shared/i18n';
@@ -65,15 +66,13 @@ export interface MemoryPageProps {
   readonly onRememberQuestion?: (cardId: string, text: string) => Promise<unknown>;
   /** Opened outside any project (from the home page): only my own memory. */
   readonly personalOnly?: boolean;
+  /** How many skills there are alongside each memory, for the map. */
+  readonly skillCounts?: { readonly personal?: number; readonly project?: number };
+  readonly onOpenSkills?: () => void;
+  /** The map by default; the list when opened at one memory. */
+  readonly initialView?: 'map' | 'list';
 }
 
-const SOURCE_LABEL: Record<SourceLink['type'], MessageKey> = {
-  answer: 'memory.source.answer',
-  message: 'memory.source.message',
-  decision: 'memory.source.decision',
-  excerpt: 'memory.source.excerpt',
-  card: 'memory.source.card',
-};
 
 const ORDER: Record<MemoryItem['status'], number> = { draft: 0, active: 1, retired: 2 };
 
@@ -121,21 +120,49 @@ export function MemoryPage(props: MemoryPageProps): React.ReactElement {
   );
   const [tidying, setTidying] = React.useState(false);
   const searching = query.trim().length > 0;
+  const [view, setView] = React.useState<'map' | 'list'>(props.focusId ? 'list' : props.initialView ?? 'map');
+  const [focus, setFocus] = React.useState<string | null>(props.focusId ?? null);
+  React.useEffect(() => {
+    if (props.focusId) {
+      setFocus(props.focusId);
+      setView('list');
+    }
+  }, [props.focusId]);
+  // A search lists what it found.
+  const showMap = view === 'map' && !searching;
+  const showInList = React.useCallback((memoryId: string | null) => {
+    setFocus(memoryId);
+    setView('list');
+  }, []);
   const mine = sorted(props.personalMemories.filter((m) => matches(m, query)));
   const project = sorted(props.projectMemories.filter((m) => matches(m, query)));
 
   React.useEffect(() => {
-    if (!props.focusId) return;
-    const el = document.getElementById(`memory-${props.focusId}`);
+    if (!focus || view !== 'list') return;
+    const el = document.getElementById(`memory-${focus}`);
     el?.scrollIntoView?.({ block: 'center' });
     el?.focus({ preventScroll: true });
-  }, [props.focusId]);
+  }, [focus, view]);
 
   return (
     <div className="memory-page" data-testid="memory-page">
       <header className="memory-page__head">
         <h2 className="memory-page__title">{t('memory.title')}</h2>
         <p className="memory-page__lede">{t('memory.lede')}</p>
+        <div className="memory-page__view" role="group" aria-label={t('memory.view.label')}>
+          {(['map', 'list'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`memory-page__view-button${view === v ? ' is-on' : ''}`}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              data-testid={`memory-view-${v}`}
+            >
+              {t(v === 'map' ? 'memory.view.map' : 'memory.view.list')}
+            </button>
+          ))}
+        </div>
         <input
           type="search"
           className="memory-page__search"
@@ -185,20 +212,38 @@ export function MemoryPage(props: MemoryPageProps): React.ReactElement {
           </label>
         </div>
         <p className="memory-group__hint">{props.personalOn ? t('memory.mine.hint') : t('memory.mine.off')}</p>
-        {props.personalRuns && (
-          <TidyRecord deps={props.deps} container={props.personal} memories={props.personalMemories} runs={props.personalRuns} cap={MEMORY_CAP.personal} editable run={run} />
+        {showMap ? (
+          <MemoryMap
+            memories={props.personalMemories}
+            runs={props.personalRuns ?? []}
+            cap={MEMORY_CAP.personal}
+            use={use}
+            {...(props.skillCounts?.personal !== undefined ? { skillCount: props.skillCounts.personal } : {})}
+            {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})}
+            onOpenSource={props.onOpenSource}
+            onShowInList={showInList}
+            empty={t('memory.mine.empty')}
+            projectId={props.project.id}
+          />
+        ) : (
+          <>
+            {props.personalRuns && (
+              <TidyRecord deps={props.deps} container={props.personal} memories={props.personalMemories} runs={props.personalRuns} cap={MEMORY_CAP.personal} editable run={run} />
+            )}
+            <MemoryList
+              items={mine}
+              container={props.personal}
+              editable
+              muted={!props.personalOn}
+              empty={t(searching ? 'memory.search.none' : 'memory.mine.empty')}
+              use={use}
+              searching={searching}
+              {...props}
+              focusId={focus}
+              run={run}
+            />
+          </>
         )}
-        <MemoryList
-          items={mine}
-          container={props.personal}
-          editable
-          muted={!props.personalOn}
-          empty={t(searching ? 'memory.search.none' : 'memory.mine.empty')}
-          use={use}
-          searching={searching}
-          {...props}
-          run={run}
-        />
       </section>
 
       {props.comingBack && props.comingBack.length > 0 && !searching && (
@@ -232,20 +277,38 @@ export function MemoryPage(props: MemoryPageProps): React.ReactElement {
             <h3 id="memory-group-project">{t('memory.project.title')}</h3>
           </div>
           <p className="memory-group__hint">{t(props.canEditProject ? 'memory.project.hint' : 'memory.project.readOnly')}</p>
-          {props.projectRuns && (
-            <TidyRecord deps={props.deps} container={props.project} memories={props.projectMemories} runs={props.projectRuns} cap={MEMORY_CAP.team} editable={props.canEditProject} run={run} />
+          {showMap ? (
+            <MemoryMap
+              memories={props.projectMemories}
+              runs={props.projectRuns ?? []}
+              cap={MEMORY_CAP.team}
+              use={use}
+              {...(props.skillCounts?.project !== undefined ? { skillCount: props.skillCounts.project } : {})}
+              {...(props.onOpenSkills ? { onOpenSkills: props.onOpenSkills } : {})}
+              onOpenSource={props.onOpenSource}
+              onShowInList={showInList}
+              empty={t('memory.project.empty')}
+              projectId={props.project.id}
+            />
+          ) : (
+            <>
+              {props.projectRuns && (
+                <TidyRecord deps={props.deps} container={props.project} memories={props.projectMemories} runs={props.projectRuns} cap={MEMORY_CAP.team} editable={props.canEditProject} run={run} />
+              )}
+              <MemoryList
+                items={project}
+                container={props.project}
+                editable={props.canEditProject}
+                muted={false}
+                empty={t(searching ? 'memory.search.none' : 'memory.project.empty')}
+                use={use}
+                searching={searching}
+                {...props}
+                focusId={focus}
+                run={run}
+              />
+            </>
           )}
-          <MemoryList
-            items={project}
-            container={props.project}
-            editable={props.canEditProject}
-            muted={false}
-            empty={t(searching ? 'memory.search.none' : 'memory.project.empty')}
-            use={use}
-            searching={searching}
-            {...props}
-            run={run}
-          />
         </section>
       )}
     </div>

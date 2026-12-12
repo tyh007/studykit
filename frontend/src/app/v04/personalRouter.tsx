@@ -7,6 +7,7 @@
 import React from 'react';
 import type { SourceLink } from '../../domain/conversation';
 import { useLocation, locationStore } from './locationStore';
+import { makeAppLocation } from '../../domain/workspace';
 import { projectMessageLocation, workbenchLocation } from './workbenchRoutes';
 import { useResearchDepsOptional } from '../../features/research/researchContext';
 import type { SettingsHost } from './SettingsView';
@@ -33,7 +34,12 @@ export function PersonalRouter(props: SettingsHost): React.ReactElement | null {
     },
     [repository],
   );
-  if (location.surface === 'memory') return <MyMemoryView onOpenSource={(source) => void openSource(source)} />;
+  if (location.surface === 'memory') return (
+      <MyMemoryView
+        onOpenSource={(source) => void openSource(source)}
+        onOpenSkills={() => locationStore.push(makeAppLocation({ mode: location.mode, surface: 'skills' }))}
+      />
+    );
   if (location.surface === 'skills') return <MySkillsView />;
   if (location.surface === 'settings') return <SettingsView ai={props.ai} data={props.data} />;
   return null;

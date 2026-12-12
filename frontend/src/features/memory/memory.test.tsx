@@ -33,6 +33,7 @@ function Memory(props: { deps: BoardDeps; canEdit?: boolean; onOpenSource?: (s: 
   const [on, setOn] = React.useState(true);
   return (
     <MemoryPage
+      initialView="list"
       deps={props.deps}
       project={P}
       projectMemories={project.status === 'ready' ? project.state.memories : []}
@@ -286,6 +287,7 @@ describe('mine only, outside a project (discoverability P4)', () => {
     render(
       <MemoryPage
         personalOnly
+        initialView="list"
         deps={deps}
         project={ME}
         projectMemories={[]}
@@ -308,5 +310,70 @@ describe('mine only, outside a project (discoverability P4)', () => {
     expect(screen.queryByTestId('skills-group-project')).toBeNull();
     fireEvent.click(screen.getByTestId('skills-new'));
     expect(screen.queryByTestId('skill-editor-where-project')).toBeNull();
+  });
+});
+
+describe('the memory map', () => {
+  it('shows how memory moves, the memories by topic, and one memory’s sources and changes', async () => {
+    const { deps } = setup();
+    const a = await proposeMemory(deps, ME, { content: 'Explain terms simply', layer: 'personal', sources: [{ type: 'answer', id: 'm1' }] });
+    await confirmMemory(deps, ME, a.id);
+    await proposeMemory(deps, ME, { content: 'Seen once', layer: 'personal', sources: [{ type: 'card', id: 'c1' }] });
+    const onOpenSource = vi.fn();
+    const onOpenSkills = vi.fn();
+    function Page() {
+      const mine = useBoardState(deps, ME);
+      return (
+        <MemoryPage
+          personalOnly
+          deps={deps}
+          project={ME}
+          projectMemories={[]}
+          personal={ME}
+          personalMemories={mine.status === 'ready' ? mine.state.memories : []}
+          personalOn
+          onPersonalOn={() => undefined}
+          canEditProject={false}
+          names={{}}
+          onOpenSource={onOpenSource}
+          skillCounts={{ personal: 2 }}
+          onOpenSkills={onOpenSkills}
+        />
+      );
+    }
+    render(<Page />);
+    expect(await screen.findByTestId('memory-map')).toBeInTheDocument();
+    expect(await screen.findByTestId('memory-map-layer-staged')).toHaveTextContent('1');
+    expect(screen.getByTestId('memory-map-layer-long')).toHaveTextContent('1 / 60');
+    fireEvent.click(within(screen.getByTestId('memory-map-layer-skills')).getByRole('button'));
+    expect(onOpenSkills).toHaveBeenCalled();
+
+    const dots = screen.getAllByTestId('memory-map-dot');
+    expect(dots.map((d) => d.getAttribute('data-kind')).sort()).toEqual(['anchor', 'staged']);
+    fireEvent.click(dots.find((d) => d.getAttribute('data-kind') === 'anchor')!);
+    const detail = screen.getByTestId('memory-map-detail');
+    expect(detail).toHaveTextContent('Explain terms simply');
+    fireEvent.click(within(detail).getByTestId('memory-map-source'));
+    expect(onOpenSource).toHaveBeenCalledWith({ type: 'answer', id: 'm1' });
+
+    // To change it: the list, at that memory.
+    fireEvent.click(within(detail).getByTestId('memory-map-edit'));
+    expect(screen.queryByTestId('memory-map')).toBeNull();
+    expect(document.getElementById(`memory-${a.id}`)).toHaveClass('is-focus');
+  });
+
+  it('lays topics out without overlap and fades what has not been used', async () => {
+    const { layoutMap } = await import('./MemoryMap');
+    const make = (id: string, topic: string, createdAt: string) =>
+      ({ id, topic, createdAt, status: 'active', standing: 'anchor', sources: [], content: plainText(id) }) as unknown as MemoryItem;
+    const now = Date.parse('2026-12-12T00:00:00Z');
+    const fresh = make('a', 'one', '2026-12-11T00:00:00Z');
+    const old = make('b', 'one', '2026-01-01T00:00:00Z');
+    const { clusters } = layoutMap([fresh, old, make('c', 'two', '2026-12-01T00:00:00Z')], new Map(), now);
+    expect(clusters).toHaveLength(2);
+    const [one, two] = clusters;
+    expect(Math.hypot(one!.cx - two!.cx, one!.cy - two!.cy)).toBeGreaterThanOrEqual(one!.R + two!.R);
+    const op = (id: string) => one!.dots.find((d) => d.memory.id === id)!.opacity;
+    expect(op('a')).toBeGreaterThan(op('b'));
   });
 });

@@ -381,3 +381,291 @@
   font-size: 13px;
   margin: 4px 0;
 }
+
+/* ---- Map or list ------------------------------------------------------- */
+
+.memory-page__view {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.memory-page__view-button {
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.memory-page__view-button.is-on {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--color-text);
+}
+
+/* ---- The memory map ---------------------------------------------------- */
+
+.memory-map {
+  display: grid;
+  gap: 10px;
+}
+
+.memory-map__flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-map__layer {
+  position: relative;
+  display: grid;
+  flex: 1 1 110px;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-size: 0.8rem;
+}
+
+.memory-map__layer + .memory-map__layer::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -17px;
+  width: 12px;
+  border-top: 1px solid var(--color-text-secondary);
+}
+
+.memory-map__layer + .memory-map__layer::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  left: -8px;
+  border: 3px solid transparent;
+  border-left: 4px solid var(--color-text-secondary);
+}
+
+.memory-map__layer strong {
+  font-weight: 600;
+}
+
+.memory-map__layer span {
+  color: var(--color-text-secondary);
+}
+
+.memory-map__layer.is-staged {
+  border-color: color-mix(in srgb, var(--color-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+}
+
+.memory-map__layer.is-long {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+}
+
+.memory-map__layer.is-away {
+  border-style: dashed;
+}
+
+.memory-map__layer-button {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.memory-map__layer-button:hover strong {
+  text-decoration: underline;
+}
+
+.memory-map__readout {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.memory-map__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .memory-map__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.memory-map__canvas {
+  min-width: 0;
+}
+
+.memory-map__svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.memory-map__topic {
+  fill: color-mix(in srgb, var(--color-text-secondary) 7%, transparent);
+  stroke: color-mix(in srgb, var(--color-text-secondary) 25%, transparent);
+}
+
+.memory-map__topic-name {
+  fill: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.memory-map__dot {
+  cursor: pointer;
+  outline: none;
+}
+
+.memory-map__dot.is-anchor circle:last-child {
+  fill: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
+  stroke: var(--color-primary);
+}
+
+.memory-map__dot.is-organized circle:last-child {
+  fill: color-mix(in srgb, var(--color-primary) 22%, var(--color-surface));
+  stroke: var(--color-primary);
+  stroke-dasharray: 3 2;
+}
+
+.memory-map__dot.is-staged circle:last-child {
+  fill: color-mix(in srgb, var(--color-warning) 22%, var(--color-surface));
+  stroke: var(--color-warning);
+  stroke-dasharray: 2 2;
+}
+
+.memory-map__pin {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 1;
+}
+
+.memory-map__dot:hover circle:last-child,
+.memory-map__dot:focus-visible circle:last-child,
+.memory-map__dot.is-selected circle:last-child {
+  stroke-width: 2.5;
+  stroke: var(--color-text);
+  opacity: 1 !important;
+}
+
+.memory-map__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.memory-map__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.memory-map__key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.memory-map__key.is-anchor {
+  border: 1px solid var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 75%, var(--color-surface));
+}
+
+.memory-map__key.is-organized {
+  border: 1px dashed var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 22%, var(--color-surface));
+}
+
+.memory-map__key.is-staged {
+  border: 1px dashed var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 22%, var(--color-surface));
+}
+
+.memory-map__detail {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  font-size: 0.85rem;
+}
+
+.memory-map__card {
+  display: grid;
+  gap: 8px;
+}
+
+.memory-map__card p {
+  margin: 0;
+}
+
+.memory-map__text {
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.memory-map__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.memory-map__tags span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.memory-map__meta,
+.memory-map__when {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.memory-map__part {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+
+.memory-map__part h4 {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.memory-map__part ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.memory-map__old {
+  color: var(--color-text-secondary);
+}
