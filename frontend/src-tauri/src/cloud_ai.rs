@@ -9,6 +9,7 @@
 //! `local_ai`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -146,6 +147,57 @@ impl KeyStore for Keychain {
             Err(e) => Err(format!("keychain: {e}")),
         }
     }
+}
+
+/// The key as read once in this run. A build without a stable signature
+/// makes macOS ask for the login password on every keychain read (unless
+/// "Always Allow" was chosen for this very build), so the app reads it at
+/// most once per launch and keeps it in memory, where each request has it
+/// anyway. Saving or removing the key updates what is kept; a failed read
+/// is not kept, so the next request tries again.
+pub struct CachedKeys<'a, S: KeyStore> {
+    inner: &'a S,
+    cache: &'a Mutex<Option<Option<String>>>,
+}
+
+impl<'a, S: KeyStore> CachedKeys<'a, S> {
+    pub fn new(inner: &'a S, cache: &'a Mutex<Option<Option<String>>>) -> Self {
+        Self { inner, cache }
+    }
+    fn kept(&self) -> std::sync::MutexGuard<'_, Option<Option<String>>> {
+        self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl<S: KeyStore> KeyStore for CachedKeys<'_, S> {
+    fn get(&self) -> Result<Option<String>, String> {
+        let mut kept = self.kept();
+        if let Some(key) = kept.as_ref() {
+            return Ok(key.clone());
+        }
+        let key = self.inner.get()?;
+        *kept = Some(key.clone());
+        Ok(key)
+    }
+    fn set(&self, key: &str) -> Result<(), String> {
+        let mut kept = self.kept();
+        self.inner.set(key)?;
+        *kept = Some(Some(key.to_string()));
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), String> {
+        let mut kept = self.kept();
+        self.inner.delete()?;
+        *kept = Some(None);
+        Ok(())
+    }
+}
+
+static KEY_THIS_RUN: Mutex<Option<Option<String>>> = Mutex::new(None);
+
+/// The system keychain, read at most once per launch.
+fn keychain() -> CachedKeys<'static, Keychain> {
+    CachedKeys::new(&Keychain, &KEY_THIS_RUN)
 }
 
 fn read_settings(dir: &Path) -> Option<StoredSettings> {
@@ -448,7 +500,7 @@ fn target(app: &tauri::AppHandle) -> Result<(StoredSettings, Target), WorkspaceE
     let settings = read_settings(&config_dir(app)?)
         .ok_or_else(|| WorkspaceError::validation_failed("cloud AI is not set up"))?;
     let preset = find_preset(&settings.provider)?;
-    let key = Keychain
+    let key = keychain()
         .get()
         .map_err(WorkspaceError::db_unusable)?
         .ok_or_else(|| WorkspaceError::validation_failed("the API key is missing; save it again"))?;
@@ -490,12 +542,12 @@ pub fn cloud_ai_save_v1(
     base_url: Option<String>,
     api_key: Option<String>,
 ) -> Result<CloudAiProfile, WorkspaceError> {
-    save(&config_dir(&app)?, &Keychain, &provider, &model, base_url.as_deref(), api_key.as_deref())
+    save(&config_dir(&app)?, &keychain(), &provider, &model, base_url.as_deref(), api_key.as_deref())
 }
 
 #[tauri::command]
 pub fn cloud_ai_remove_v1(app: tauri::AppHandle) -> Result<(), WorkspaceError> {
-    remove(&config_dir(&app)?, &Keychain)
+    remove(&config_dir(&app)?, &keychain())
 }
 
 #[tauri::command]
@@ -564,6 +616,52 @@ mod tests {
             *self.0.borrow_mut() = None;
             Ok(())
         }
+    }
+
+    /// Counts reads, so a test can see how often the keychain would ask.
+    #[derive(Default)]
+    struct CountingKeys {
+        key: RefCell<Option<String>>,
+        reads: std::cell::Cell<u32>,
+        fail_next: std::cell::Cell<bool>,
+    }
+    impl KeyStore for CountingKeys {
+        fn get(&self) -> Result<Option<String>, String> {
+            self.reads.set(self.reads.get() + 1);
+            if self.fail_next.replace(false) {
+                return Err("keychain: user cancelled".into());
+            }
+            Ok(self.key.borrow().clone())
+        }
+        fn set(&self, key: &str) -> Result<(), String> {
+            *self.key.borrow_mut() = Some(key.to_string());
+            Ok(())
+        }
+        fn delete(&self) -> Result<(), String> {
+            *self.key.borrow_mut() = None;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_key_is_read_from_the_keychain_once_per_run_and_kept_current() {
+        let store = CountingKeys::default();
+        *store.key.borrow_mut() = Some("sk-1".into());
+        let cache = Mutex::new(None);
+        let keys = CachedKeys::new(&store, &cache);
+        // Cancelled at the password prompt: not kept, asked again next time.
+        store.fail_next.set(true);
+        assert!(keys.get().is_err());
+        assert_eq!(keys.get().unwrap().as_deref(), Some("sk-1"));
+        assert_eq!(keys.get().unwrap().as_deref(), Some("sk-1"));
+        assert_eq!(store.reads.get(), 2);
+        // Saving or removing updates what is kept, without another read.
+        keys.set("sk-2").unwrap();
+        assert_eq!(keys.get().unwrap().as_deref(), Some("sk-2"));
+        keys.delete().unwrap();
+        assert_eq!(keys.get().unwrap(), None);
+        assert_eq!(store.reads.get(), 2);
+        assert_eq!(*store.key.borrow(), None);
     }
 
     fn msg(role: &str, content: &str) -> LocalAiMessage {
